@@ -93,7 +93,8 @@ defineExpose({
     <div class="title">{{ t('parameter.execution_details') }}</div>
 
     <div class="list">
-      <div v-for="(ele, index) in logHistory.steps" :key="ele.duration" class="list-item">
+      <!-- key by position: several retry rounds can share a whole-second duration -->
+      <div v-for="(ele, index) in logHistory.steps" :key="index" class="list-item">
         <div class="header" @click="handleExpand(index)">
           <div class="name">
             <el-icon class="shrink" :class="expandIds.includes(index) && 'expand'" size="10">

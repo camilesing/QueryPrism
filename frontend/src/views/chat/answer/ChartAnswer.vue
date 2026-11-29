@@ -85,6 +85,9 @@ const _loading = computed({
 
 const stopFlag = ref(false)
 
+/** SQL retry loop: the `sql-retry` frames of the live stream, newest last. */
+const sqlRetries = computed(() => props.message?.record?.sql_retries ?? [])
+
 /** Shared SSE consumption for both the fresh-question stream and the clarify
  *  resume stream — the event contract is identical (id → sql-result → … →
  *  finish). Accumulators are per-call so a resume starts from a clean slate. */
@@ -189,6 +192,22 @@ async function consumeChatStream(
               break
             case 'sql':
               _currentChat.value.records[index.value].sql = data.content
+              break
+            case 'sql-retry':
+              // a new round starts: separate its reasoning from the rejected
+              // round's in the thinking block
+              sql_answer += '\n\n---\n\n'
+              _currentChat.value.records[index.value].sql_answer = sql_answer
+              currentRecord.sql_retries = [
+                ...(currentRecord.sql_retries ?? []),
+                {
+                  round: data.round,
+                  max_rounds: data.max_rounds,
+                  stage: data.stage,
+                  error: data.error,
+                  msg: data.msg,
+                },
+              ]
               break
             case 'sql-data':
               getChatData(_currentChat.value.records[index.value].id)
@@ -375,6 +394,16 @@ defineExpose({ sendMessage, answerClarify, index: () => index.value, stop })
 <template>
   <BaseAnswer v-if="message" :message="message" :reasoning-name="reasoningName" :loading="_loading">
     <ClarifyBlock v-if="message.record?.clarify" :record="message.record" @answer="answerClarify" />
+    <!-- amber while the answer is still streaming, neutral once it settles -->
+    <el-alert
+      v-for="(retry, retryIndex) in sqlRetries"
+      :key="retryIndex"
+      class="sql-retry"
+      :title="retry.msg"
+      :type="_loading ? 'warning' : 'info'"
+      :closable="false"
+      show-icon
+    />
     <ChartBlock
       v-model:show-label="showLabel"
       v-model:thousands-separator-list="enableThousandsSeparatorList"
@@ -393,4 +422,18 @@ defineExpose({ sendMessage, answerClarify, index: () => index.value, stop })
   </BaseAnswer>
 </template>
 
-<style scoped lang="less"></style>
+<style scoped lang="less">
+.sql-retry {
+  margin-top: 6px;
+
+  // the server line embeds raw driver text: let a long token wrap instead
+  // of being clipped inside the alert's overflow-hidden flex content
+  :deep(.ed-alert__content) {
+    min-width: 0;
+  }
+
+  :deep(.ed-alert__title) {
+    word-break: break-word;
+  }
+}
+</style>

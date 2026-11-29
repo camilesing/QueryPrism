@@ -2180,6 +2180,7 @@ describe('DatasourceService', () => {
             quotaMaxRows: 1000,
             cacheEnabled: false,
             cacheTtlSeconds: 300,
+            retryMaxRounds: 4,
           },
         }),
       ).resolves.toEqual([]);

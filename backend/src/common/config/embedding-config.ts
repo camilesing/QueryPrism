@@ -1,7 +1,7 @@
 // System-wide effective embedding + clarify-gate strategy, resolved once per
 // task boundary.
 //
-// 20 runtime parameters resolve with the priority
+// 21 runtime parameters resolve with the priority
 //   saved parameter value (SystemVariable type='parameter', name
 //   '<group>.<snake_key>') > startup env > code default.
 //   SystemVariable's parameter group is the store — the same store
@@ -14,6 +14,8 @@
 //   metric-definition and naming-rule prompt injection (metric.enabled /
 //   metric.max_definitions / naming.enabled); the 1 join.* key
 //   (join.bridge_max_hops) caps the join-bridge BFS.
+// The 1 retry.* key (retry.max_rounds) caps how many times a rejected SQL
+// is fed back to the LLM and regenerated per chat run (0 = retries off).
 // Not tunable (deliberately hard-coded): keyword extraction always runs —
 // the extracted keywords are the ONLY match source for metric definitions,
 // naming rules and the semantic prompt decoration; metric matching has no
@@ -25,7 +27,8 @@
 //
 // Parsing is STRICT on saved values:
 // booleans only accept real booleans or "true"/"false" (never 0/1), counts
-// only positive integers, alpha only a finite number in [0,1].
+// only positive integers (retry.max_rounds also accepts 0 = retries off),
+// alpha only a finite number in [0,1].
 // An invalid saved row throws — save-side validation rejects bad input up
 // front, so a load-time failure means the row was hand-edited and silently
 // falling back would run a different strategy than the page displays.
@@ -96,6 +99,10 @@ export interface EmbeddingConfig {
   cacheEnabled: boolean;
   /** Cache entry lifetime in seconds (M7). */
   cacheTtlSeconds: number;
+  /** SQL retry loop: regeneration rounds allowed after the LLM's SQL is
+   *  rejected (unusable result / safety check / row-permission merge /
+   *  execution error). 0 disables retries. */
+  retryMaxRounds: number;
 }
 
 /** camelCase field → persisted parameter key. */
@@ -120,6 +127,7 @@ const PARAMETER_KEYS: Record<keyof EmbeddingConfig, string> = {
   quotaMaxRows: 'quota.max_rows',
   cacheEnabled: 'cache.enabled',
   cacheTtlSeconds: 'cache.ttl_seconds',
+  retryMaxRounds: 'retry.max_rounds',
 };
 
 export const EMBEDDING_PARAMETER_KEYS = Object.values(PARAMETER_KEYS);
@@ -158,6 +166,13 @@ const INTEGER_FIELDS = new Set<keyof EmbeddingConfig>([
   'joinBridgeMaxHops',
   'quotaMaxRows',
   'cacheTtlSeconds',
+  'retryMaxRounds',
+]);
+
+/** Integer fields that also accept 0 — `retry.max_rounds`: 0 = retries off.
+ *  Every other count must be ≥ 1. */
+const NON_NEGATIVE_INTEGER_FIELDS = new Set<keyof EmbeddingConfig>([
+  'retryMaxRounds',
 ]);
 
 /** Object-safe display of an invalid value for error messages. */
@@ -197,8 +212,13 @@ export function parseEmbeddingParameter(
     // booleans/null already rejected above → string | number remain
     const s =
       typeof value === 'number' ? String(value) : (value as string).trim();
-    if (!/^[0-9]+$/.test(s) || parseInt(s, 10) <= 0) {
-      throw new Error(`参数 ${PARAMETER_KEYS[field]} 必须是正整数: ${s}`);
+    const min = NON_NEGATIVE_INTEGER_FIELDS.has(field) ? 0 : 1;
+    if (!/^[0-9]+$/.test(s) || parseInt(s, 10) < min) {
+      throw new Error(
+        `参数 ${PARAMETER_KEYS[field]} 必须是${
+          min === 0 ? '非负整数' : '正整数'
+        }: ${s}`,
+      );
     }
     return parseInt(s, 10);
   }
@@ -301,6 +321,10 @@ function envDefaults(): EmbeddingConfig {
     cacheTtlSeconds: Math.max(
       1,
       Math.floor(envNumber('CACHE_TTL_SECONDS', undefined, 300)),
+    ),
+    retryMaxRounds: Math.max(
+      0,
+      Math.floor(envNumber('RETRY_MAX_ROUNDS', undefined, 4)),
     ),
   };
 }

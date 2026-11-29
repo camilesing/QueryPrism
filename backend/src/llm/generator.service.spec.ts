@@ -113,6 +113,50 @@ describe('GeneratorService', () => {
     });
   });
 
+  it('appends the sql_feedback block after the task prompt', async () => {
+    const gen = new GeneratorService(
+      mockLlm([
+        {
+          content:
+            '{"success":true,"sql":"SELECT 2","tables":[],"chart-type":"table","brief":"x"}',
+        },
+      ]),
+      prompt,
+    );
+    const events = await collect(
+      gen.generateSql(ctx({ sqlFeedback: 'FEEDBACK_MARKER' })),
+    );
+    const first = events[0] as {
+      type: string;
+      messages: { type: string; content: string }[];
+    };
+    const human = first.messages.find((m) => m.type === 'human');
+    expect(human?.content).toContain('FEEDBACK_MARKER');
+    // AFTER the output contract — the retry rules never sit inside it
+    expect(human?.content).toMatch(/\]\}\nFEEDBACK_MARKER\n$/);
+  });
+
+  it('leaves the first-round prompt without any feedback section', async () => {
+    const gen = new GeneratorService(
+      mockLlm([
+        {
+          content:
+            '{"success":true,"sql":"SELECT 2","tables":[],"chart-type":"table","brief":"x"}',
+        },
+      ]),
+      prompt,
+    );
+    const events = await collect(gen.generateSql(ctx()));
+    const first = events[0] as {
+      type: string;
+      messages: { type: string; content: string }[];
+    };
+    const human = first.messages.find((m) => m.type === 'human');
+    expect(human?.content).not.toContain('Previous Attempts');
+    // the first-round prompt gains exactly ONE trailing blank line
+    expect(human?.content).toMatch(/\]\}\n\n$/);
+  });
+
   it('forwards the need_clarify contract instead of degrading to empty SQL', async () => {
     const gen = new GeneratorService(
       mockLlm([

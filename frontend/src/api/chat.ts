@@ -20,6 +20,15 @@ export interface ChatMessage {
   index: number
 }
 
+/** SQL retry loop: one `sql-retry` SSE frame of the live stream. */
+export interface SqlRetryNotice {
+  round: number
+  max_rounds: number
+  stage: string
+  error: string
+  msg: string
+}
+
 export class ChatRecord {
   id?: number
   chat_id?: number
@@ -55,6 +64,10 @@ export class ChatRecord {
   clarify?: any
   clarify_answer?: any
   clarify_status?: string
+  /** SQL retry loop: the `sql-retry` frames of the live stream, newest last.
+   *  In memory only (never persisted) — gone after a reload; the retry trail
+   *  then lives in the execution details (one log row per round). */
+  sql_retries?: SqlRetryNotice[]
 
   constructor()
   constructor(

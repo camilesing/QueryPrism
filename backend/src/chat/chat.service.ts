@@ -13,6 +13,8 @@
 // string / JSON.stringify(chart object)); `sql-data` carries `{content:
 // 'execute-success'}` (rows fetched via follow-up GET); `finish`/`*_finish`/
 // `predict-success`/`predict-failed` carry empty payloads.
+// `sql-retry` (SQL retry loop) announces a regeneration round with {round,
+// max_rounds, stage, error, msg}; the rejected round emits no `error` frame.
 import {
   BadRequestException,
   Injectable,
@@ -31,12 +33,18 @@ import ExcelJS from 'exceljs';
 import { PrismaService } from '../database/prisma.service';
 import { DatasourceService } from '../datasource/datasource.service';
 import type { QueryResult } from '../datasource/db-connector/db-connector.interface';
+import { isNonRetryableSqlError } from '../datasource/sql-exec-error';
 import { AiQuestionService } from '../llm/ai-question.service';
 import {
   GeneratorService,
   type LlmGenEvent,
   type SerializedMessage,
 } from '../llm/generator.service';
+import {
+  NO_SQL_RETURNED_ERROR,
+  renderSqlFeedback,
+  type RejectedSqlAttempt,
+} from '../llm/sql-feedback';
 import type { TokenUsage } from '../llm/llm.service';
 import {
   engineFromDatasourceType,
@@ -107,6 +115,17 @@ export type StartedChat = Chat & {
   records: ChatRecord[];
   datasource: Datasource | null;
 };
+
+/** One rejected attempt of the SQL retry loop (runCore): what is fed back to
+ *  the LLM (`stage` / `sql` / `error`, see renderSqlFeedback) plus the
+ *  user-facing text of the rejected stage. `nonRetryable` marks an execution
+ *  error the LLM cannot fix — see isNonRetryableSqlError. */
+interface SqlAttemptFailure extends RejectedSqlAttempt {
+  /** Localized stage message: the `sql-retry` frame's cause, and what is
+   *  persisted on the record when the run fails. */
+  cause: string;
+  nonRetryable?: boolean;
+}
 
 /** Candidates from a stored clarify payload — defensive parse so a
  *  hand-corrupted row degrades to "no candidates" (the resume path then
@@ -1465,7 +1484,31 @@ export class ChatService {
 
     const history = await this.getHistory(chatId, this.historyRounds());
 
-    // --- generate SQL --------------------------------------------------
+    // --- generate SQL → safety → row-permission merge → execute -----------
+    // SQL retry loop: a REJECTED attempt — unusable generate_sql result, safety
+    // violation, failed row-permission merge, or execution error — is fed back
+    // to the LLM and the round re-runs, up to `retry.max_rounds` regenerations
+    // per run (0 = off). Every round is a full generate_sql call whose prompt
+    // is the first round's context plus every rejected attempt so far, so the
+    // schema / sample data / custom prompt are gathered ONCE. The round
+    // budget (retry.max_rounds) is per run and in memory — a regenerate or
+    // a clarify resume starts fresh.
+    // An execution error the LLM cannot fix (database unreachable, login
+    // refused, out of capacity) fails immediately without spending rounds.
+    // Known limitations: every round is charged to the LLM character budget;
+    // a slow query that times out is re-run once per round; the frontend
+    // retry notice is in memory only.
+    // A round whose row-permission filter merged, rejected or threw on SQL is
+    // logged under GENERATE_SQL_WITH_PERMISSIONS (the filter tag wins over the
+    // retry tag; a filter result that cannot be parsed falls through and keeps
+    // the plain tag). Errors thrown by the execSql funnel itself
+    // (NotFoundException / UnauthorizedException from the datasource lookup, a
+    // config BadRequestException) are HttpExceptions and never retried.
+    // Non-streaming callers (the MCP transport) get no keep-alive:
+    // a retried question makes them wait for up to 1 + retry.max_rounds LLM
+    // rounds.
+    // The first round's status frame is emitted BEFORE the context is gathered
+    // (as it always was); every regeneration round emits its own at the loop top.
     yield { type: 'info', data: { msg: msgs.generateSql } };
     const sqlCtx = await this.aiQuestionService.buildSqlContext({
       question: content,
@@ -1480,259 +1523,377 @@ export class ChatService {
       namingRules: namingText,
       candidateTables: candidateTablesText || undefined,
     });
-    let sqlResult: SqlGenResult | null = null;
-    // startLog INSERTs the row before the stream drains, so a
-    // mid-stream throw still leaves an audit trail (gap closed; the old
-    // single-INSERT persistLog created no row if the step threw first).
-    const sqlLogId = await this.startLog(record.id, 'GENERATE_SQL');
+    /** Rejected attempts of this run, oldest first — the retry prompt's
+     *  feedback and the source of the `sql-retry` frames. */
+    const sqlFailures: SqlAttemptFailure[] = [];
+    /** The latest attempt's SQL: what executes, and what the record keeps. */
+    let sql = '';
+    let queryResult!: QueryResult;
+    // The current attempt's ChatLog row + stream accumulators, re-seeded at
+    // the top of every round; the FINAL round's values reach the endLog after
+    // the loop. `sqlOperate` is the log tag: GENERATE_SQL for the first
+    // round, GENERATE_SQL_RETRY afterwards, and
+    // GENERATE_SQL_WITH_PERMISSIONS once the row-permission filter re-gen
+    // runs (it merges per-table WHERE fragments into the SQL before
+    // execution); endLog / triggerLogError carry the override.
+    let sqlLogId = 0;
     let sqlReasoning = '';
-    // Capture the pre-stream messages snapshot + accumulate the
-    // streamed content + the final-chunk token usage for endLog.
     let sqlMessages: SerializedMessage[] | undefined;
     let sqlContent = '';
     let sqlTokenUsage: TokenUsage | undefined;
-    try {
-      for await (const ev of this.withQuotaCharge(
-        this.generatorService.generateSql(sqlCtx, modelId),
-      )) {
-        if (ev.type === 'messages') {
-          sqlMessages = ev.messages;
-        } else if (ev.type === 'reasoning') {
-          sqlReasoning += ev.delta;
-          yield { type: 'sql-result', data: { reasoning_content: ev.delta } };
-        } else if (ev.type === 'content') {
-          sqlContent += ev.delta;
-          yield { type: 'sql-result', data: { content: ev.delta } };
-        } else if (ev.type === 'usage') {
-          sqlTokenUsage = ev.usage;
-        } else if (ev.type === 'result') {
-          sqlResult = (ev.data as SqlGenResult | null) ?? null;
-        }
-      }
-    } catch (e) {
-      await this.triggerLogError(sqlLogId);
-      throw e;
-    }
-
-    // --- LLM-declared insufficiency (rule 2 need_clarify) -----------------
-    // The narrowed schema cannot answer; instead of forcing a wrong query the
-    // LLM asks for more tables. Honored while the record's round budget has
-    // room (max_rounds > 1) and the user did not choose skip; once spent,
-    // re-asking would loop, so it fails honestly instead. The LLM call itself
-    // completed fine — endLog (not triggerLogError) so the log row closes
-    // cleanly.
-    if (sqlResult?.needClarify) {
-      await this.endLog(sqlLogId, {
-        reasoning: sqlReasoning,
-        messages: this.appendAiMessage(sqlMessages, sqlContent),
-        tokenUsage: sqlTokenUsage,
-      });
-      if (
-        !cfg.clarifyEnabled ||
-        opts?.skipClarify ||
-        rounds >= cfg.clarifyMaxRounds
-      ) {
-        yield* this.fail(record.id, msgs.sqlSchemaInsufficient);
-        return;
-      }
-      const answerOptions = await this.clarifyOptionsWithMeanings(
-        datasourceId,
-        needClarifyOptions,
-        cfg,
-        clarifyAnnotations,
-        clarifyAnnotatedNames,
-      );
-      const matched = matchSuggestedTableIds(
-        Array.isArray(sqlResult.tables) ? sqlResult.tables : [],
-        answerOptions,
-      );
-      // Preselect the tables this run already stuffed + the LLM's additions so
-      // resuming with picks does not drop the current schema. When the stuffed
-      // set alone exceeds max_select it cannot be represented, so only the
-      // LLM's picks are suggested. Advisory: resume still enforces max_select.
-      const stuffedOptionIds = answerOptions
-        .filter((o) => stuffedIds.has(o.id))
-        .map((o) => o.id);
-      const suggestedTableIds =
-        matched.length === 0
-          ? undefined
-          : (stuffedOptionIds.length <= cfg.clarifyMaxSelect
-              ? [...new Set([...stuffedOptionIds, ...matched])]
-              : matched
-            ).slice(0, cfg.clarifyMaxSelect);
-      yield* this.pauseForClarify(
-        record.id,
-        content,
-        answerOptions,
-        cfg.clarifyMaxSelect,
-        sqlResult.reason,
-        suggestedTableIds,
-      );
-      return;
-    }
-
-    if (!sqlResult || !sqlResult.success || !sqlResult.sql) {
-      const msg = !sqlResult
-        ? msgs.sqlGenNoResult
-        : !sqlResult.success
-          ? msgs.sqlGenFailed
-          : msgs.sqlEmpty;
-      await this.triggerLogError(sqlLogId, 'GENERATE_SQL');
-      yield* this.fail(record.id, msg);
-      return;
-    }
-    let sql = sqlResult.sql;
-    // The SQL-gen log tag. Becomes GENERATE_SQL_WITH_PERMISSIONS when
-    // the row-permission filter re-gen runs (the filter merges per-table WHERE
-    // fragments into the SQL before execution). The started row's
-    // operate is overridden via endLog/triggerLogError when the filter runs.
     let sqlOperate = 'GENERATE_SQL';
-    const brief = sqlResult.brief || '';
-    await this.prisma.chatRecord.update({
-      where: { id: record.id },
-      data: {
-        sql,
-        sqlAnswer: brief || null,
-        brief: brief || null,
-        chartType: sqlResult.chartType || null,
-      },
+    /** The current round's content, persisted on its log row when the round
+     *  fails — a rejected attempt stays as inspectable as a successful one. */
+    const roundDetail = () => ({
+      reasoning: sqlReasoning,
+      messages: this.appendAiMessage(sqlMessages, sqlContent),
+      tokenUsage: sqlTokenUsage,
     });
-    yield { type: 'sql', data: { content: sql } };
-    if (brief) yield { type: 'brief', data: { brief } };
-    // Adopt the brief as the chat title when it's still the default.
-    if (
-      (chatTitle === '新对话' || chatTitle === tr('chat.default_title')) &&
-      brief
-    ) {
-      await this.prisma.chat.update({
-        where: { id: chatId },
-        data: { title: brief.slice(0, 50), brief },
-      });
-    }
-
-    // --- SQL safety ----------------------------------------------------
-    const ds = await this.datasourceService.findOne(datasourceId);
-    const allowedTables = ds.tables
-      .filter((t) => t.checked)
-      .map((t) => t.tableName);
-    const safety = this.sqlSafety.validate(sql, allowedTables, ds.type);
-    if (!safety.ok) {
-      await this.triggerLogError(sqlLogId, sqlOperate);
-      yield* this.fail(record.id, safety.reason ?? msgs.sqlSafetyFailed);
-      return;
-    }
-
-    // --- row-permission filter re-gen ---------------------------------
-    // (not assistant or is_page_embedded) and
-    // is_normal_user → drain generateFilter (LLM merges the per-table WHERE
-    // fragments into the SQL) and execute the re-generated SQL. Admin (uid 1)
-    // + MCP-assistant origin (chatOrigin === 1) bypass. Filter reasoning
-    // accumulates into sqlReasoning; filter content deltas are NOT streamed to
-    // the frontend (the filtered SQL is delivered via the re-yielded `sql` event).
-    const currentUser = RequestContext.getUser();
-    // The origin guard short-circuits first so the service
-    // lookup is skipped entirely for MCP-assistant turns (chatOrigin === 1).
-    if (
-      currentUser &&
-      chatOrigin !== 1 &&
-      this.rowPermissionService.isNormalUser(currentUser)
-    ) {
-      const sqlTables = this.sqlSafety.extractTableNames(sql, ds.type);
-      const filters = await this.rowPermissionService.getRowFilters(
-        currentUser,
-        ds,
-        sqlTables,
-      );
-      if (filters.length > 0) {
-        const filterCtx = this.aiQuestionService.buildFilterContext({
-          engine,
-          sql,
-          filter: JSON.stringify(filters),
-          lang,
-        });
-        let filterResult: FilterGenResult | null = null;
-        try {
-          for await (const ev of this.withQuotaCharge(
-            this.generatorService.generateFilter(filterCtx, modelId),
-          )) {
-            // The filter re-gen also emits messages/usage — fold
-            // its reasoning into the same sqlLog, ignore its messages snapshot
-            // (the filter is a sub-step of GENERATE_SQL, not a separate row).
-            if (ev.type === 'reasoning') {
-              sqlReasoning += ev.delta;
-            } else if (ev.type === 'content') {
-              sqlContent += ev.delta;
-            } else if (ev.type === 'usage' && !sqlTokenUsage) {
-              // keep the GENERATE_SQL usage (first); filter usage is secondary.
-              sqlTokenUsage = ev.usage;
-            } else if (ev.type === 'result') {
-              filterResult = (ev.data as FilterGenResult | null) ?? null;
-            }
+    // The loop header owns the round counter: every `continue` advances it,
+    // so no rejection site has to count by hand. The bound itself is enforced
+    // by onSqlRejected, which stops returning null once the budget is spent.
+    for (let sqlRounds = 0; ; sqlRounds++) {
+      if (sqlRounds > 0) {
+        yield { type: 'info', data: { msg: msgs.generateSql } };
+      }
+      sqlOperate = sqlRounds === 0 ? 'GENERATE_SQL' : 'GENERATE_SQL_RETRY';
+      // Round 0 runs the plain prompt; later rounds carry every rejected
+      // attempt (the context object is reused — nothing is re-queried).
+      const roundCtx =
+        sqlFailures.length === 0
+          ? sqlCtx
+          : { ...sqlCtx, sqlFeedback: renderSqlFeedback(sqlFailures) };
+      // startLog INSERTs the row before the stream drains, so a mid-stream
+      // throw still leaves an audit trail.
+      sqlLogId = await this.startLog(record.id, sqlOperate);
+      sqlReasoning = '';
+      sqlMessages = undefined;
+      sqlContent = '';
+      sqlTokenUsage = undefined;
+      // Capture the pre-stream messages snapshot + accumulate the streamed
+      // content + the final-chunk token usage for endLog.
+      let sqlResult: SqlGenResult | null = null;
+      try {
+        for await (const ev of this.withQuotaCharge(
+          this.generatorService.generateSql(roundCtx, modelId),
+        )) {
+          if (ev.type === 'messages') {
+            sqlMessages = ev.messages;
+          } else if (ev.type === 'reasoning') {
+            sqlReasoning += ev.delta;
+            yield {
+              type: 'sql-result',
+              data: { reasoning_content: ev.delta },
+            };
+          } else if (ev.type === 'content') {
+            sqlContent += ev.delta;
+            yield { type: 'sql-result', data: { content: ev.delta } };
+          } else if (ev.type === 'usage') {
+            sqlTokenUsage = ev.usage;
+          } else if (ev.type === 'result') {
+            sqlResult = (ev.data as SqlGenResult | null) ?? null;
           }
-        } catch (e) {
-          await this.triggerLogError(sqlLogId, 'GENERATE_SQL_WITH_PERMISSIONS');
-          throw e;
         }
-        if (filterResult && !filterResult.success) {
-          const msg = filterResult.message || msgs.filterGenFailed;
-          await this.triggerLogError(sqlLogId, 'GENERATE_SQL_WITH_PERMISSIONS');
-          yield* this.fail(record.id, msg);
+      } catch (e) {
+        await this.triggerLogError(sqlLogId, undefined, roundDetail());
+        throw e;
+      }
+
+      // --- LLM-declared insufficiency (rule 2 need_clarify) -----------------
+      // The narrowed schema cannot answer; instead of forcing a wrong query
+      // the LLM asks for more tables. Honored while the record's round budget
+      // has room (max_rounds > 1) and the user did not choose skip; once
+      // spent, re-asking would loop, so it fails honestly instead. The LLM
+      // call itself completed fine — endLog (not triggerLogError) so the log
+      // row closes cleanly. Not a rejection: it never enters the retry loop.
+      if (sqlResult?.needClarify) {
+        await this.endLog(sqlLogId, {
+          reasoning: sqlReasoning,
+          messages: this.appendAiMessage(sqlMessages, sqlContent),
+          tokenUsage: sqlTokenUsage,
+        });
+        if (
+          !cfg.clarifyEnabled ||
+          opts?.skipClarify ||
+          rounds >= cfg.clarifyMaxRounds
+        ) {
+          yield* this.fail(record.id, msgs.sqlSchemaInsufficient);
           return;
         }
-        if (filterResult && filterResult.success && filterResult.sql) {
-          // Re-safety the LLM-merged SQL — it could hallucinate new tables or
-          // alter structure. Same allowedTables as the original SQL.
-          const reSafety = this.sqlSafety.validate(
-            filterResult.sql,
-            allowedTables,
-            ds.type,
-          );
-          if (!reSafety.ok) {
+        const answerOptions = await this.clarifyOptionsWithMeanings(
+          datasourceId,
+          needClarifyOptions,
+          cfg,
+          clarifyAnnotations,
+          clarifyAnnotatedNames,
+        );
+        const matched = matchSuggestedTableIds(
+          Array.isArray(sqlResult.tables) ? sqlResult.tables : [],
+          answerOptions,
+        );
+        // Preselect the tables this run already stuffed + the LLM's additions
+        // so resuming with picks does not drop the current schema. When the
+        // stuffed set alone exceeds max_select it cannot be represented, so
+        // only the LLM's picks are suggested. Advisory: resume still enforces
+        // max_select.
+        const stuffedOptionIds = answerOptions
+          .filter((o) => stuffedIds.has(o.id))
+          .map((o) => o.id);
+        const suggestedTableIds =
+          matched.length === 0
+            ? undefined
+            : (stuffedOptionIds.length <= cfg.clarifyMaxSelect
+                ? [...new Set([...stuffedOptionIds, ...matched])]
+                : matched
+              ).slice(0, cfg.clarifyMaxSelect);
+        yield* this.pauseForClarify(
+          record.id,
+          content,
+          answerOptions,
+          cfg.clarifyMaxSelect,
+          sqlResult.reason,
+          suggestedTableIds,
+        );
+        return;
+      }
+
+      // --- unusable generate_sql result (retry stage `generate`) ------------
+      if (!sqlResult || !sqlResult.success || !sqlResult.sql) {
+        const msg = !sqlResult
+          ? msgs.sqlGenNoResult
+          : !sqlResult.success
+            ? msgs.sqlGenFailed
+            : msgs.sqlEmpty;
+        await this.triggerLogError(sqlLogId, sqlOperate, roundDetail());
+        const finalError = yield* this.onSqlRejected(
+          sqlFailures,
+          sqlRounds,
+          cfg.retryMaxRounds,
+          {
+            stage: 'generate',
+            sql: '',
+            error: NO_SQL_RETURNED_ERROR,
+            cause: msg,
+          },
+          msgs,
+        );
+        if (finalError !== null) {
+          yield* this.fail(record.id, finalError);
+          return;
+        }
+        continue;
+      }
+      sql = sqlResult.sql;
+      const brief = sqlResult.brief || '';
+      await this.prisma.chatRecord.update({
+        where: { id: record.id },
+        data: {
+          sql,
+          sqlAnswer: brief || null,
+          brief: brief || null,
+          chartType: sqlResult.chartType || null,
+        },
+      });
+      yield { type: 'sql', data: { content: sql } };
+      if (brief) yield { type: 'brief', data: { brief } };
+      // Adopt the brief as the chat title when it's still the default.
+      if (
+        (chatTitle === '新对话' || chatTitle === tr('chat.default_title')) &&
+        brief
+      ) {
+        await this.prisma.chat.update({
+          where: { id: chatId },
+          data: { title: brief.slice(0, 50), brief },
+        });
+      }
+
+      // --- SQL safety ----------------------------------------------------
+      const ds = await this.datasourceService.findOne(datasourceId);
+      const allowedTables = ds.tables
+        .filter((t) => t.checked)
+        .map((t) => t.tableName);
+      const safety = this.sqlSafety.validate(sql, allowedTables, ds.type);
+      if (!safety.ok) {
+        const cause = safety.reason ?? msgs.sqlSafetyFailed;
+        await this.triggerLogError(sqlLogId, sqlOperate, roundDetail());
+        const finalError = yield* this.onSqlRejected(
+          sqlFailures,
+          sqlRounds,
+          cfg.retryMaxRounds,
+          { stage: 'safety', sql, error: cause, cause },
+          msgs,
+        );
+        if (finalError !== null) {
+          yield* this.fail(record.id, finalError);
+          return;
+        }
+        continue;
+      }
+
+      // --- row-permission filter re-gen -----------------------------------
+      // (not assistant or is_page_embedded) and is_normal_user → drain
+      // generateFilter (LLM merges the per-table WHERE fragments into the
+      // SQL) and execute the re-generated SQL. Admin (uid 1) + MCP-assistant
+      // origin (chatOrigin === 1) bypass. Filter reasoning accumulates into
+      // sqlReasoning; filter content deltas are NOT streamed to the frontend
+      // (the filtered SQL is delivered via the re-yielded `sql` event).
+      const currentUser = RequestContext.getUser();
+      // The origin guard short-circuits first so the service lookup is
+      // skipped entirely for MCP-assistant turns (chatOrigin === 1).
+      if (
+        currentUser &&
+        chatOrigin !== 1 &&
+        this.rowPermissionService.isNormalUser(currentUser)
+      ) {
+        const sqlTables = this.sqlSafety.extractTableNames(sql, ds.type);
+        const filters = await this.rowPermissionService.getRowFilters(
+          currentUser,
+          ds,
+          sqlTables,
+        );
+        if (filters.length > 0) {
+          const filterCtx = this.aiQuestionService.buildFilterContext({
+            engine,
+            sql,
+            filter: JSON.stringify(filters),
+            lang,
+          });
+          let filterResult: FilterGenResult | null = null;
+          try {
+            for await (const ev of this.withQuotaCharge(
+              this.generatorService.generateFilter(filterCtx, modelId),
+            )) {
+              // The filter re-gen also emits messages/usage — fold its
+              // reasoning into the same sqlLog, ignore its messages snapshot
+              // (the filter is a sub-step of GENERATE_SQL, not a separate
+              // row).
+              if (ev.type === 'reasoning') {
+                sqlReasoning += ev.delta;
+              } else if (ev.type === 'content') {
+                sqlContent += ev.delta;
+              } else if (ev.type === 'usage' && !sqlTokenUsage) {
+                // keep the GENERATE_SQL usage (first); filter usage is
+                // secondary.
+                sqlTokenUsage = ev.usage;
+              } else if (ev.type === 'result') {
+                filterResult = (ev.data as FilterGenResult | null) ?? null;
+              }
+            }
+          } catch (e) {
             await this.triggerLogError(
               sqlLogId,
               'GENERATE_SQL_WITH_PERMISSIONS',
+              roundDetail(),
             );
-            yield* this.fail(
-              record.id,
-              reSafety.reason ?? msgs.filterSafetyFailed,
-            );
-            return;
+            throw e;
           }
-          sql = filterResult.sql;
-          sqlOperate = 'GENERATE_SQL_WITH_PERMISSIONS';
-          await this.prisma.chatRecord.update({
-            where: { id: record.id },
-            data: { sql },
-          });
-          yield { type: 'sql', data: { content: sql } };
+          if (filterResult && !filterResult.success) {
+            const msg = filterResult.message || msgs.filterGenFailed;
+            await this.triggerLogError(
+              sqlLogId,
+              'GENERATE_SQL_WITH_PERMISSIONS',
+              roundDetail(),
+            );
+            const finalError = yield* this.onSqlRejected(
+              sqlFailures,
+              sqlRounds,
+              cfg.retryMaxRounds,
+              // the merge failed — the SQL to fix is the one BEFORE the merge
+              { stage: 'filter', sql, error: msg, cause: msg },
+              msgs,
+            );
+            if (finalError !== null) {
+              yield* this.fail(record.id, finalError);
+              return;
+            }
+            continue;
+          }
+          if (filterResult && filterResult.success && filterResult.sql) {
+            // Re-safety the LLM-merged SQL — it could hallucinate new tables
+            // or alter structure. Same allowedTables as the original SQL.
+            const reSafety = this.sqlSafety.validate(
+              filterResult.sql,
+              allowedTables,
+              ds.type,
+            );
+            if (!reSafety.ok) {
+              const cause = reSafety.reason ?? msgs.filterSafetyFailed;
+              await this.triggerLogError(
+                sqlLogId,
+                'GENERATE_SQL_WITH_PERMISSIONS',
+                roundDetail(),
+              );
+              const finalError = yield* this.onSqlRejected(
+                sqlFailures,
+                sqlRounds,
+                cfg.retryMaxRounds,
+                // the MERGED sql is what was rejected
+                {
+                  stage: 'filter',
+                  sql: filterResult.sql,
+                  error: cause,
+                  cause,
+                },
+                msgs,
+              );
+              if (finalError !== null) {
+                yield* this.fail(record.id, finalError);
+                return;
+              }
+              continue;
+            }
+            sql = filterResult.sql;
+            sqlOperate = 'GENERATE_SQL_WITH_PERMISSIONS';
+            await this.prisma.chatRecord.update({
+              where: { id: record.id },
+              data: { sql },
+            });
+            yield { type: 'sql', data: { content: sql } };
+          }
+          // filterResult null (unparseable) → fall through with original SQL
         }
-        // filterResult null (unparseable) → fall through with original SQL
       }
-    }
 
-    // --- execute SQL ---------------------------------------------------
-    yield { type: 'info', data: { msg: msgs.execSql } };
-    let queryResult: QueryResult;
-    try {
-      queryResult = await this.datasourceService.execSql(datasourceId, sql);
-    } catch (e) {
-      const msg = msgs.sqlExecFailed(
-        e instanceof Error ? e.message : String(e),
-      );
-      await this.triggerLogError(sqlLogId, sqlOperate);
-      yield* this.fail(record.id, msg);
-      return;
+      // --- execute SQL ---------------------------------------------------
+      yield { type: 'info', data: { msg: msgs.execSql } };
+      try {
+        queryResult = await this.datasourceService.execSql(datasourceId, sql);
+      } catch (e) {
+        // The feedback must never be empty: an Error may carry no message.
+        const detail =
+          (e instanceof Error ? e.message : String(e)) || 'unknown error';
+        await this.triggerLogError(sqlLogId, sqlOperate, roundDetail());
+        const finalError = yield* this.onSqlRejected(
+          sqlFailures,
+          sqlRounds,
+          cfg.retryMaxRounds,
+          {
+            stage: 'execute',
+            sql,
+            error: detail,
+            cause: msgs.sqlExecFailed(detail),
+            nonRetryable: isNonRetryableSqlError(e),
+          },
+          msgs,
+        );
+        if (finalError !== null) {
+          yield* this.fail(record.id, finalError);
+          return;
+        }
+        continue;
+      }
+      await this.prisma.chatRecord.update({
+        where: { id: record.id },
+        data: {
+          sqlExecResult: queryResult as unknown as Prisma.InputJsonValue,
+          data: queryResult as unknown as Prisma.InputJsonValue,
+        },
+      });
+      // No inline columns/rows — frontend GETs
+      // /chat/record/:rid/data on receipt of this signal.
+      yield { type: 'sql-data', data: { content: 'execute-success' } };
+      break;
     }
-    await this.prisma.chatRecord.update({
-      where: { id: record.id },
-      data: {
-        sqlExecResult: queryResult as unknown as Prisma.InputJsonValue,
-        data: queryResult as unknown as Prisma.InputJsonValue,
-      },
-    });
-    // No inline columns/rows — frontend GETs
-    // /chat/record/:rid/data on receipt of this signal.
-    yield { type: 'sql-data', data: { content: 'execute-success' } };
 
     // --- generate chart ------------------------------------------------
     yield { type: 'info', data: { msg: msgs.generateChart } };
@@ -1854,6 +2015,43 @@ export class ChatService {
     yield { type: 'error', data: { content: message } };
     await this.finishRecord(recordId, message);
     yield { type: 'finish', data: {} };
+  }
+
+  /** Retry-or-stop decision for one rejected SQL attempt of the retry loop;
+   *  `spent` is the regeneration budget already spent (rounds run so far).
+   *  Pure (no I/O — a sync generator, `yield*`-delegated from the async
+   *  pipeline like quickCmdError). When another round may run it records the
+   *  failure, yields the `sql-retry` frame and returns null. Otherwise it
+   *  returns the message the caller fails the record with: the stage's own
+   *  text when the error is one the LLM cannot fix or no round ever ran
+   *  (retry.max_rounds = 0), else the spent-budget text. */
+  private *onSqlRejected(
+    failures: SqlAttemptFailure[],
+    spent: number,
+    maxRounds: number,
+    rejection: SqlAttemptFailure,
+    msgs: ChatMessages,
+  ): Generator<ChatSseEvent, string | null> {
+    if (rejection.nonRetryable) {
+      return rejection.cause;
+    }
+    if (spent >= maxRounds) {
+      return spent >= 1
+        ? msgs.sqlRetryExhausted(spent, rejection.cause)
+        : rejection.cause;
+    }
+    failures.push(rejection);
+    yield {
+      type: 'sql-retry',
+      data: {
+        round: spent + 1,
+        max_rounds: maxRounds,
+        stage: rejection.stage,
+        error: rejection.error,
+        msg: msgs.sqlRetry(spent + 1, maxRounds, rejection.cause),
+      },
+    };
+    return null;
   }
 
   /** Pipeline failure text: quota exhaustion is localized (the internal error
@@ -2991,13 +3189,29 @@ export class ChatService {
   }
 
   /** UPDATE the started row as failed — error=true + stamp endedAt.
-   *  `operate` overrides the tag for the same filter-merge reason. */
-  private async triggerLogError(id: number, operate?: string): Promise<void> {
+   *  `operate` overrides the tag for the same filter-merge reason. `detail`
+   *  (SQL retry loop) also persists the rejected round's reasoning, messages
+   *  and usage, so a failed attempt is as inspectable as a successful one, and
+   *  its token usage counts toward the record total. */
+  private async triggerLogError(
+    id: number,
+    operate?: string,
+    detail?: {
+      reasoning: string;
+      messages?: unknown;
+      tokenUsage?: unknown;
+    },
+  ): Promise<void> {
     await this.prisma.chatLog.update({
       where: { id },
       data: {
         error: true,
         operate,
+        ...(detail && {
+          reasoningContent: detail.reasoning || null,
+          messages: detail.messages as Prisma.InputJsonValue | undefined,
+          tokenUsage: detail.tokenUsage as Prisma.InputJsonValue | undefined,
+        }),
         endedAt: new Date(),
       },
     });

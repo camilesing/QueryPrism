@@ -48,10 +48,11 @@ const recordsBeforeCurrentQuestion = computed(() =>
 
 <template>
   <BaseContent class="base-container">
-    <template v-if="item?.error">
+    <template v-if="item?.error && data.length === 0">
       {{ error }}
     </template>
     <div v-else class="item-list flex-gap-fallback flex-col">
+      <div v-if="item?.error && error" class="inner-error">{{ error }}</div>
       <div class="inner-title">{{ t('chat.log_system') }}</div>
       <div class="inner-item flex-gap-fallback flex-col">
         <div class="inner-item-title">
@@ -93,6 +94,13 @@ const recordsBeforeCurrentQuestion = computed(() =>
 </template>
 
 <style scoped lang="less">
+.inner-error {
+  color: var(--ed-color-danger);
+  font-size: 12px;
+  line-height: 20px;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
 .inner-title {
   color: #646a73;
   font-size: 12px;

@@ -17,6 +17,7 @@ import { createTestI18n } from '../common/i18n/test-i18n';
 import { PrismaService } from '../database/prisma.service';
 import { DatasourceService } from '../datasource/datasource.service';
 import { AiQuestionService } from '../llm/ai-question.service';
+import type { AiModelQuestion } from '../llm/ai-question';
 import { GeneratorService, type LlmGenEvent } from '../llm/generator.service';
 import { SqlSafetyService } from './sql-safety.service';
 import { RowPermissionService } from '../permission/row-permission.service';
@@ -375,6 +376,15 @@ function happyMocks(m: ReturnType<typeof makeService>) {
   m.sqlSafety.extractTableNames.mockReturnValue(['users']);
   m.prisma.dsRecommendedProblem.findMany.mockResolvedValue([
     { id: 1, question: '示例问题' },
+  ]);
+}
+
+/** SQL retry loop: pin the regeneration budget for one test (a saved
+ *  parameter row beats the env default). 0 = a rejected SQL fails the record
+ *  immediately, the pre-retry behavior the stage-message tests assert. */
+function retryRounds(m: ReturnType<typeof makeService>, rounds: number): void {
+  m.prisma.systemVariable.findMany.mockResolvedValue([
+    { name: 'retry.max_rounds', value: String(rounds) },
   ]);
 }
 
@@ -789,6 +799,7 @@ describe('ChatService pipeline (runPipeline / regenerate)', () => {
   it('stops at a SQL safety violation (no exec / no chart)', async () => {
     const m = makeService();
     happyMocks(m);
+    retryRounds(m, 0);
     m.sqlSafety.validate.mockReturnValue({
       ok: false,
       tables: [],
@@ -879,6 +890,7 @@ describe('ChatService pipeline (runPipeline / regenerate)', () => {
   it('errors when generateSql returns no result event', async () => {
     const m = makeService();
     happyMocks(m);
+    retryRounds(m, 0);
     m.generatorService.generateSql.mockReturnValue(
       asyncFrom<LlmGenEvent>([{ type: 'reasoning', delta: 'thinking' }]),
     );
@@ -1842,6 +1854,7 @@ describe('ChatService reply language follows the question', () => {
   it('error frames follow the question language too', async () => {
     const m = makeService();
     happyMocks(m);
+    retryRounds(m, 0);
     m.generatorService.generateSql.mockReturnValue(
       asyncFrom<LlmGenEvent>([{ type: 'reasoning', delta: 'thinking' }]),
     );
@@ -2678,6 +2691,7 @@ describe('ChatService Phase 11A §111 (runtime row-permission filter)', () => {
   it('non-admin + filter success:false → fails + tags GENERATE_SQL_WITH_PERMISSIONS error', async () => {
     const m = makeService();
     happyMocks(m);
+    retryRounds(m, 0);
     m.rowPermissionService.isNormalUser.mockReturnValue(true);
     m.rowPermissionService.getRowFilters.mockResolvedValue([
       { table: 'users', filter: 'BAD_SYNTAX!!' },
@@ -4276,6 +4290,7 @@ describe('ChatService runCore deep arms (sql result shapes / clarify budget / me
   it('fails with sqlGenNoResult when the result event carries null data', async () => {
     const m = makeService();
     happyMocks(m);
+    retryRounds(m, 0);
     m.generatorService.generateSql.mockReturnValue(
       asyncFrom<LlmGenEvent>([{ type: 'result', data: null }]),
     );
@@ -4292,6 +4307,7 @@ describe('ChatService runCore deep arms (sql result shapes / clarify budget / me
   it('fails with sqlGenFailed when success is false (no clarify request)', async () => {
     const m = makeService();
     happyMocks(m);
+    retryRounds(m, 0);
     m.generatorService.generateSql.mockReturnValue(
       asyncFrom<LlmGenEvent>([
         {
@@ -4327,6 +4343,7 @@ describe('ChatService runCore deep arms (sql result shapes / clarify budget / me
   it('fails with sqlEmpty when success is true but the SQL text is empty', async () => {
     const m = makeService();
     happyMocks(m);
+    retryRounds(m, 0);
     m.generatorService.generateSql.mockReturnValue(
       asyncFrom<LlmGenEvent>([
         {
@@ -4355,6 +4372,7 @@ describe('ChatService runCore deep arms (sql result shapes / clarify budget / me
   it('falls back to sqlSafetyFailed when a violation carries no reason', async () => {
     const m = makeService();
     happyMocks(m);
+    retryRounds(m, 0);
     m.sqlSafety.validate.mockReturnValue({ ok: false, tables: [] });
 
     const events = await run(1, () =>
@@ -4875,6 +4893,7 @@ describe('ChatService row-permission filter deep arms', () => {
   it('fails the record when the re-generated filtered SQL fails re-safety', async () => {
     const m = makeService();
     happyMocks(m);
+    retryRounds(m, 0);
     m.rowPermissionService.isNormalUser.mockReturnValue(true);
     m.rowPermissionService.getRowFilters.mockResolvedValue([
       { table: 'users', filter: '(`age` > 18)' },
@@ -4912,6 +4931,7 @@ describe('ChatService row-permission filter deep arms', () => {
   it('falls back to filterSafetyFailed when the re-safety rejection has no reason', async () => {
     const m = makeService();
     happyMocks(m);
+    retryRounds(m, 0);
     m.rowPermissionService.isNormalUser.mockReturnValue(true);
     m.rowPermissionService.getRowFilters.mockResolvedValue([
       { table: 'users', filter: '(`age` > 18)' },
@@ -4943,8 +4963,11 @@ describe('ChatService row-permission filter deep arms', () => {
       collect(m.service.runPipeline(1, '查询')),
     );
 
+    // no code → retryable: the four default rounds are spent before the
+    // record fails with the spent-budget text
+    expect(m.generatorService.generateSql).toHaveBeenCalledTimes(5);
     expect(events.find((e) => e.type === 'error')!.data.content).toBe(
-      'SQL 执行失败: raw string failure',
+      '已重试 4 轮仍失败：SQL 执行失败: raw string failure',
     );
   });
 });
@@ -6410,6 +6433,7 @@ describe('ChatService remaining dispatch/catch arms', () => {
   it('uses the default filter failure message when the re-gen gives none', async () => {
     const m = makeService();
     happyMocks(m);
+    retryRounds(m, 0);
     m.rowPermissionService.isNormalUser.mockReturnValue(true);
     m.rowPermissionService.getRowFilters.mockResolvedValue([
       { table: 'users', filter: '(`age` > 18)' },
@@ -6615,5 +6639,592 @@ describe('ChatService remaining dispatch/catch arms', () => {
       { role: 'user', content: 'q6' },
       { role: 'assistant', content: 'a6' },
     ]);
+  });
+});
+
+describe('ChatService SQL retry loop (rejected SQL → LLM regeneration)', () => {
+  beforeEach(() => setI18n(createTestI18n()));
+
+  /** The context the Nth generateSql call received (0-based). */
+  function genCtx(
+    m: ReturnType<typeof makeService>,
+    call: number,
+  ): AiModelQuestion {
+    return m.generatorService.generateSql.mock.calls[
+      call
+    ][0] as AiModelQuestion;
+  }
+
+  /** A successful generate_sql round for `sql` (one reasoning delta). */
+  function sqlRound(sql: string, brief = ''): AsyncIterable<LlmGenEvent> {
+    return asyncFrom<LlmGenEvent>([
+      { type: 'reasoning', delta: `writing ${sql}` },
+      {
+        type: 'result',
+        data: {
+          success: true,
+          sql,
+          tables: ['users'],
+          chartType: 'bar',
+          brief,
+        },
+      },
+    ]);
+  }
+
+  it('feeds an execution error back to the LLM and succeeds on the retry', async () => {
+    const m = makeService();
+    happyMocks(m);
+    m.generatorService.generateSql
+      .mockReturnValueOnce(sqlRound('SELECT * FROM users'))
+      .mockReturnValueOnce(sqlRound('SELECT id FROM users', '查询用户'));
+    m.datasourceService.execSql
+      .mockRejectedValueOnce(new Error('no such column: name'))
+      .mockResolvedValueOnce({ columns: ['id'], rows: [[1]] });
+
+    const events = await run(1, () =>
+      collect(m.service.runPipeline(1, '查询')),
+    );
+
+    expect(types(events)).toBe(
+      'id,question,datasource,info,sql-result,sql,info,sql-retry,info,sql-result,sql,brief,info,sql-data,info,chart-result,chart,finish',
+    );
+    const retry = events.find((e) => e.type === 'sql-retry');
+    expect(retry?.data).toEqual({
+      round: 1,
+      max_rounds: 4,
+      stage: 'execute',
+      error: 'no such column: name',
+      msg: '正在重新生成 SQL（第 1/4 轮）：SQL 执行失败: no such column: name',
+    });
+    // Round 1 ran the plain prompt; round 2 carried the rejected SQL + error.
+    expect(m.generatorService.generateSql).toHaveBeenCalledTimes(2);
+    expect(genCtx(m, 0).sqlFeedback).toBeUndefined();
+    expect(genCtx(m, 1).sqlFeedback ?? '').toContain(
+      '### Attempt 1 — failed at execution\n<sql>\nSELECT * FROM users\n</sql>\n<error>no such column: name</error>',
+    );
+    // the client sees the SQL replaced; the record keeps the final one
+    expect(
+      events.flatMap((e) => (e.type === 'sql' ? [e.data.content] : [])),
+    ).toEqual(['SELECT * FROM users', 'SELECT id FROM users']);
+    expect(m.datasourceService.execSql).toHaveBeenLastCalledWith(
+      1,
+      'SELECT id FROM users',
+    );
+    // the rejected round's log row is errored; the retry row closes clean
+    // (cast the calls first — `no-unsafe-return` is not relaxed for specs)
+    const startedOps = (
+      m.prisma.chatLog.create.mock.calls as Array<
+        Array<{ data: { operate: string } }>
+      >
+    ).map((c) => c[0].data.operate);
+    expect(startedOps).toEqual(
+      expect.arrayContaining(['GENERATE_SQL', 'GENERATE_SQL_RETRY']),
+    );
+    expect(m.prisma.chatLog.update).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({ error: true, operate: 'GENERATE_SQL' }),
+      }),
+    );
+    expect(m.prisma.chatLog.update).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({ operate: 'GENERATE_SQL_RETRY' }),
+      }),
+    );
+    expect(events.at(-1)?.type).toBe('finish');
+    expect(events.some((e) => e.type === 'error')).toBe(false);
+  });
+
+  it('stops after retry.max_rounds rounds and reports the spent budget', async () => {
+    const m = makeService();
+    happyMocks(m);
+    retryRounds(m, 2);
+    m.datasourceService.execSql.mockRejectedValue(
+      new Error('no such column: name'),
+    );
+
+    const events = await run(1, () =>
+      collect(m.service.runPipeline(1, '查询')),
+    );
+
+    expect(m.generatorService.generateSql).toHaveBeenCalledTimes(3);
+    expect(m.datasourceService.execSql).toHaveBeenCalledTimes(3);
+    expect(
+      events.flatMap((e) => (e.type === 'sql-retry' ? [e.data.round] : [])),
+    ).toEqual([1, 2]);
+    expect(events.find((e) => e.type === 'error')!.data.content).toBe(
+      '已重试 2 轮仍失败：SQL 执行失败: no such column: name',
+    );
+    expect(m.prisma.chatRecord.update).toHaveBeenCalledWith({
+      where: { id: 100 },
+      data: {
+        finish: true,
+        error: '已重试 2 轮仍失败：SQL 执行失败: no such column: name',
+      },
+    });
+    expect(m.generatorService.generateChart).not.toHaveBeenCalled();
+  });
+
+  it('does not retry an error the LLM cannot fix (code-only)', async () => {
+    const m = makeService();
+    happyMocks(m);
+    // code-only shape: the message does not match the text fallback, so this
+    // pins that the RAW error object reaches the classifier
+    m.datasourceService.execSql.mockRejectedValue(
+      Object.assign(
+        new Error(
+          'administrator shutdown: terminating connection due to administrator command',
+        ),
+        { code: '57P01' },
+      ),
+    );
+
+    const events = await run(1, () =>
+      collect(m.service.runPipeline(1, '查询')),
+    );
+
+    expect(m.generatorService.generateSql).toHaveBeenCalledTimes(1);
+    expect(types(events)).toBe(
+      'id,question,datasource,info,sql-result,sql,brief,info,error,finish',
+    );
+    expect(events.find((e) => e.type === 'error')!.data.content).toBe(
+      'SQL 执行失败: administrator shutdown: terminating connection due to administrator command',
+    );
+  });
+
+  it('retry.max_rounds = 0 keeps the pre-retry behavior for a fixable error', async () => {
+    const m = makeService();
+    happyMocks(m);
+    retryRounds(m, 0);
+    m.datasourceService.execSql.mockRejectedValue(
+      new Error('no such column: name'),
+    );
+
+    const events = await run(1, () =>
+      collect(m.service.runPipeline(1, '查询')),
+    );
+
+    expect(m.generatorService.generateSql).toHaveBeenCalledTimes(1);
+    expect(types(events)).toBe(
+      'id,question,datasource,info,sql-result,sql,brief,info,error,finish',
+    );
+    expect(events.find((e) => e.type === 'error')!.data.content).toBe(
+      'SQL 执行失败: no such column: name',
+    );
+  });
+
+  it('retries a safety rejection with the validator reason', async () => {
+    const m = makeService();
+    happyMocks(m);
+    retryRounds(m, 1);
+    m.sqlSafety.validate
+      .mockReturnValueOnce({
+        ok: false,
+        tables: [],
+        reason: '表 secrets 不在允许的白名单内',
+      })
+      .mockReturnValueOnce({ ok: true, tables: ['users'] });
+
+    const events = await run(1, () =>
+      collect(m.service.runPipeline(1, '查询')),
+    );
+
+    // rejected before execution → round 1 has no "executing SQL" info frame
+    expect(types(events)).toBe(
+      'id,question,datasource,info,sql-result,sql,brief,sql-retry,info,sql-result,sql,brief,info,sql-data,info,chart-result,chart,finish',
+    );
+    const retry = events.find((e) => e.type === 'sql-retry');
+    expect(retry?.data).toEqual({
+      round: 1,
+      max_rounds: 1,
+      stage: 'safety',
+      error: '表 secrets 不在允许的白名单内',
+      msg: '正在重新生成 SQL（第 1/1 轮）：表 secrets 不在允许的白名单内',
+    });
+    expect(genCtx(m, 1).sqlFeedback).toContain(
+      '### Attempt 1 — rejected by safety check\n<sql>\nSELECT * FROM users\n</sql>\n<error>表 secrets 不在允许的白名单内</error>',
+    );
+    expect(m.datasourceService.execSql).toHaveBeenCalledTimes(1);
+    expect(events.some((e) => e.type === 'error')).toBe(false);
+    // the rejected round's log row keeps that round's content
+    expect(m.prisma.chatLog.update).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({
+          error: true,
+          operate: 'GENERATE_SQL',
+          reasoningContent: 'thinking',
+        }),
+      }),
+    );
+  });
+
+  it('retries when the LLM returns an empty SQL', async () => {
+    const m = makeService();
+    happyMocks(m);
+    m.generatorService.generateSql
+      .mockReturnValueOnce(
+        asyncFrom<LlmGenEvent>([
+          {
+            type: 'result',
+            data: {
+              success: true,
+              sql: '',
+              tables: [],
+              chartType: '',
+              brief: '',
+            },
+          },
+        ]),
+      )
+      .mockReturnValueOnce(sqlRound('SELECT id FROM users', '查询用户'));
+
+    const events = await run(1, () =>
+      collect(m.service.runPipeline(1, '查询')),
+    );
+
+    const retry = events.find((e) => e.type === 'sql-retry');
+    expect(retry?.data).toEqual({
+      round: 1,
+      max_rounds: 4,
+      stage: 'generate',
+      error:
+        'No usable SQL was returned (the output was not valid JSON, "sql" was empty, or "success" was false).',
+      msg: '正在重新生成 SQL（第 1/4 轮）：SQL 为空',
+    });
+    // a generate rejection has no SQL to show (the rules footer mentions
+    // `<sql>` literally, so pin the opening tag at line start)
+    expect(genCtx(m, 1).sqlFeedback).toContain(
+      '### Attempt 1 — no usable SQL returned\n<error>',
+    );
+    expect(genCtx(m, 1).sqlFeedback).not.toContain('<sql>\n');
+    expect(m.datasourceService.execSql).toHaveBeenCalledWith(
+      1,
+      'SELECT id FROM users',
+    );
+    // the rejected round's log row is flagged and carries the (empty) content
+    expect(m.prisma.chatLog.update).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({
+          error: true,
+          operate: 'GENERATE_SQL',
+          reasoningContent: null,
+        }),
+      }),
+    );
+  });
+
+  it('retries when the row-permission merge produces SQL that fails re-safety', async () => {
+    const m = makeService();
+    happyMocks(m);
+    retryRounds(m, 1);
+    m.rowPermissionService.isNormalUser.mockReturnValue(true);
+    m.rowPermissionService.getRowFilters.mockResolvedValue([
+      { table: 'users', filter: '(`age` > 18)' },
+    ]);
+    m.generatorService.generateFilter
+      .mockReturnValueOnce(
+        asyncFrom<LlmGenEvent>([
+          { type: 'result', data: { success: true, sql: 'DROP TABLE users' } },
+        ]),
+      )
+      .mockReturnValueOnce(
+        asyncFrom<LlmGenEvent>([
+          {
+            type: 'result',
+            data: {
+              success: true,
+              sql: 'SELECT * FROM users WHERE age > 18',
+            },
+          },
+        ]),
+      );
+    m.sqlSafety.validate
+      .mockReturnValueOnce({ ok: true, tables: ['users'] }) // round 1 safety
+      .mockReturnValueOnce({ ok: false, tables: [], reason: '禁止删除表' }) // round 1 re-safety
+      .mockReturnValue({ ok: true, tables: ['users'] }); // round 2: both
+
+    const events = await run(1, () =>
+      collect(m.service.runPipeline(1, '查询')),
+    );
+
+    const retry = events.find((e) => e.type === 'sql-retry');
+    expect(retry?.data).toEqual({
+      round: 1,
+      max_rounds: 1,
+      stage: 'filter',
+      error: '禁止删除表',
+      msg: '正在重新生成 SQL（第 1/1 轮）：禁止删除表',
+    });
+    // the feedback names the MERGED sql — the one that was rejected
+    expect(genCtx(m, 1).sqlFeedback).toContain(
+      '<sql>\nDROP TABLE users\n</sql>\n<error>禁止删除表</error>',
+    );
+    expect(m.datasourceService.execSql).toHaveBeenCalledTimes(1);
+    expect(m.datasourceService.execSql).toHaveBeenCalledWith(
+      1,
+      'SELECT * FROM users WHERE age > 18',
+    );
+    expect(events.some((e) => e.type === 'error')).toBe(false);
+    expect(m.prisma.chatLog.update).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({
+          error: true,
+          operate: 'GENERATE_SQL_WITH_PERMISSIONS',
+          reasoningContent: 'thinking',
+        }),
+      }),
+    );
+  });
+
+  it('feeds back every rejected attempt, not only the latest', async () => {
+    const m = makeService();
+    happyMocks(m);
+    retryRounds(m, 2);
+    m.datasourceService.execSql
+      .mockRejectedValueOnce(new Error('no such column: name'))
+      .mockRejectedValueOnce(new Error('relation "usr" does not exist'))
+      .mockResolvedValueOnce({ columns: ['id'], rows: [[1]] });
+
+    await run(1, () => collect(m.service.runPipeline(1, '查询')));
+
+    expect(m.generatorService.generateSql).toHaveBeenCalledTimes(3);
+    const second = genCtx(m, 1).sqlFeedback ?? '';
+    expect(second).toContain('<error>no such column: name</error>');
+    expect(second).not.toContain('### Attempt 2');
+    const third = genCtx(m, 2).sqlFeedback ?? '';
+    expect(third).toContain(
+      '### Attempt 1 — failed at execution\n<sql>\nSELECT * FROM users\n</sql>\n<error>no such column: name</error>',
+    );
+    expect(third).toContain('### Attempt 2 — failed at execution');
+    expect(third).toContain('<error>relation "usr" does not exist</error>');
+  });
+
+  it('judges a coded error by its code, never by its message text', async () => {
+    const m = makeService();
+    happyMocks(m);
+    retryRounds(m, 1);
+    m.datasourceService.execSql
+      .mockRejectedValueOnce(
+        Object.assign(
+          new Error(
+            'invalid input syntax for type numeric: "password authentication failed"',
+          ),
+          { code: '22P02' },
+        ),
+      )
+      .mockResolvedValueOnce({ columns: ['id'], rows: [[1]] });
+
+    const events = await run(1, () =>
+      collect(m.service.runPipeline(1, '查询')),
+    );
+
+    // the message alone would look non-retryable; the code decides
+    expect(types(events)).toContain('sql-retry');
+    expect(events.some((e) => e.type === 'error')).toBe(false);
+  });
+
+  it('retries when the row-permission merge itself fails, feeding back the pre-merge SQL', async () => {
+    const m = makeService();
+    happyMocks(m);
+    retryRounds(m, 1);
+    m.rowPermissionService.isNormalUser.mockReturnValue(true);
+    m.rowPermissionService.getRowFilters.mockResolvedValue([
+      { table: 'users', filter: '(`age` > 18)' },
+    ]);
+    m.generatorService.generateFilter
+      .mockReturnValueOnce(
+        asyncFrom<LlmGenEvent>([
+          {
+            type: 'result',
+            data: { success: false, message: 'filter syntax error' },
+          },
+        ]),
+      )
+      .mockReturnValueOnce(
+        asyncFrom<LlmGenEvent>([
+          {
+            type: 'result',
+            data: {
+              success: true,
+              sql: 'SELECT * FROM users WHERE age > 18',
+            },
+          },
+        ]),
+      );
+
+    const events = await run(1, () =>
+      collect(m.service.runPipeline(1, '查询')),
+    );
+
+    const retry = events.find((e) => e.type === 'sql-retry');
+    expect(retry?.data).toEqual({
+      round: 1,
+      max_rounds: 1,
+      stage: 'filter',
+      error: 'filter syntax error',
+      msg: '正在重新生成 SQL（第 1/1 轮）：filter syntax error',
+    });
+    // the SQL fed back is the one BEFORE the merge
+    expect(genCtx(m, 1).sqlFeedback).toContain(
+      '<sql>\nSELECT * FROM users\n</sql>\n<error>filter syntax error</error>',
+    );
+    expect(m.datasourceService.execSql).toHaveBeenCalledTimes(1);
+    expect(m.datasourceService.execSql).toHaveBeenCalledWith(
+      1,
+      'SELECT * FROM users WHERE age > 18',
+    );
+    expect(events.some((e) => e.type === 'error')).toBe(false);
+    expect(m.prisma.chatLog.update).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({
+          error: true,
+          operate: 'GENERATE_SQL_WITH_PERMISSIONS',
+          reasoningContent: 'thinking',
+        }),
+      }),
+    );
+  });
+
+  it('closes only the final round in the SQL log, with that round alone', async () => {
+    const m = makeService();
+    happyMocks(m);
+    const usage = (n: number) => ({
+      promptTokens: n,
+      completionTokens: n,
+      totalTokens: 2 * n,
+    });
+    const round = (delta: string, answer: string, sql: string, n: number) =>
+      asyncFrom<LlmGenEvent>([
+        {
+          type: 'messages',
+          messages: [
+            { type: 'system', queryprism_system: false, content: 'S' },
+          ],
+        },
+        { type: 'reasoning', delta },
+        { type: 'content', delta: answer },
+        { type: 'usage', usage: usage(n) },
+        {
+          type: 'result',
+          data: {
+            success: true,
+            sql,
+            tables: ['users'],
+            chartType: 'bar',
+            brief: '',
+          },
+        },
+      ]);
+    m.generatorService.generateSql
+      .mockReturnValueOnce(round('first try', 'a1', 'SELECT * FROM users', 1))
+      .mockReturnValueOnce(
+        round('second try', 'a2', 'SELECT id FROM users', 2),
+      );
+    m.datasourceService.execSql
+      .mockRejectedValueOnce(new Error('no such column: name'))
+      .mockResolvedValueOnce({ columns: ['id'], rows: [[1]] });
+
+    await run(1, () => collect(m.service.runPipeline(1, '查询')));
+
+    const sqlEndLogs = (
+      m.prisma.chatLog.update.mock.calls as Array<
+        Array<{
+          data: {
+            error?: boolean;
+            operate?: string;
+            reasoningContent?: string | null;
+            tokenUsage?: unknown;
+          };
+        }>
+      >
+    )
+      .map((c) => c[0].data)
+      .filter(
+        (d) =>
+          d.error !== true &&
+          typeof d.operate === 'string' &&
+          d.operate.startsWith('GENERATE_SQL'),
+      );
+    expect(sqlEndLogs).toHaveLength(1);
+    expect(sqlEndLogs[0].reasoningContent).toBe('second try');
+    expect(sqlEndLogs[0].tokenUsage).toEqual(usage(2));
+    // …and the REJECTED round's own row keeps that round's content
+    expect(m.prisma.chatLog.update).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({
+          error: true,
+          operate: 'GENERATE_SQL',
+          reasoningContent: 'first try',
+          tokenUsage: usage(1),
+          // the prompt snapshot with the round's own answer appended
+          messages: [
+            { type: 'system', queryprism_system: false, content: 'S' },
+            { type: 'ai', queryprism_system: false, content: 'a1' },
+          ],
+        }),
+      }),
+    );
+  });
+
+  it('fails with the stage text, not the budget text, on a non-retryable retry round', async () => {
+    const m = makeService();
+    happyMocks(m);
+    retryRounds(m, 4);
+    m.datasourceService.execSql
+      .mockRejectedValueOnce(new Error('no such column: name'))
+      .mockRejectedValueOnce(
+        Object.assign(new Error('sorry, max_client_conn reached'), {
+          code: '53300',
+        }),
+      );
+
+    const events = await run(1, () =>
+      collect(m.service.runPipeline(1, '查询')),
+    );
+
+    expect(m.generatorService.generateSql).toHaveBeenCalledTimes(2);
+    expect(events.find((e) => e.type === 'error')!.data.content).toBe(
+      'SQL 执行失败: sorry, max_client_conn reached',
+    );
+  });
+
+  it('charges every retry round against the LLM character budget', async () => {
+    const m = makeService();
+    happyMocks(m);
+    const subject = { type: 'user' as const, id: 7 };
+    m.quota.currentSubject.mockReturnValue(subject);
+    const round = (sql: string) =>
+      asyncFrom<LlmGenEvent>([
+        {
+          type: 'messages',
+          messages: [
+            { type: 'system', queryprism_system: false, content: 'abcd' },
+          ],
+        },
+        {
+          type: 'result',
+          data: {
+            success: true,
+            sql,
+            tables: ['users'],
+            chartType: 'bar',
+            brief: '',
+          },
+        },
+      ]);
+    m.generatorService.generateSql
+      .mockReturnValueOnce(round('SELECT * FROM users'))
+      .mockReturnValueOnce(round('SELECT id FROM users'));
+    m.datasourceService.execSql
+      .mockRejectedValueOnce(new Error('no such column: name'))
+      .mockResolvedValueOnce({ columns: ['id'], rows: [[1]] });
+
+    await run(1, () => collect(m.service.runPipeline(1, '查询')));
+
+    // one reservation per generate_sql round — the retry round is not free
+    // exactly two: the default keyword-extraction mock emits an EMPTY messages
+    // list and the chart mock emits none, so nothing else reserves a prompt
+    expect(m.quota.reserveChars).toHaveBeenCalledTimes(2);
+    expect(m.quota.reserveChars).toHaveBeenCalledWith(1, subject, 4);
   });
 });
