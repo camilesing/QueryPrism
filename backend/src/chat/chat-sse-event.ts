@@ -38,6 +38,19 @@ export interface ChatSseEventMap {
   'sql-result': { content?: string; reasoning_content?: string };
   sql: { content: string };
   'sql-data': { content: string };
+  // SQL retry loop: a rejected SQL attempt is fed back to the LLM and the
+  // round about to start uses the corrected prompt. `round` is that round
+  // (1..max_rounds); `stage` is where the previous SQL was rejected; `error`
+  // is the raw error text (the prompt truncates it to 500 characters); `msg`
+  // is the ready-to-display line (server-side zh/en). The rejected round emits
+  // NO `error` frame; the new round's `sql` frame replaces the previous one.
+  'sql-retry': {
+    round: number;
+    max_rounds: number;
+    stage: 'generate' | 'safety' | 'filter' | 'execute';
+    error: string;
+    msg: string;
+  };
   'chart-result': { content?: string; reasoning_content?: string };
   chart: { content: string };
   'analysis-result': { content?: string; reasoning_content?: string };

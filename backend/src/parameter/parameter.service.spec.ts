@@ -171,6 +171,8 @@ describe('ParameterService', () => {
         4,
       );
       expect(items.filter((i) => i.pkey.startsWith('join.'))).toHaveLength(1);
+      expect(items).toContainEqual({ pkey: 'retry.max_rounds', pval: '4' });
+      expect(items.filter((i) => i.pkey.startsWith('retry.'))).toHaveLength(1);
     });
 
     it('a saved embedding row is not duplicated by the effective-value append', async () => {
@@ -313,6 +315,32 @@ describe('ParameterService', () => {
         ]),
       ).resolves.toBeDefined();
       expect(prisma.$transaction).toHaveBeenCalled();
+    });
+
+    it('accepts retry.max_rounds = 0 (retries off) and rejects a negative value', async () => {
+      const tx = {
+        systemVariable: {
+          findMany: jest.fn(),
+          createMany: jest.fn(),
+          update: jest.fn(),
+        },
+      };
+      prisma.$transaction.mockImplementation(
+        (cb: (tx: unknown) => Promise<ParameterItem[]>) => cb(tx),
+      );
+      tx.systemVariable.findMany.mockResolvedValue([]);
+      tx.systemVariable.createMany.mockResolvedValue({ count: 1 });
+
+      await expect(
+        service.save([{ pkey: 'retry.max_rounds', pval: '0' }]),
+      ).resolves.toBeDefined();
+      expect(prisma.$transaction).toHaveBeenCalled();
+
+      prisma.$transaction.mockClear();
+      await expect(
+        service.save([{ pkey: 'retry.max_rounds', pval: '-1' }]),
+      ).rejects.toThrow(BadRequestException);
+      expect(prisma.$transaction).not.toHaveBeenCalled();
     });
 
     // --- 9e6070e8 lifecycle: a false→true re-enable fires the backfill -----

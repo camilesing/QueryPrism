@@ -11,6 +11,8 @@ const { t } = useI18n()
 // MetaDataImprove M1：clarify.* 反问收敛参数走同一注册表与校验链路。
 // 表召回宽度（embedding.table_top_k）与 join 桥接跳数（join.bridge_max_hops）
 // 也是同一注册表里的运行时参数；关键词抽取始终开启，不是参数。
+// SQL 试错重试（retry.max_rounds）同样登记在这里：数值键、默认值与 loadData
+// 的前缀白名单三处都要有，漏一处保存时就会用默认值覆盖已保存的值。
 const EMBEDDING_NUMBER_KEYS = [
   'embedding.table_alpha',
   'embedding.table_top_k',
@@ -24,6 +26,7 @@ const EMBEDDING_NUMBER_KEYS = [
   // MetaDataImprove M7: query-cost keys
   'quota.max_rows',
   'cache.ttl_seconds',
+  'retry.max_rounds',
 ]
 
 const state = reactive({
@@ -53,6 +56,7 @@ const state = reactive({
     'quota.max_rows': 1000,
     'cache.enabled': false,
     'cache.ttl_seconds': 300,
+    'retry.max_rounds': 4,
     'login.initial_pwd_disabled': false,
     'login.initial_pwd_hidden': false,
   }),
@@ -78,7 +82,8 @@ const loadData = () => {
             item.pkey?.startsWith('naming') ||
             item.pkey?.startsWith('join') ||
             item.pkey?.startsWith('quota') ||
-            item.pkey?.startsWith('cache')
+            item.pkey?.startsWith('cache') ||
+            item.pkey?.startsWith('retry')
           ) {
             if (item.pkey === 'chat.queryprism_name') {
               if (item.pval && item.pval.trim().length > 0) {
@@ -657,6 +662,34 @@ onMounted(() => {
                 v-model.number="state.parameterForm['cache.ttl_seconds']"
                 :min="1"
                 :max="86400"
+                controls-position="right"
+              />
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-title">{{ t('parameter.retry_settings') }}</div>
+        <div style="display: grid; grid-template-columns: 1fr 1fr">
+          <div class="card-item">
+            <div class="label">
+              {{ t('parameter.retry_max_rounds') }}
+              <el-tooltip
+                effect="dark"
+                :content="t('parameter.retry_max_rounds_hint')"
+                placement="top"
+              >
+                <el-icon size="16">
+                  <icon_info_outlined_1></icon_info_outlined_1>
+                </el-icon>
+              </el-tooltip>
+            </div>
+            <div class="value">
+              <el-input-number
+                v-model.number="state.parameterForm['retry.max_rounds']"
+                :min="0"
+                step="1"
                 controls-position="right"
               />
             </div>

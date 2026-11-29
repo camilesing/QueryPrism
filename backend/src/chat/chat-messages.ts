@@ -22,6 +22,11 @@ export interface ChatMessages {
   filterGenFailed: string;
   filterSafetyFailed: string;
   sqlExecFailed: (detail: string) => string;
+  /** SQL retry loop: a regeneration round is starting. `cause` is the
+   *  rejected stage's own message (e.g. `SQL 执行失败: <detail>`). */
+  sqlRetry: (round: number, max: number, cause: string) => string;
+  /** The retry budget was spent; `cause` as above. */
+  sqlRetryExhausted: (rounds: number, cause: string) => string;
   analysisNoResult: string;
   predictNoResult: string;
   secondaryNoResult: string;
@@ -54,6 +59,9 @@ const ZH_CN: ChatMessages = {
   filterGenFailed: '行权限过滤条件生成失败',
   filterSafetyFailed: '行权限 SQL 安全校验失败',
   sqlExecFailed: (detail) => `SQL 执行失败: ${detail}`,
+  sqlRetry: (round, max, cause) =>
+    `正在重新生成 SQL（第 ${round}/${max} 轮）：${cause}`,
+  sqlRetryExhausted: (rounds, cause) => `已重试 ${rounds} 轮仍失败：${cause}`,
   analysisNoResult: '分析生成未返回结果',
   predictNoResult: '预测生成未返回结果',
   secondaryNoResult: '该记录缺少SQL执行结果，无法分析',
@@ -87,6 +95,10 @@ const EN: ChatMessages = {
   filterGenFailed: 'Row-permission filter generation failed',
   filterSafetyFailed: 'Row-permission SQL safety check failed',
   sqlExecFailed: (detail) => `SQL execution failed: ${detail}`,
+  sqlRetry: (round, max, cause) =>
+    `Regenerating SQL (round ${round}/${max}): ${cause}`,
+  sqlRetryExhausted: (rounds, cause) =>
+    `Still failing after ${rounds} retry round(s): ${cause}`,
   analysisNoResult: 'Analysis returned no result',
   predictNoResult: 'Prediction returned no result',
   secondaryNoResult: 'The record has no SQL result to analyze yet',

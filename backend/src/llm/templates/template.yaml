@@ -53,6 +53,7 @@ generate_sql: |
   {"success":true,"sql":"<the sql>","chart-type":"bar|column|line|pie|table","brief":"<one-sentence summary in {lang}>"}
   or, when the schema above cannot answer the question:
   {"need_clarify":true,"reason":"<one short sentence: which table/fields the question needs and why>","tables":["<exact additional table name(s) from Candidate Tables; [] when only fields are missing>"]}
+  {sql_feedback}
 
 generate_chart: |
   ## Question

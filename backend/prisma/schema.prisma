@@ -196,7 +196,7 @@ model ChatLog {
   messages         Json? // 发给 LLM 的 messages 文本快照
   reasoningContent String? // 推理内容聚合 (DeepSeek/Qwen reasoning)
   tokenUsage       Json? // { promptTokens, completionTokens, totalTokens }
-  operate          String? // 操作类型 — OperationEnum NAME (GENERATE_SQL/GENERATE_CHART/ANALYSIS/PREDICT_DATA/CHOOSE_DATASOURCE/GENERATE_RECOMMENDED_QUESTIONS/GENERATE_SQL_WITH_PERMISSIONS), 前端 t('chat.log.'+operate_key) 查 i18n
+  operate          String? // 操作类型 — OperationEnum NAME (GENERATE_SQL/GENERATE_CHART/ANALYSIS/PREDICT_DATA/CHOOSE_DATASOURCE/GENERATE_RECOMMENDED_QUESTIONS/GENERATE_SQL_WITH_PERMISSIONS/GENERATE_SQL_RETRY), 前端 t('chat.log.'+operate_key) 查 i18n
   localOperation   Boolean   @default(false) // true=本地非-LLM 步骤 (FILTER_TERMS/CHOOSE_TABLE/EXECUTE_SQL — QueryPrism 未实装，恒 false)
   error            Boolean   @default(false) // true=本步骤失败 (SQL-gen/safety/exec 失败路径置 true)
   startedAt        DateTime  @default(now())

@@ -1,6 +1,6 @@
 // Spec for the YAML-backed prompt template service. Asserts against the
 // real authored templates (so it also catches a malformed template.yaml).
-import { PromptService } from './prompt.service';
+import { PromptService, renderTemplate } from './prompt.service';
 import type { EngineType } from './ai-question';
 
 describe('PromptService', () => {
@@ -26,6 +26,11 @@ describe('PromptService', () => {
       });
       // every documented token is gone — no {word} survives
       expect(out).not.toMatch(/\{[a-z_]+\}/);
+    });
+
+    it('substitutes values verbatim without re-scanning them for tokens', () => {
+      // an error text fed back on a retry round may itself contain braces
+      expect(renderTemplate('{a}{b}', { a: '{b}' })).toBe('{b}');
     });
 
     it('throws on an unknown template key', () => {

@@ -25,6 +25,7 @@ const ENV_KEYS = [
   'METRIC_MAX_DEFINITIONS',
   'NAMING_ENABLED',
   'JOIN_BRIDGE_MAX_HOPS',
+  'RETRY_MAX_ROUNDS',
 ];
 
 function makePrisma(rows: { name: string; value: unknown }[] = []) {
@@ -62,6 +63,17 @@ describe('parseEmbeddingParameter', () => {
     expect(() => parseEmbeddingParameter('tableAlpha', -0.1)).toThrow();
     expect(() => parseEmbeddingParameter('tableAlpha', 'abc')).toThrow();
     expect(() => parseEmbeddingParameter('tableAlpha', true)).toThrow();
+  });
+
+  it('retry.max_rounds is a non-negative integer (0 = retries off)', () => {
+    expect(parseEmbeddingParameter('retryMaxRounds', 0)).toBe(0);
+    expect(parseEmbeddingParameter('retryMaxRounds', '4')).toBe(4);
+    expect(() => parseEmbeddingParameter('retryMaxRounds', -1)).toThrow();
+    expect(() => parseEmbeddingParameter('retryMaxRounds', '1.5')).toThrow();
+    expect(() => parseEmbeddingParameter('retryMaxRounds', true)).toThrow();
+    expect(() => parseEmbeddingParameter('retryMaxRounds', null)).toThrow();
+    // every other count still rejects 0
+    expect(() => parseEmbeddingParameter('clarifyMaxRounds', 0)).toThrow();
   });
 });
 
@@ -107,6 +119,7 @@ describe('resolveEmbeddingConfig', () => {
       quotaMaxRows: 1000,
       cacheEnabled: false,
       cacheTtlSeconds: 300,
+      retryMaxRounds: 4,
     } satisfies EmbeddingConfig);
   });
 
@@ -187,8 +200,8 @@ describe('resolveEmbeddingConfig', () => {
     ).rejects.toThrow('clarify.max_rounds');
   });
 
-  it('exposes exactly the twenty persisted keys', () => {
-    expect(EMBEDDING_PARAMETER_KEYS).toHaveLength(20);
+  it('exposes exactly the twenty-one persisted keys', () => {
+    expect(EMBEDDING_PARAMETER_KEYS).toHaveLength(21);
     expect(
       EMBEDDING_PARAMETER_KEYS.filter((k) => k.startsWith('embedding.')),
     ).toHaveLength(4);
@@ -212,6 +225,10 @@ describe('resolveEmbeddingConfig', () => {
     // M3 join-bridge depth
     expect(
       EMBEDDING_PARAMETER_KEYS.filter((k) => k.startsWith('join.')),
+    ).toHaveLength(1);
+    // SQL retry budget
+    expect(
+      EMBEDDING_PARAMETER_KEYS.filter((k) => k.startsWith('retry.')),
     ).toHaveLength(1);
   });
 
@@ -252,5 +269,26 @@ describe('resolveEmbeddingConfig', () => {
         makePrisma([{ name: 'semantic.enum_cooldown', value: '0' }]) as never,
       ),
     ).rejects.toThrow('semantic.enum_cooldown');
+  });
+
+  it('retry.max_rounds: a saved 0 disables retries and beats env', async () => {
+    process.env.RETRY_MAX_ROUNDS = '2';
+    const cfg = await resolveEmbeddingConfig(
+      makePrisma([{ name: 'retry.max_rounds', value: '0' }]) as never,
+    );
+    expect(cfg.retryMaxRounds).toBe(0);
+    // unsaved → env layer
+    const envCfg = await resolveEmbeddingConfig(makePrisma() as never);
+    expect(envCfg.retryMaxRounds).toBe(2);
+    // the env layer honours 0 too (retries off), unlike the other counts
+    process.env.RETRY_MAX_ROUNDS = '0';
+    expect(
+      (await resolveEmbeddingConfig(makePrisma() as never)).retryMaxRounds,
+    ).toBe(0);
+    await expect(
+      resolveEmbeddingConfig(
+        makePrisma([{ name: 'retry.max_rounds', value: '-1' }]) as never,
+      ),
+    ).rejects.toThrow('retry.max_rounds');
   });
 });

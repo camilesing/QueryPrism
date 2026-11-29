@@ -85,6 +85,11 @@ export interface AiModelQuestion {
    *  the exact additional tables it needs (`need_clarify.tables`) instead of
    *  guessing names outside the schema. Flows into `{candidate_tables}`. */
   candidateTables?: string;
+  /** SQL retry loop: the pre-rendered "Previous Attempts" block listing every
+   *  rejected SQL + error of this run (unset on the first round). Flows into
+   *  the generate_sql template's `{sql_feedback}` placeholder; rendered by
+   *  `renderSqlFeedback` (llm/sql-feedback.ts). */
+  sqlFeedback?: string;
 }
 
 // --- generator result types -----------------------------------------------

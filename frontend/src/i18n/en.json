@@ -139,7 +139,10 @@
     "cache_enabled": "SQL result cache",
     "cache_enabled_hint": "Serve repeated identical SQL from cache; invalidated by TTL and datasource/structure changes",
     "cache_ttl_seconds": "Cache TTL (seconds)",
-    "cache_ttl_seconds_hint": "How long a cached query result stays fresh"
+    "cache_ttl_seconds_hint": "How long a cached query result stays fresh",
+    "retry_settings": "SQL retry (self-correction)",
+    "retry_max_rounds": "SQL retry max rounds",
+    "retry_max_rounds_hint": "When the LLM's SQL is rejected (no SQL returned, safety check, row-permission merge or execution error), feed the error back and regenerate — at most this many rounds per question (recommended 4). 0 disables retries; each round is a full LLM call charged to the character budget"
   },
   "prompt": {
     "default_password": "Default password:{msg}",
@@ -1067,6 +1070,7 @@
       "ANALYSIS": "Analyze",
       "PREDICT_DATA": "Predict",
       "GENERATE_SQL_WITH_PERMISSIONS": "Apply Row Permissions to SQL",
+      "GENERATE_SQL_RETRY": "Regenerate SQL (retry)",
       "CHOOSE_DATASOURCE": "Match Datasource",
       "GENERATE_DYNAMIC_SQL": "Generate Dynamic SQL",
       "CHOOSE_TABLE": "Match Data Table (Schema)",
