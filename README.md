@@ -1,6 +1,6 @@
 # QueryPrism
 
-[English](README.md) | [简体中文](README_zh.md)
+[English](README.md) | [简体中文](README_zh.md) | [Changelog](CHANGELOG.md)
 
 An intelligent data-visualization chatbot — connect your databases, ask questions in natural language, and get charts generated automatically.
 

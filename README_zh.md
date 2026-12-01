@@ -1,6 +1,6 @@
 # QueryPrism
 
-[English](README.md) | [简体中文](README_zh.md)
+[English](README.md) | [简体中文](README_zh.md) | [更新日志](CHANGELOG.md)
 
 一个智能数据可视化聊天机器人，通过自然语言与数据库交互，自动生成图表。
 
