@@ -65,4 +65,75 @@ export default tseslint.config(
       '@typescript-eslint/no-unsafe-member-access': 'off',
     },
   },
+  // ── Architecture ratchets ──────────────────────────────────────────────
+  // File-size ratchet: defaults cap every source file; files already past
+  // the cap are pinned at their current size so they can only shrink.
+  // Growing a pinned file past its baseline fails lint — lower the
+  // baseline in the same change that shrinks the file. Values track
+  // `wc -l` (blank lines and comments counted).
+  {
+    files: ['src/**/*.ts'],
+    ignores: ['src/**/*.spec.ts'],
+    rules: {
+      'max-lines': ['error', { max: 900 }],
+    },
+  },
+  {
+    files: ['src/**/*.spec.ts', 'test/**/*.ts'],
+    rules: {
+      'max-lines': ['error', { max: 2500 }],
+    },
+  },
+  {
+    files: ['src/chat/chat.service.ts'],
+    rules: { 'max-lines': ['error', { max: 3389 }] },
+  },
+  {
+    files: ['src/chat/chat.service.spec.ts'],
+    rules: { 'max-lines': ['error', { max: 7456 }] },
+  },
+  {
+    files: ['src/datasource/datasource.service.ts'],
+    rules: { 'max-lines': ['error', { max: 1417 }] },
+  },
+  {
+    files: ['src/datasource/datasource.service.spec.ts'],
+    rules: { 'max-lines': ['error', { max: 2572 }] },
+  },
+  {
+    files: ['src/semantic/semantic.service.ts'],
+    rules: { 'max-lines': ['error', { max: 1351 }] },
+  },
+  // Import boundaries: lower layers must not reach upward into feature
+  // modules. Verified clean at introduction (2026-12): llm→chat and
+  // common→business are both zero. Known deliberate exception, not yet
+  // enforced: datasource imports chat/sql-safety.service; tighten that
+  // direction when the safety service moves home.
+  {
+    files: ['src/llm/**/*.ts'],
+    rules: {
+      'no-restricted-imports': [
+        'error',
+        { patterns: [{ group: ['../chat', '../chat/*'] }] },
+      ],
+    },
+  },
+  {
+    files: ['src/common/**/*.ts'],
+    rules: {
+      'no-restricted-imports': [
+        'error',
+        {
+          patterns: [
+            {
+              group: [
+                '../{chat,datasource,llm,permission,semantic,mcp,meta,regression,quota,user,workspace,audit,ai-model,apikey,appearance,assistant,chart,custom-prompt,dashboard,database,embedded,embedding,parameter,recommended-problem,system-variable,vector}',
+                '../{chat,datasource,llm,permission,semantic,mcp,meta,regression,quota,user,workspace,audit,ai-model,apikey,appearance,assistant,chart,custom-prompt,dashboard,database,embedded,embedding,parameter,recommended-problem,system-variable,vector}/*',
+              ],
+            },
+          ],
+        },
+      ],
+    },
+  },
 );

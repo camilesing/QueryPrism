@@ -103,6 +103,7 @@ npm install
 - Backend: type-checked ESLint + Prettier; `pnpm run lint` auto-fixes and fails on warnings; `pnpm run format`
 - Frontend: `npm run lint` (ESLint flat config + Prettier, auto-fixes)
 - Prettier: backend `singleQuote` + `trailingComma: all`; frontend `singleQuote`, no semicolons, `printWidth: 100`, `trailingComma: es5`
+- Architecture ratchets (both `eslint.config.ts`): `max-lines` caps every source file (backend src 900 / spec+test 2500, frontend ts 900 / vue 1600) and files already past a cap are pinned at their current line count — growing a pinned file fails lint, so lower its baseline in the same change that shrinks it. `no-restricted-imports` enforces layering: backend `llm→chat` and `common→business` are banned (datasource→chat `sql-safety.service` is a known exception); frontend `api|stores→views|components` and `utils→views` are banned (utils→stores stays allowed for `request.ts`)
 - Strict TypeScript enabled in both projects
 
 ## Development Workflow

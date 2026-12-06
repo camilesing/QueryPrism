@@ -57,4 +57,48 @@ export default typescriptEslint.config(
   ]),
   eslintConfigPrettier,
   eslintPluginPrettierRecommended,
+  // ── Architecture ratchets ──────────────────────────────────────────────
+  // File-size ratchet: defaults cap every source file. Values track
+  // `wc -l` (blank lines and comments counted). Nothing is pinned yet —
+  // when a file grows past the default, pin its baseline in this file so
+  // it can only shrink.
+  {
+    files: ['src/**/*.ts'],
+    rules: { 'max-lines': ['error', { max: 900 }] },
+  },
+  {
+    files: ['src/**/*.vue'],
+    rules: { 'max-lines': ['error', { max: 1600 }] },
+  },
+  // Import boundaries: api/stores/utils must not reach upward into views
+  // or (for api/stores) components. utils→stores stays allowed: request.ts
+  // wires the assistant store for embedded flows. Verified clean at
+  // introduction (2026-12).
+  {
+    files: ['src/api/**/*.ts'],
+    rules: {
+      'no-restricted-imports': [
+        'error',
+        { patterns: [{ group: ['@/views', '@/views/*', '@/components', '@/components/*'] }] },
+      ],
+    },
+  },
+  {
+    files: ['src/stores/**/*.ts'],
+    rules: {
+      'no-restricted-imports': [
+        'error',
+        { patterns: [{ group: ['@/views', '@/views/*', '@/components', '@/components/*'] }] },
+      ],
+    },
+  },
+  {
+    files: ['src/utils/**/*.ts'],
+    rules: {
+      'no-restricted-imports': [
+        'error',
+        { patterns: [{ group: ['@/views', '@/views/*'] }] },
+      ],
+    },
+  },
 )
