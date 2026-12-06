@@ -81,6 +81,7 @@ import { RequestContext } from '../common/context/request-context';
 import { tr } from '../common/i18n/translate';
 import { detectQuestionLanguage } from '../common/utils/detect-language';
 import { chatMessages, type ChatMessages } from './chat-messages';
+import { PIPELINE_GATES } from './pipeline-gates';
 import {
   SemanticService,
   type SemanticAnnotations,
@@ -1672,7 +1673,7 @@ export class ChatService {
           sqlRounds,
           cfg.retryMaxRounds,
           {
-            stage: 'generate',
+            stage: PIPELINE_GATES.generate.id,
             sql: '',
             error: NO_SQL_RETURNED_ERROR,
             cause: msg,
@@ -1722,7 +1723,7 @@ export class ChatService {
           sqlFailures,
           sqlRounds,
           cfg.retryMaxRounds,
-          { stage: 'safety', sql, error: cause, cause },
+          { stage: PIPELINE_GATES.safety.id, sql, error: cause, cause },
           msgs,
         );
         if (finalError !== null) {
@@ -1773,7 +1774,7 @@ export class ChatService {
             sqlFailures,
             sqlRounds,
             cfg.retryMaxRounds,
-            { stage: 'column', sql, error: cause, cause },
+            { stage: PIPELINE_GATES.column.id, sql, error: cause, cause },
             msgs,
           );
           if (finalError !== null) {
@@ -1835,7 +1836,7 @@ export class ChatService {
               sqlRounds,
               cfg.retryMaxRounds,
               // the merge failed — the SQL to fix is the one BEFORE the merge
-              { stage: 'filter', sql, error: msg, cause: msg },
+              { stage: PIPELINE_GATES.filter.id, sql, error: msg, cause: msg },
               msgs,
             );
             if (finalError !== null) {
@@ -1861,7 +1862,7 @@ export class ChatService {
               sqlRounds,
               cfg.retryMaxRounds,
               // the merge failed — the SQL to fix is the one BEFORE the merge
-              { stage: 'filter', sql, error: msg, cause: msg },
+              { stage: PIPELINE_GATES.filter.id, sql, error: msg, cause: msg },
               msgs,
             );
             if (finalError !== null) {
@@ -1891,7 +1892,7 @@ export class ChatService {
                 cfg.retryMaxRounds,
                 // the MERGED sql is what was rejected
                 {
-                  stage: 'filter',
+                  stage: PIPELINE_GATES.filter.id,
                   sql: filterResult.sql,
                   error: cause,
                   cause,
@@ -1929,7 +1930,7 @@ export class ChatService {
                 cfg.retryMaxRounds,
                 // the MERGED sql is what was rejected
                 {
-                  stage: 'filter',
+                  stage: PIPELINE_GATES.filter.id,
                   sql: filterResult.sql,
                   error: cause,
                   cause,
@@ -1967,7 +1968,7 @@ export class ChatService {
           sqlRounds,
           cfg.retryMaxRounds,
           {
-            stage: 'execute',
+            stage: PIPELINE_GATES.execute.id,
             sql,
             error: detail,
             cause: msgs.sqlExecFailed(detail),
