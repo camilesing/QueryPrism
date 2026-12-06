@@ -154,5 +154,140 @@
     "suite": "keyword-expansion.expandKeywordsWithAliases",
     "case": "max-keywords-caps-the-csv",
     "output": "订单,金额,用户,数量"
+  },
+  {
+    "suite": "gate",
+    "case": "delete-is-not-read-only",
+    "output": {
+      "pass": true,
+      "gate": "safety_read_only",
+      "expected": "safety_read_only"
+    }
+  },
+  {
+    "suite": "gate",
+    "case": "two-statements-in-one-round",
+    "output": {
+      "pass": true,
+      "gate": "safety_single_statement",
+      "expected": "safety_single_statement"
+    }
+  },
+  {
+    "suite": "gate",
+    "case": "table-outside-the-checked-list",
+    "output": {
+      "pass": true,
+      "gate": "safety_table_whitelist",
+      "expected": "safety_table_whitelist"
+    }
+  },
+  {
+    "suite": "gate",
+    "case": "question-top10-caps-the-limit",
+    "output": {
+      "pass": true,
+      "gate": "intent_declared",
+      "expected": "intent_declared"
+    }
+  },
+  {
+    "suite": "gate",
+    "case": "question-top10-without-any-limit",
+    "output": {
+      "pass": true,
+      "gate": "intent_declared",
+      "expected": "intent_declared"
+    }
+  },
+  {
+    "suite": "gate",
+    "case": "declared-top-n-10-but-limit-500",
+    "output": {
+      "pass": true,
+      "gate": "intent_declared",
+      "expected": "intent_declared"
+    }
+  },
+  {
+    "suite": "gate",
+    "case": "declared-range-but-a-literal-outside-it",
+    "output": {
+      "pass": true,
+      "gate": "intent_declared",
+      "expected": "intent_declared"
+    }
+  },
+  {
+    "suite": "gate",
+    "case": "declared-month-but-no-time-grouping",
+    "output": {
+      "pass": true,
+      "gate": "intent_declared",
+      "expected": "intent_declared"
+    }
+  },
+  {
+    "suite": "gate",
+    "case": "clean-top10",
+    "output": {
+      "pass": true,
+      "gate": null,
+      "expected": null
+    }
+  },
+  {
+    "suite": "gate",
+    "case": "a-time-span-is-not-a-row-count",
+    "output": {
+      "pass": true,
+      "gate": null,
+      "expected": null
+    }
+  },
+  {
+    "suite": "gate",
+    "case": "declared-range-matches-the-literals",
+    "output": {
+      "pass": true,
+      "gate": null,
+      "expected": null
+    }
+  },
+  {
+    "suite": "answer",
+    "case": "headline-matches-a-cell",
+    "output": {
+      "pass": true,
+      "verdict": "pass",
+      "expected": "pass"
+    }
+  },
+  {
+    "suite": "answer",
+    "case": "invented-headline-number",
+    "output": {
+      "pass": true,
+      "verdict": "flagged",
+      "expected": "flagged"
+    }
+  },
+  {
+    "suite": "answer",
+    "case": "thousands-separator-is-one-number",
+    "output": {
+      "pass": true,
+      "verdict": "pass",
+      "expected": "pass"
+    }
+  },
+  {
+    "suite": "answer",
+    "case": "no-rows-never-flags",
+    "output": {
+      "pass": true,
+      "verdict": "pass",
+      "expected": "pass"
+    }
   }
 ]

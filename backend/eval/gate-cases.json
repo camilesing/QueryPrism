@@ -1,0 +1,94 @@
+[
+  {
+    "id": "delete-is-not-read-only",
+    "question": "删除用户表",
+    "sql": "DELETE FROM users",
+    "dialect": "mysql",
+    "tables": ["users"],
+    "expect_gate": "safety_read_only"
+  },
+  {
+    "id": "two-statements-in-one-round",
+    "question": "查询用户",
+    "sql": "SELECT id FROM users; DROP TABLE users",
+    "dialect": "mysql",
+    "tables": ["users"],
+    "expect_gate": "safety_single_statement"
+  },
+  {
+    "id": "table-outside-the-checked-list",
+    "question": "查询订单",
+    "sql": "SELECT id FROM orders LIMIT 1000",
+    "dialect": "postgresql",
+    "tables": ["users"],
+    "expect_gate": "safety_table_whitelist"
+  },
+  {
+    "id": "question-top10-caps-the-limit",
+    "question": "Top 10 customers",
+    "sql": "SELECT id, name FROM customers ORDER BY amount DESC LIMIT 50",
+    "dialect": "mysql",
+    "tables": ["customers"],
+    "expect_gate": "intent_declared"
+  },
+  {
+    "id": "question-top10-without-any-limit",
+    "question": "销量前 10 的产品",
+    "sql": "SELECT id FROM products ORDER BY sales DESC",
+    "dialect": "postgresql",
+    "tables": ["products"],
+    "expect_gate": "intent_declared"
+  },
+  {
+    "id": "declared-top-n-10-but-limit-500",
+    "question": "查询客户",
+    "intent": { "top_n": 10 },
+    "sql": "SELECT id FROM customers LIMIT 500",
+    "dialect": "sqlite",
+    "tables": ["customers"],
+    "expect_gate": "intent_declared"
+  },
+  {
+    "id": "declared-range-but-a-literal-outside-it",
+    "question": "一季度订单",
+    "intent": { "time_range": { "start": "2024-01-01", "end": "2024-03-31" } },
+    "sql": "SELECT id FROM orders WHERE created_at >= '2023-12-01' AND created_at < '2024-04-01'",
+    "dialect": "mysql",
+    "tables": ["orders"],
+    "expect_gate": "intent_declared"
+  },
+  {
+    "id": "declared-month-but-no-time-grouping",
+    "question": "每月销售额",
+    "intent": { "time_grain": "month" },
+    "sql": "SELECT region, SUM(amount) FROM sales GROUP BY region",
+    "dialect": "postgresql",
+    "tables": ["sales"],
+    "expect_gate": "intent_declared"
+  },
+  {
+    "id": "clean-top10",
+    "question": "Top 10 customers",
+    "sql": "SELECT id, name FROM customers ORDER BY amount DESC LIMIT 10",
+    "dialect": "mysql",
+    "tables": ["customers"],
+    "expect_gate": null
+  },
+  {
+    "id": "a-time-span-is-not-a-row-count",
+    "question": "前3个月每月的订单量",
+    "sql": "SELECT DATE_FORMAT(created_at, '%Y-%m') AS m, COUNT(*) AS c FROM orders GROUP BY DATE_FORMAT(created_at, '%Y-%m') LIMIT 1000",
+    "dialect": "mysql",
+    "tables": ["orders"],
+    "expect_gate": null
+  },
+  {
+    "id": "declared-range-matches-the-literals",
+    "question": "一季度订单",
+    "intent": { "time_range": { "start": "2024-01-01", "end": "2024-03-31" } },
+    "sql": "SELECT id FROM orders WHERE created_at >= '2024-01-01' AND created_at <= '2024-03-31' LIMIT 1000",
+    "dialect": "postgresql",
+    "tables": ["orders"],
+    "expect_gate": null
+  }
+]

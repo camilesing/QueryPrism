@@ -1,0 +1,26 @@
+[
+  {
+    "id": "headline-matches-a-cell",
+    "analysis": "销售额最高的是华东，为 12500.5 元",
+    "rows": [["华东", 12500.5], ["华北", 9800]],
+    "expect": "pass"
+  },
+  {
+    "id": "invented-headline-number",
+    "analysis": "总销售额为 31.5 万元",
+    "rows": [["华东", 12500.5], ["华北", 9800]],
+    "expect": "flagged"
+  },
+  {
+    "id": "thousands-separator-is-one-number",
+    "analysis": "共计 22,300 单",
+    "rows": [["a", 22300]],
+    "expect": "pass"
+  },
+  {
+    "id": "no-rows-never-flags",
+    "analysis": "共 999999 单",
+    "rows": [],
+    "expect": "pass"
+  }
+]

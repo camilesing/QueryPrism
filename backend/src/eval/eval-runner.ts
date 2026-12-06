@@ -117,3 +117,26 @@ export function diffBaseline(
   }
   return diffs;
 }
+
+/** The verdict of a case that states its own expectation (`{ pass, … }`);
+ *  null for plain pinned outputs. */
+function passFailOf(value: unknown): boolean | null {
+  if (value == null || typeof value !== 'object' || Array.isArray(value)) {
+    return null;
+  }
+  const pass = (value as { pass?: unknown }).pass;
+  return typeof pass === 'boolean' ? pass : null;
+}
+
+/** Whether a diff is a REGRESSION. For pass/fail cases only pass → fail
+ *  counts: a fail → pass recovery or a detail change at the same verdict is
+ *  reported but non-blocking. Any other diff — a plain pinned output that
+ *  changed, an added case without a baseline entry, a missing case — stays a
+ *  regression until the baseline is re-recorded with the explicit command. */
+export function isRegression(diff: EvalDiff): boolean {
+  if (diff.kind !== 'changed') return true;
+  const before = passFailOf(diff.baseline);
+  const after = passFailOf(diff.current);
+  if (before === null || after === null) return true;
+  return before === true && after === false;
+}

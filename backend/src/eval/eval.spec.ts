@@ -3,12 +3,15 @@
 // and diffBaseline reports changed/missing/added without false positives.
 import {
   diffBaseline,
+  isRegression,
   runAllSuites,
   stableStringify,
   type EvalCaseResult,
+  type EvalDiff,
   type EvalSuite,
 } from './eval-runner';
 import { EVAL_SUITES } from './eval-suites';
+import { loadAnswerSuite, loadGateSuite } from './file-cases';
 
 describe('stableStringify', () => {
   it('is insensitive to object key order', () => {
@@ -114,5 +117,49 @@ describe('diffBaseline', () => {
       current: 'hello',
     });
     expect(diffs).toHaveLength(2);
+  });
+});
+
+describe('isRegression', () => {
+  const diff = (
+    kind: EvalDiff['kind'],
+    baseline?: unknown,
+    current?: unknown,
+  ): EvalDiff => ({ suite: 's', case: 'c', kind, baseline, current });
+
+  it('counts only pass → fail for cases that state an expectation', () => {
+    expect(isRegression(diff('changed', { pass: true }, { pass: false }))).toBe(
+      true,
+    );
+    // A recovery and a same-verdict detail change are drift, not regressions.
+    expect(isRegression(diff('changed', { pass: false }, { pass: true }))).toBe(
+      false,
+    );
+    expect(
+      isRegression(
+        diff('changed', { pass: false, gate: 'a' }, { pass: false, gate: 'b' }),
+      ),
+    ).toBe(false);
+  });
+
+  it('keeps every other diff blocking', () => {
+    // Plain pinned outputs carry no verdict: any change is a regression.
+    expect(isRegression(diff('changed', [1, 2], [1, 3]))).toBe(true);
+    expect(isRegression(diff('changed', { pass: true }, 'reset'))).toBe(true);
+    expect(isRegression(diff('added', undefined, { pass: true }))).toBe(true);
+    expect(isRegression(diff('missing', { pass: true }))).toBe(true);
+  });
+});
+
+describe('data-file cases (backend/eval)', () => {
+  it('hold unique ids and expectations that are currently met', () => {
+    for (const suite of [loadGateSuite(), loadAnswerSuite()]) {
+      expect(suite.cases.length).toBeGreaterThan(0);
+      const names = suite.cases.map((c) => c.name);
+      expect(new Set(names).size).toBe(names.length);
+      for (const c of suite.cases) {
+        expect(c.run()).toEqual(expect.objectContaining({ pass: true }));
+      }
+    }
   });
 });
