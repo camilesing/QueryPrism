@@ -1130,6 +1130,7 @@
       "safety_forbidden_statement": "The statement uses a forbidden construct",
       "safety_table_whitelist": "The SQL references a table outside the checked-table list",
       "intent_llm": "The intent cross-check judged the SQL as not answering the question",
+      "intent_declared": "The SQL contradicts the intent the model declared (row cap, time range or grain)",
       "column_permission": "The SQL references a column hidden by column permissions",
       "row_filter_merge": "The row-permission filter could not be merged into the SQL",
       "row_filter_resafety": "The merged SQL failed the safety re-check",

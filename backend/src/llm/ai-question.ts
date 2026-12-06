@@ -2,6 +2,7 @@
 // result. Pure types + one mapping helper — no NestJS deps, so trivially
 // importable anywhere.
 import { normalizeDatasourceType } from '../datasource/datasource-type';
+import type { SqlIntent } from './sql-intent';
 
 export type EngineType = 'MySQL' | 'PostgreSQL' | 'SQLite';
 
@@ -105,6 +106,9 @@ export interface SqlGenResult {
    *  turns this into the clarify flow instead of failing. */
   needClarify?: boolean;
   reason?: string;
+  /** The model's declared intent (the optional `intent` member). Absent when
+   *  the model declared nothing; checked against the SQL by the pipeline. */
+  intent?: SqlIntent;
 }
 
 export interface ChartGenResult {

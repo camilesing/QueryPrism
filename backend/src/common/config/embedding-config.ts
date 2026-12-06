@@ -109,6 +109,14 @@ export interface EmbeddingConfig {
   /** Intent cross-check gate in runCore; default OFF — one extra LLM
    *  call per round when on. */
   intentCheckEnabled: boolean;
+  /** SQL-vs-declared-intent checks (the `intent` object of a generate_sql
+   *  result + the row cap named in the question). Each checkpoint has its own
+   *  switch; the three cheap, high-signal ones default ON, the rest OFF. */
+  intentCheckTopN: boolean;
+  intentCheckTimeRange: boolean;
+  intentCheckTimeGrain: boolean;
+  intentCheckComparison: boolean;
+  intentCheckGroupBy: boolean;
 }
 
 /** camelCase field → persisted parameter key. */
@@ -136,6 +144,11 @@ const PARAMETER_KEYS: Record<keyof EmbeddingConfig, string> = {
   cacheTtlSeconds: 'cache.ttl_seconds',
   retryMaxRounds: 'retry.max_rounds',
   intentCheckEnabled: 'intent_check.enabled',
+  intentCheckTopN: 'intent.top_n',
+  intentCheckTimeRange: 'intent.time_range',
+  intentCheckTimeGrain: 'intent.time_grain',
+  intentCheckComparison: 'intent.comparison',
+  intentCheckGroupBy: 'intent.group_by',
 };
 
 export const EMBEDDING_PARAMETER_KEYS = Object.values(PARAMETER_KEYS);
@@ -160,6 +173,11 @@ const BOOLEAN_FIELDS = new Set<keyof EmbeddingConfig>([
   'namingEnabled',
   'cacheEnabled',
   'intentCheckEnabled',
+  'intentCheckTopN',
+  'intentCheckTimeRange',
+  'intentCheckTimeGrain',
+  'intentCheckComparison',
+  'intentCheckGroupBy',
 ]);
 const INTEGER_FIELDS = new Set<keyof EmbeddingConfig>([
   'datasourceCount',
@@ -341,6 +359,11 @@ function envDefaults(): EmbeddingConfig {
       Math.floor(envNumber('RETRY_MAX_ROUNDS', undefined, 4)),
     ),
     intentCheckEnabled: envBool('INTENT_CHECK_ENABLED', false),
+    intentCheckTopN: envBool('INTENT_CHECK_TOP_N', true),
+    intentCheckTimeRange: envBool('INTENT_CHECK_TIME_RANGE', true),
+    intentCheckTimeGrain: envBool('INTENT_CHECK_TIME_GRAIN', true),
+    intentCheckComparison: envBool('INTENT_CHECK_COMPARISON', false),
+    intentCheckGroupBy: envBool('INTENT_CHECK_GROUP_BY', false),
   };
 }
 
