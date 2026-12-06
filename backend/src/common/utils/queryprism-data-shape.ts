@@ -22,12 +22,16 @@ export interface QueryPrismDataShape {
   fields: string[];
   fields_info: { name: string; is_numeric: boolean }[] | null;
   data: Record<string, unknown>[];
+  /** Present when the source execution hit its row cap — the rows shown may
+   *  be an incomplete slice of the full result. */
+  truncated?: boolean;
 }
 
 /** A query result in MCB's internal array-of-arrays form (db-connector). */
 export interface QueryResultLike {
   columns: string[];
   rows: unknown[][];
+  truncated?: boolean;
 }
 
 /** Convert `{columns, rows}` → `{fields, fields_info: null, data: [objects]}`.
@@ -48,6 +52,7 @@ export function toQueryPrismDataShape(
       ),
     ),
   };
+  if (qr.truncated) shape.truncated = true;
   if (sql !== undefined) shape.sql = sql;
   return shape;
 }

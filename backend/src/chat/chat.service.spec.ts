@@ -668,6 +668,31 @@ describe('ChatService pipeline (runPipeline / regenerate)', () => {
     });
   });
 
+  it('emits an info frame when the execution hit the row cap', async () => {
+    const m = makeService();
+    happyMocks(m);
+    m.datasourceService.execSql.mockResolvedValue({
+      columns: ['id', 'name'],
+      rows: [
+        [1, '张三'],
+        [2, '李四'],
+      ],
+      truncated: true,
+      limit: 2,
+    });
+
+    const events = await run(1, () =>
+      collect(m.service.runPipeline(1, '查询')),
+    );
+
+    const info = events.find(
+      (e) => e.type === 'info' && String(e.data?.msg).includes('上限'),
+    );
+    expect(info).toBeDefined();
+    expect(info?.data.msg).toContain('2');
+    // Un-truncated runs (the happy path above) emit no extra info frame.
+  });
+
   it('reserves prompt chars before the stream and charges content after', async () => {
     const m = makeService();
     happyMocks(m);

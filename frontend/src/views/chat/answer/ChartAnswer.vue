@@ -2,6 +2,7 @@
 import BaseAnswer from './BaseAnswer.vue'
 import { Chat, chatApi, ChatInfo, type ChatMessage, ChatRecord, questionApi } from '@/api/chat.ts'
 import { computed, nextTick, onBeforeUnmount, onMounted, ref } from 'vue'
+import { useI18n } from 'vue-i18n'
 import ChartBlock from '@/views/chat/chat-block/ChartBlock.vue'
 import ClarifyBlock from '@/views/chat/chat-block/ClarifyBlock.vue'
 import JSONBig from 'json-bigint'
@@ -87,6 +88,12 @@ const stopFlag = ref(false)
 
 /** SQL retry loop: the `sql-retry` frames of the live stream, newest last. */
 const sqlRetries = computed(() => props.message?.record?.sql_retries ?? [])
+
+const { t } = useI18n()
+
+/** Result truncation: set by the backend when an execution hit its row cap
+ *  (QueryPrismDataShape.truncated). Data renders as-is; the banner warns. */
+const dataTruncated = computed(() => props.message?.record?.data?.truncated === true)
 
 /** Shared SSE consumption for both the fresh-question stream and the clarify
  *  resume stream — the event contract is identical (id → sql-result → … →
@@ -411,6 +418,14 @@ defineExpose({ sendMessage, answerClarify, index: () => index.value, stop })
       :message="message"
       :record-id="recordId"
       :loading-data="loadingData"
+    />
+    <el-alert
+      v-if="dataTruncated"
+      class="sql-retry"
+      :title="t('chat.data_truncated')"
+      type="info"
+      :closable="false"
+      show-icon
     />
     <slot></slot>
     <template #tool>

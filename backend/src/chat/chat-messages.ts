@@ -28,6 +28,8 @@ export interface ChatMessages {
   filterFragmentGone: string;
   /** The SQL references columns the user's column permissions deny. */
   columnPermissionDenied: (columns: string) => string;
+  /** The execution hit the effective row cap — data may be incomplete. */
+  resultTruncated: (limit: number) => string;
   filterSafetyFailed: string;
   sqlExecFailed: (detail: string) => string;
   /** SQL retry loop: a regeneration round is starting. `cause` is the
@@ -69,6 +71,8 @@ const ZH_CN: ChatMessages = {
   filterFragmentGone: '行权限过滤片段未出现在合并后的 SQL 中，已拒绝执行',
   columnPermissionDenied: (columns) =>
     `引用了无权限的列（${columns}），已拒绝执行`,
+  resultTruncated: (limit) =>
+    `单次查询行数已达上限（${limit} 行），结果可能不完整`,
   filterSafetyFailed: '行权限 SQL 安全校验失败',
   sqlExecFailed: (detail) => `SQL 执行失败: ${detail}`,
   sqlRetry: (round, max, cause) =>
@@ -111,6 +115,8 @@ const EN: ChatMessages = {
     'Row-permission filter fragments are missing from the merged SQL; rejected',
   columnPermissionDenied: (columns) =>
     `Query references columns without permission (${columns}); rejected`,
+  resultTruncated: (limit) =>
+    `Row cap reached (${limit} rows); the result may be incomplete`,
   filterSafetyFailed: 'Row-permission SQL safety check failed',
   sqlExecFailed: (detail) => `SQL execution failed: ${detail}`,
   sqlRetry: (round, max, cause) =>

@@ -18,6 +18,7 @@ import type {
   ConnectionConfig,
   DbConnector,
   FieldMeta,
+  QueryResult,
 } from './db-connector/db-connector.interface';
 import {
   buildMSchema,
@@ -44,6 +45,15 @@ import {
   type CurrentUserInfo,
 } from '../common/context/request-context';
 import { tr } from '../common/i18n/translate';
+
+/**
+ * Tags an execution result with whether it hit the effective row cap.
+ * Conservative: rows.length === limit could also be an exact fit, so
+ * consumers must treat truncated as "may be incomplete", never "is cut".
+ */
+function markTruncation(result: QueryResult, max: number): QueryResult {
+  return { ...result, truncated: result.rows.length >= max, limit: max };
+}
 
 /** Table row with the fields include the keyword scorer needs. */
 type TableWithFields = Prisma.TableGetPayload<{
@@ -440,8 +450,11 @@ export class DatasourceService {
     const cfg = await resolveEmbeddingConfig(this.prisma);
     const max = Math.min(limit ?? cfg.quotaMaxRows, cfg.quotaMaxRows);
     if (!cfg.cacheEnabled) {
-      return this.connectorFactory.withConnector(datasource, (c) =>
-        c.execSql(sql, max),
+      return markTruncation(
+        await this.connectorFactory.withConnector(datasource, (c) =>
+          c.execSql(sql, max),
+        ),
+        max,
       );
     }
     const finalSql = appendLimit(sql, max);
@@ -449,8 +462,11 @@ export class DatasourceService {
     const revision = await this.queryCache.currentRevision(oid);
     const hit = await this.queryCache.lookup(oid, id, sqlHash, revision);
     if (hit) return hit;
-    const result = await this.connectorFactory.withConnector(datasource, (c) =>
-      c.execSql(sql, max),
+    const result = markTruncation(
+      await this.connectorFactory.withConnector(datasource, (c) =>
+        c.execSql(sql, max),
+      ),
+      max,
     );
     void this.queryCache.store(
       oid,
