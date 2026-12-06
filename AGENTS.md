@@ -34,6 +34,7 @@ pnpm run prisma:seed           # admin user / baseline rows
 - Test: `pnpm run test` (unit, no DB)
 - E2E: `pnpm run test:e2e` (requires the compose DB; resets `<db>_test`)
 - Coverage: `pnpm run test:cov`
+- Eval: `pnpm run eval` — deterministic pure-function suites (table recall ordering, SQL feedback rendering, analysis number check, column-permission verify, keyword expansion) diffed against `backend/src/eval/baseline.json`; `pnpm run eval:update` re-records after reviewing a drift
 - Lint: `pnpm run lint` (ESLint + Prettier, auto-fixes, `--max-warnings 0`)
 - Format: `pnpm run format`
 - Prisma Studio / deploy: `pnpm run prisma:studio` / `pnpm run prisma:deploy`
