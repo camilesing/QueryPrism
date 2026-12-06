@@ -37,6 +37,7 @@ import { isNonRetryableSqlError } from '../datasource/sql-exec-error';
 import { AiQuestionService } from '../llm/ai-question.service';
 import {
   GeneratorService,
+  IntentCheckResult,
   type LlmGenEvent,
   type SerializedMessage,
 } from '../llm/generator.service';
@@ -1731,6 +1732,48 @@ export class ChatService {
           return;
         }
         continue;
+      }
+
+      // --- intent cross-check (intent_check.enabled, default OFF) ----------
+      // Runs for EVERY user right after the safety gate, on the RAW
+      // generated SQL: system-injected WHERE fragments are not the user's
+      // intent, and a rejection must feed the ORIGINAL sql back to the LLM.
+      // An unusable verdict (parse failure / provider throw) fails OPEN.
+      if (cfg.intentCheckEnabled) {
+        const sqlTables = this.sqlSafety.extractTableNames(sql, ds.type);
+        let verdict: IntentCheckResult | null = null;
+        try {
+          for await (const ev of this.withQuotaCharge(
+            this.generatorService.generateIntentCheck(
+              {
+                ...roundCtx,
+                sql,
+                tables: sqlTables.join(', '),
+              } as AiModelQuestion,
+              modelId,
+            ),
+          )) {
+            if (ev.type === 'result') verdict = ev.data as IntentCheckResult;
+          }
+        } catch {
+          verdict = null;
+        }
+        if (verdict && verdict.success && verdict.pass === false) {
+          const cause = verdict.reason || msgs.intentCheckFailed;
+          await this.triggerLogError(sqlLogId, sqlOperate, roundDetail());
+          const finalError = yield* this.onSqlRejected(
+            sqlFailures,
+            sqlRounds,
+            cfg.retryMaxRounds,
+            { stage: PIPELINE_GATES.intent.id, sql, error: cause, cause },
+            msgs,
+          );
+          if (finalError !== null) {
+            yield* this.fail(record.id, finalError);
+            return;
+          }
+          continue;
+        }
       }
 
       // --- row-permission filter re-gen -----------------------------------

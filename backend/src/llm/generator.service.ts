@@ -119,6 +119,23 @@ export class GeneratorService {
     );
   }
 
+  /** Intent cross-check (intent_check.enabled; default off): asks the LLM
+   *  whether a candidate SQL faithfully answers the question. Emits
+   *  { success, pass, reason } — success:false (or null) means the verdict
+   *  is unusable and the caller must LET THE ROUND THROUGH (fail open). */
+  async *generateIntentCheck(
+    ctx: AiModelQuestion,
+    modelId?: number,
+  ): AsyncGenerator<LlmGenEvent> {
+    yield* this.run(
+      'intent_check',
+      ctx,
+      parseIntentCheckResult,
+      modelId,
+      'intent_check_system',
+    );
+  }
+
   /** Keyword extraction — free TEXT, not
    *  JSON (never routed through extractNestedJson). The result is the raw
    *  trimmed answer; the caller interprets the ERROR:NOT_DATA_QUERY / EMPTY
@@ -338,6 +355,47 @@ function parseSelectDsResult(text: string): SelectDsResult | null {
  *  "..."}`. A null result (unparseable) means the merge output is unusable.
  *  A missing or non-boolean success is a failure (fail closed): the caller
  *  must not execute SQL whose row-permission merge cannot be trusted. */
+/** Result of the optional intent cross-check. */
+export interface IntentCheckResult {
+  /** false when the parser could not produce a usable verdict. */
+  success: boolean;
+  /** The verdict itself; meaningful only when success. */
+  pass: boolean;
+  /** Short LLM explanation when pass is false. */
+  reason: string;
+  /** true on a malformed payload — callers fail OPEN on this. */
+  error: boolean;
+}
+
+/** Parse the intent_check JSON. Anything without a real boolean `pass` is
+ *  a failed parse (success:false + error:true) — NOT a rejection. */
+export function parseIntentCheckResult(text: string): IntentCheckResult | null {
+  const t = text
+    .trim()
+    .replace(/^```(?:json)?/i, '')
+    .replace(/```$/, '')
+    .trim();
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(t);
+  } catch {
+    return { success: false, pass: false, reason: '', error: true };
+  }
+  if (!parsed || typeof parsed !== 'object') {
+    return { success: false, pass: false, reason: '', error: true };
+  }
+  const o = parsed as Record<string, unknown>;
+  if (typeof o.pass !== 'boolean') {
+    return { success: false, pass: false, reason: '', error: true };
+  }
+  return {
+    success: true,
+    pass: o.pass,
+    reason: typeof o.reason === 'string' ? o.reason.trim() : '',
+    error: false,
+  };
+}
+
 function parseFilterResult(text: string): FilterGenResult | null {
   const j = extractNestedJson(text);
   if (!j || typeof j !== 'object') return null;

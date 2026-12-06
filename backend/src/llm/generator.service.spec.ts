@@ -1,7 +1,11 @@
 // Spec for the six generators. LlmService is mocked to yield canned stream
 // chunks; PromptService is real (loads the authored templates), so the spec
 // also exercises end-to-end prompt rendering + JSON parsing.
-import { GeneratorService, type LlmGenEvent } from './generator.service';
+import {
+  GeneratorService,
+  parseIntentCheckResult,
+  type LlmGenEvent,
+} from './generator.service';
 import { PromptService } from './prompt.service';
 import type { LlmService, TokenUsage } from './llm.service';
 import type { AiModelQuestion } from './ai-question';
@@ -642,5 +646,42 @@ describe('GeneratorService parser arm sweep', () => {
       sql: '',
       message: 'cannot merge',
     });
+  });
+});
+
+describe('parseIntentCheckResult', () => {
+  it('parses a passing verdict', () => {
+    expect(parseIntentCheckResult('{"pass": true}')).toEqual({
+      success: true,
+      pass: true,
+      reason: '',
+      error: false,
+    });
+  });
+
+  it('parses a failing verdict and keeps the reason', () => {
+    const r = parseIntentCheckResult(
+      '{"pass": false, "reason": "问题问的是 2024 年，SQL 没有过滤年份"}',
+    );
+    expect(r).toMatchObject({ success: true, pass: false });
+    expect(r?.reason).toContain('2024');
+  });
+
+  it('strips markdown fences', () => {
+    expect(
+      parseIntentCheckResult('```json\n{"pass": true}\n```'),
+    ).toMatchObject({ success: true, pass: true });
+  });
+
+  it('fails open on garbage, non-object and missing pass', () => {
+    for (const text of ['not json', '["pass"]', '{"reason": "x"}', '123']) {
+      const r = parseIntentCheckResult(text);
+      expect(r).toEqual({
+        success: false,
+        pass: false,
+        reason: '',
+        error: true,
+      });
+    }
   });
 });

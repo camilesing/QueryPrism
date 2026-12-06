@@ -48,12 +48,21 @@ export const PIPELINE_GATES = {
     retryable: true,
     userMessageKeys: ['sqlSafetyFailed'],
   },
+  /** Column permissions denied a referenced column — runs on the RAW
+   *  generated SQL BEFORE the row-permission merge, so the injected
+   *  filter columns are never misattributed to the user's query. */
+  column: {
+    id: 'column',
+    order: 3,
+    retryable: true,
+    userMessageKeys: ['columnPermissionDenied'],
+  },
   /** Row-permission layer: filter generation failed, the merge result was
    *  unusable, a fragment vanished from the merged SQL, or the re-safety
    *  check on the merged SQL failed. */
   filter: {
     id: 'filter',
-    order: 2,
+    order: 4,
     retryable: true,
     userMessageKeys: [
       'filterGenFailed',
@@ -62,19 +71,20 @@ export const PIPELINE_GATES = {
       'filterSafetyFailed',
     ],
   },
-  /** Column permissions denied a referenced column (or SELECT * over a
-   *  table that denies anything, or the SQL failed to re-parse). */
-  column: {
-    id: 'column',
-    order: 3,
+  /** Intent cross-check (intent_check.enabled, default off): the LLM
+   *  judged the candidate SQL as not answering the question. Also runs on
+   *  the raw SQL; an unusable verdict fails open. */
+  intent: {
+    id: 'intent',
+    order: 2,
     retryable: true,
-    userMessageKeys: ['columnPermissionDenied'],
+    userMessageKeys: ['intentCheckFailed'],
   },
   /** Datasource execution threw (retryable errors only — unreachable
    *  databases and other non-retryable failures exit the loop directly). */
   execute: {
     id: 'execute',
-    order: 4,
+    order: 5,
     retryable: true,
     userMessageKeys: ['sqlExecFailed'],
   },

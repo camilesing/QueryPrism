@@ -13,8 +13,9 @@ import {
 const ALL_STAGES = [
   'generate',
   'safety',
-  'filter',
   'column',
+  'filter',
+  'intent',
   'execute',
 ] as const;
 
@@ -23,12 +24,13 @@ describe('PIPELINE_GATES', () => {
     expect([...PIPELINE_GATE_IDS].sort()).toEqual([...ALL_STAGES].sort());
   });
 
-  it('orders the gates as runCore runs them (generate → safety → filter → column → execute)', () => {
+  it('orders the gates as runCore runs them (generate → safety → column → filter → intent → execute)', () => {
     expect(pipelineGatesInOrder().map((g) => g.id)).toEqual([
       'generate',
       'safety',
-      'filter',
+      'intent',
       'column',
+      'filter',
       'execute',
     ]);
   });
