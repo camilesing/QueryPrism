@@ -19,9 +19,31 @@ export type SqlRetryStage =
   | 'intent'
   | 'execute';
 
+/** Stable checkpoint ids of the rejection gates — one per checkpoint that can
+ *  reject a round. chat/pipeline-gates.ts registers one record per id and
+ *  fails to compile when this union and the registry drift apart.
+ *  Contractual: persisted on ChatLog rows and rendered by the frontend —
+ *  never rename one; retire it by leaving it here. */
+export type SqlGateId =
+  | 'generate_sql_unusable'
+  | 'safety_unparsable'
+  | 'safety_read_only'
+  | 'safety_single_statement'
+  | 'safety_forbidden_statement'
+  | 'safety_table_whitelist'
+  | 'intent_llm'
+  | 'column_permission'
+  | 'row_filter_merge'
+  | 'row_filter_resafety'
+  | 'row_filter_fragment'
+  | 'execute_retryable'
+  | 'execute_fatal';
+
 /** One rejected SQL attempt. `sql` is '' when the model returned no SQL. */
 export interface RejectedSqlAttempt {
   stage: SqlRetryStage;
+  /** Registered checkpoint that rejected the attempt (chat/pipeline-gates). */
+  gate_id?: SqlGateId;
   sql: string;
   /** Error text fed back to the LLM. The caller must pass non-empty text —
    *  `''` renders as an empty <error></error>. */

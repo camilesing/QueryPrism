@@ -211,6 +211,7 @@ async function consumeChatStream(
                   round: data.round,
                   max_rounds: data.max_rounds,
                   stage: data.stage,
+                  gate_id: data.gate_id,
                   error: data.error,
                   msg: data.msg,
                 },

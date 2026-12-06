@@ -88,6 +88,10 @@ export interface ChatLogHistoryItemSnake {
   operate_key: string | null;
   local_operation: boolean | null;
   error: boolean | null;
+  /** Rejected SQL round: the registered gate that rejected it and the
+   *  localized error. Null for every other step. */
+  gate_id: string | null;
+  gate_error: string | null;
   message: unknown;
 }
 
@@ -225,6 +229,17 @@ export function toChatInfoSnake(
   };
 }
 
+/** `ChatLog.detail` of a rejected SQL round — `{ gate_id, stage, error }`. */
+function logGate(detail: unknown): { gate_id: string; error: string } | null {
+  if (detail == null || typeof detail !== 'object' || Array.isArray(detail)) {
+    return null;
+  }
+  const d = detail as { gate_id?: unknown; error?: unknown };
+  return typeof d.gate_id === 'string'
+    ? { gate_id: d.gate_id, error: typeof d.error === 'string' ? d.error : '' }
+    : null;
+}
+
 /** Per-LLM-call step. `duration` is seconds (rounded); null when the call has
  *  no endedAt (still running / crashed). `total_tokens` reads
  *  tokenUsage.totalTokens defensively (the Json shape is loose). */
@@ -237,6 +252,7 @@ export function toChatLogHistoryItemSnake(
       ? Math.round((endedAt.getTime() - log.startedAt.getTime()) / 1000)
       : null;
   const tokenUsage = log.tokenUsage as { totalTokens?: number } | null;
+  const gate = logGate(log.detail);
   return {
     start_time: ISO(log.startedAt),
     finish_time: endedAt != null ? ISO(endedAt) : null,
@@ -246,6 +262,8 @@ export function toChatLogHistoryItemSnake(
     operate_key: log.operate,
     local_operation: log.localOperation ?? false, // local-step flag (false for LLM calls)
     error: log.error ?? false, // true on SQL-gen/safety/exec failure
+    gate_id: gate?.gate_id ?? null,
+    gate_error: gate?.error ?? null,
     message: log.messages,
   };
 }

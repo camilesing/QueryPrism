@@ -22,7 +22,7 @@
 //     emitted exactly once with the parsed prose on success.
 //   - `finish` / `analysis_finish` / `predict-success` / `predict-failed` /
 //     `predict_finish` carry an empty payload `{}`.
-import type { SqlRetryStage } from '../llm/sql-feedback';
+import type { SqlGateId, SqlRetryStage } from '../llm/sql-feedback';
 export interface ChatSseEventMap {
   id: { id: number };
   regenerate_record_id: { regenerate_record_id: number };
@@ -49,6 +49,8 @@ export interface ChatSseEventMap {
     round: number;
     max_rounds: number;
     stage: SqlRetryStage;
+    /** Registered checkpoint that rejected the round (pipeline-gates id). */
+    gate_id: SqlGateId;
     error: string;
     msg: string;
   };

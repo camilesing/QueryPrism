@@ -41,11 +41,7 @@ import {
   type LlmGenEvent,
   type SerializedMessage,
 } from '../llm/generator.service';
-import {
-  NO_SQL_RETURNED_ERROR,
-  renderSqlFeedback,
-  type RejectedSqlAttempt,
-} from '../llm/sql-feedback';
+import { NO_SQL_RETURNED_ERROR, renderSqlFeedback } from '../llm/sql-feedback';
 import type { TokenUsage } from '../llm/llm.service';
 import {
   engineFromDatasourceType,
@@ -84,6 +80,11 @@ import { tr } from '../common/i18n/translate';
 import { detectQuestionLanguage } from '../common/utils/detect-language';
 import { chatMessages, type ChatMessages } from './chat-messages';
 import { PIPELINE_GATES } from './pipeline-gates';
+import {
+  onSqlRejected,
+  type RejectedGate,
+  type SqlAttemptFailure,
+} from './sql-retry';
 import {
   SemanticService,
   type SemanticAnnotations,
@@ -125,13 +126,6 @@ export type StartedChat = Chat & {
  *  the LLM (`stage` / `sql` / `error`, see renderSqlFeedback) plus the
  *  user-facing text of the rejected stage. `nonRetryable` marks an execution
  *  error the LLM cannot fix — see isNonRetryableSqlError. */
-interface SqlAttemptFailure extends RejectedSqlAttempt {
-  /** Localized stage message: the `sql-retry` frame's cause, and what is
-   *  persisted on the record when the run fails. */
-  cause: string;
-  nonRetryable?: boolean;
-}
-
 /** Candidates from a stored clarify payload — defensive parse so a
  *  hand-corrupted row degrades to "no candidates" (the resume path then
  *  rejects table picks) instead of throwing mid-stream. */
@@ -1544,6 +1538,9 @@ export class ChatService {
     /** Rejected attempts of this run, oldest first — the retry prompt's
      *  feedback and the source of the `sql-retry` frames. */
     const sqlFailures: SqlAttemptFailure[] = [];
+    // The gate that rejected the CURRENT round; roundDetail() stamps it on the
+    // round's log row. Reset at the top of every round.
+    let roundGate: RejectedGate | undefined;
     /** The latest attempt's SQL: what executes, and what the record keeps. */
     let sql = '';
     let queryResult!: QueryResult;
@@ -1566,6 +1563,7 @@ export class ChatService {
       reasoning: sqlReasoning,
       messages: this.appendAiMessage(sqlMessages, sqlContent),
       tokenUsage: sqlTokenUsage,
+      ...(roundGate && { gate: roundGate }),
     });
     // The loop header owns the round counter: every `continue` advances it,
     // so no rejection site has to count by hand. The bound itself is enforced
@@ -1575,6 +1573,7 @@ export class ChatService {
         yield { type: 'info', data: { msg: msgs.generateSql } };
       }
       sqlOperate = sqlRounds === 0 ? 'GENERATE_SQL' : 'GENERATE_SQL_RETRY';
+      roundGate = undefined;
       // Round 0 runs the plain prompt; later rounds carry every rejected
       // attempt (the context object is reused — nothing is re-queried).
       const roundCtx =
@@ -1682,13 +1681,14 @@ export class ChatService {
           : !sqlResult.success
             ? msgs.sqlGenFailed
             : msgs.sqlEmpty;
+        roundGate = { id: 'generate_sql_unusable', error: msg };
         await this.triggerLogError(sqlLogId, sqlOperate, roundDetail());
-        const finalError = yield* this.onSqlRejected(
+        const finalError = yield* onSqlRejected(
           sqlFailures,
           sqlRounds,
           cfg.retryMaxRounds,
           {
-            stage: PIPELINE_GATES.generate.id,
+            gate: 'generate_sql_unusable',
             sql: '',
             error: NO_SQL_RETURNED_ERROR,
             cause: msg,
@@ -1733,12 +1733,14 @@ export class ChatService {
       const safety = this.sqlSafety.validate(sql, allowedTables, ds.type);
       if (!safety.ok) {
         const cause = safety.reason ?? msgs.sqlSafetyFailed;
+        const gate = safety.gate ?? 'safety_read_only';
+        roundGate = { id: gate, error: cause };
         await this.triggerLogError(sqlLogId, sqlOperate, roundDetail());
-        const finalError = yield* this.onSqlRejected(
+        const finalError = yield* onSqlRejected(
           sqlFailures,
           sqlRounds,
           cfg.retryMaxRounds,
-          { stage: PIPELINE_GATES.safety.id, sql, error: cause, cause },
+          { gate, sql, error: cause, cause },
           msgs,
         );
         if (finalError !== null) {
@@ -1774,12 +1776,13 @@ export class ChatService {
         }
         if (verdict && verdict.success && verdict.pass === false) {
           const cause = verdict.reason || msgs.intentCheckFailed;
+          roundGate = { id: 'intent_llm', error: cause };
           await this.triggerLogError(sqlLogId, sqlOperate, roundDetail());
-          const finalError = yield* this.onSqlRejected(
+          const finalError = yield* onSqlRejected(
             sqlFailures,
             sqlRounds,
             cfg.retryMaxRounds,
-            { stage: PIPELINE_GATES.intent.id, sql, error: cause, cause },
+            { gate: 'intent_llm', sql, error: cause, cause },
             msgs,
           );
           if (finalError !== null) {
@@ -1826,12 +1829,13 @@ export class ChatService {
               )
               .join(', '),
           );
+          roundGate = { id: 'column_permission', error: cause };
           await this.triggerLogError(sqlLogId, sqlOperate, roundDetail());
-          const finalError = yield* this.onSqlRejected(
+          const finalError = yield* onSqlRejected(
             sqlFailures,
             sqlRounds,
             cfg.retryMaxRounds,
-            { stage: PIPELINE_GATES.column.id, sql, error: cause, cause },
+            { gate: 'column_permission', sql, error: cause, cause },
             msgs,
           );
           if (finalError !== null) {
@@ -1883,17 +1887,18 @@ export class ChatService {
           }
           if (filterResult && !filterResult.success) {
             const msg = filterResult.message || msgs.filterGenFailed;
+            roundGate = { id: 'row_filter_merge', error: msg };
             await this.triggerLogError(
               sqlLogId,
               'GENERATE_SQL_WITH_PERMISSIONS',
               roundDetail(),
             );
-            const finalError = yield* this.onSqlRejected(
+            const finalError = yield* onSqlRejected(
               sqlFailures,
               sqlRounds,
               cfg.retryMaxRounds,
               // the merge failed — the SQL to fix is the one BEFORE the merge
-              { stage: PIPELINE_GATES.filter.id, sql, error: msg, cause: msg },
+              { gate: 'row_filter_merge', sql, error: msg, cause: msg },
               msgs,
             );
             if (finalError !== null) {
@@ -1909,17 +1914,18 @@ export class ChatService {
           // next merge attempt would have succeeded.
           if (!filterResult || !filterResult.sql) {
             const msg = msgs.filterMergeUnusable;
+            roundGate = { id: 'row_filter_merge', error: msg };
             await this.triggerLogError(
               sqlLogId,
               'GENERATE_SQL_WITH_PERMISSIONS',
               roundDetail(),
             );
-            const finalError = yield* this.onSqlRejected(
+            const finalError = yield* onSqlRejected(
               sqlFailures,
               sqlRounds,
               cfg.retryMaxRounds,
               // the merge failed — the SQL to fix is the one BEFORE the merge
-              { stage: PIPELINE_GATES.filter.id, sql, error: msg, cause: msg },
+              { gate: 'row_filter_merge', sql, error: msg, cause: msg },
               msgs,
             );
             if (finalError !== null) {
@@ -1938,18 +1944,19 @@ export class ChatService {
             );
             if (!reSafety.ok) {
               const cause = reSafety.reason ?? msgs.filterSafetyFailed;
+              roundGate = { id: 'row_filter_resafety', error: cause };
               await this.triggerLogError(
                 sqlLogId,
                 'GENERATE_SQL_WITH_PERMISSIONS',
                 roundDetail(),
               );
-              const finalError = yield* this.onSqlRejected(
+              const finalError = yield* onSqlRejected(
                 sqlFailures,
                 sqlRounds,
                 cfg.retryMaxRounds,
                 // the MERGED sql is what was rejected
                 {
-                  stage: PIPELINE_GATES.filter.id,
+                  gate: 'row_filter_resafety',
                   sql: filterResult.sql,
                   error: cause,
                   cause,
@@ -1976,18 +1983,19 @@ export class ChatService {
               const cause = `${msgs.filterFragmentGone} (${fragVerify.failures
                 .map((f) => `${f.table}:${f.reason}`)
                 .join(', ')})`;
+              roundGate = { id: 'row_filter_fragment', error: cause };
               await this.triggerLogError(
                 sqlLogId,
                 'GENERATE_SQL_WITH_PERMISSIONS',
                 roundDetail(),
               );
-              const finalError = yield* this.onSqlRejected(
+              const finalError = yield* onSqlRejected(
                 sqlFailures,
                 sqlRounds,
                 cfg.retryMaxRounds,
                 // the MERGED sql is what was rejected
                 {
-                  stage: PIPELINE_GATES.filter.id,
+                  gate: 'row_filter_fragment',
                   sql: filterResult.sql,
                   error: cause,
                   cause,
@@ -2019,17 +2027,22 @@ export class ChatService {
         // The feedback must never be empty: an Error may carry no message.
         const detail =
           (e instanceof Error ? e.message : String(e)) || 'unknown error';
+        const fatal = isNonRetryableSqlError(e);
+        roundGate = {
+          id: fatal ? 'execute_fatal' : 'execute_retryable',
+          error: msgs.sqlExecFailed(detail),
+        };
         await this.triggerLogError(sqlLogId, sqlOperate, roundDetail());
-        const finalError = yield* this.onSqlRejected(
+        const finalError = yield* onSqlRejected(
           sqlFailures,
           sqlRounds,
           cfg.retryMaxRounds,
           {
-            stage: PIPELINE_GATES.execute.id,
+            gate: fatal ? 'execute_fatal' : 'execute_retryable',
             sql,
             error: detail,
             cause: msgs.sqlExecFailed(detail),
-            nonRetryable: isNonRetryableSqlError(e),
+            nonRetryable: fatal,
           },
           msgs,
         );
@@ -2178,43 +2191,6 @@ export class ChatService {
     yield { type: 'error', data: { content: message } };
     await this.finishRecord(recordId, message);
     yield { type: 'finish', data: {} };
-  }
-
-  /** Retry-or-stop decision for one rejected SQL attempt of the retry loop;
-   *  `spent` is the regeneration budget already spent (rounds run so far).
-   *  Pure (no I/O — a sync generator, `yield*`-delegated from the async
-   *  pipeline like quickCmdError). When another round may run it records the
-   *  failure, yields the `sql-retry` frame and returns null. Otherwise it
-   *  returns the message the caller fails the record with: the stage's own
-   *  text when the error is one the LLM cannot fix or no round ever ran
-   *  (retry.max_rounds = 0), else the spent-budget text. */
-  private *onSqlRejected(
-    failures: SqlAttemptFailure[],
-    spent: number,
-    maxRounds: number,
-    rejection: SqlAttemptFailure,
-    msgs: ChatMessages,
-  ): Generator<ChatSseEvent, string | null> {
-    if (rejection.nonRetryable) {
-      return rejection.cause;
-    }
-    if (spent >= maxRounds) {
-      return spent >= 1
-        ? msgs.sqlRetryExhausted(spent, rejection.cause)
-        : rejection.cause;
-    }
-    failures.push(rejection);
-    yield {
-      type: 'sql-retry',
-      data: {
-        round: spent + 1,
-        max_rounds: maxRounds,
-        stage: rejection.stage,
-        error: rejection.error,
-        msg: msgs.sqlRetry(spent + 1, maxRounds, rejection.cause),
-      },
-    };
-    return null;
   }
 
   /** Pipeline failure text: quota exhaustion is localized (the internal error
@@ -3365,6 +3341,8 @@ export class ChatService {
       reasoning: string;
       messages?: unknown;
       tokenUsage?: unknown;
+      /** Rejected SQL round: stamped on the row's `detail` column. */
+      gate?: RejectedGate;
     },
   ): Promise<void> {
     await this.prisma.chatLog.update({
@@ -3376,6 +3354,15 @@ export class ChatService {
           reasoningContent: detail.reasoning || null,
           messages: detail.messages as Prisma.InputJsonValue | undefined,
           tokenUsage: detail.tokenUsage as Prisma.InputJsonValue | undefined,
+          // Named gate of a rejected SQL round (null for every other step).
+          detail:
+            detail.gate == null
+              ? undefined
+              : {
+                  gate_id: detail.gate.id,
+                  stage: PIPELINE_GATES[detail.gate.id].stage,
+                  error: detail.gate.error,
+                },
         }),
         endedAt: new Date(),
       },

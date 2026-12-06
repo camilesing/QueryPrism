@@ -28,6 +28,7 @@ import { Injectable } from '@nestjs/common';
 import { Parser } from 'node-sql-parser';
 import type { TableColumnAst } from 'node-sql-parser';
 import { normalizeDatasourceType } from '../datasource/datasource-type';
+import type { SqlGateId } from '../llm/sql-feedback';
 
 /** Leading keywords that may begin a read-only statement. */
 const READONLY_PREFIXES = new Set([
@@ -68,6 +69,9 @@ export interface SqlSafetyResult {
   /** Every real (non-CTE) table referenced, in discovery order, deduped. */
   tables: string[];
   reason?: string;
+  /** Registered gate (pipeline-gates id) that rejected the SQL — set on
+   *  every `ok: false` result so the retry can name the exact checkpoint. */
+  gate?: SqlGateId;
 }
 
 type CteAst = { name?: { value?: string }; with?: CteAst[] } & Record<
@@ -121,6 +125,7 @@ export class SqlSafetyService {
       return {
         ok: false,
         tables: [],
+        gate: 'safety_read_only',
         reason: '仅允许查询语句（SELECT/WITH/SHOW/EXPLAIN/DESCRIBE/PRAGMA）',
       };
     }
@@ -129,6 +134,7 @@ export class SqlSafetyService {
       return {
         ok: false,
         tables: [],
+        gate: 'safety_forbidden_statement',
         reason: '仅允许查询语句，检测到可执行注释（/*! ... */）',
       };
     }
@@ -140,6 +146,7 @@ export class SqlSafetyService {
       return {
         ok: false,
         tables: [],
+        gate: 'safety_unparsable',
         reason: `SQL 解析失败: ${e instanceof Error ? e.message : String(e)}`,
       };
     }
@@ -147,13 +154,19 @@ export class SqlSafetyService {
     // first one, and the parser reports the other statements' types in upper
     // case (`DROP`), which a lower-case denylist alone would miss.
     if (Array.isArray(parsed.ast)) {
-      return { ok: false, tables: [], reason: '仅允许单条查询语句' };
+      return {
+        ok: false,
+        tables: [],
+        gate: 'safety_single_statement',
+        reason: '仅允许单条查询语句',
+      };
     }
     const statement = parsed.ast as { into?: { type?: string } } | null;
     if (statement?.into?.type === 'into') {
       return {
         ok: false,
         tables: [],
+        gate: 'safety_forbidden_statement',
         reason: '仅允许查询语句，检测到 SELECT INTO',
       };
     }
@@ -170,13 +183,19 @@ export class SqlSafetyService {
         return {
           ok: false,
           tables,
+          gate: 'safety_read_only',
           reason: `仅允许查询语句，检测到 ${type.toUpperCase()}`,
         };
       }
       if (table && this.isVirtualCte(entry, cteNames)) continue; // virtual CTE name
       if (table) tables.push(table);
       if (enforceWhitelist && table && !allowed.has(table.toLowerCase())) {
-        return { ok: false, tables, reason: `表 ${table} 不在允许的白名单内` };
+        return {
+          ok: false,
+          tables,
+          gate: 'safety_table_whitelist',
+          reason: `表 ${table} 不在允许的白名单内`,
+        };
       }
     }
     return { ok: true, tables: [...new Set(tables)] };
