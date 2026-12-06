@@ -4,11 +4,16 @@
 import {
   GeneratorService,
   parseIntentCheckResult,
+  renderCurrentDatetime,
   type LlmGenEvent,
 } from './generator.service';
 import { PromptService } from './prompt.service';
 import type { LlmService, TokenUsage } from './llm.service';
 import type { AiModelQuestion } from './ai-question';
+
+/** Real PromptService shared by both describe blocks (loads the authored
+ *  template.yaml, so rendering exercises the real templates). */
+const prompt = new PromptService();
 
 /** Wrap a plain array as an AsyncIterable (object-form, no async generator —
  *  the `require-await` rule flags async generators that contain no `await`). */
@@ -66,11 +71,6 @@ function result(events: LlmGenEvent[]): unknown {
 }
 
 describe('GeneratorService', () => {
-  let prompt: PromptService;
-  beforeAll(() => {
-    prompt = new PromptService();
-  });
-
   it('generateSql parses the streamed JSON into a SqlGenResult', async () => {
     const gen = new GeneratorService(
       mockLlm([
@@ -683,5 +683,25 @@ describe('parseIntentCheckResult', () => {
         error: true,
       });
     }
+  });
+});
+
+describe('renderCurrentDatetime', () => {
+  it('renders a local timestamp with weekday and UTC offset', () => {
+    const s = renderCurrentDatetime(new Date(2026, 11, 6, 2, 45));
+    expect(s).toMatch(/^2026-12-06 \(\w{3}\) 02:45, UTC[+-]\d{2}:\d{2}$/);
+  });
+
+  it('is wired into the generate_sql template via {current_datetime}', () => {
+    // Real PromptService — the token must exist in the template and be
+    // replaceable, or the rendered prompt would carry the raw placeholder.
+    const rendered = prompt.render('generate_sql', {
+      current_datetime: renderCurrentDatetime(),
+    });
+    expect(rendered).toContain('## Current Time');
+    expect(rendered).not.toContain('{current_datetime}');
+    expect(rendered).toMatch(
+      /\d{4}-\d{2}-\d{2} \(\w{3}\) \d{2}:\d{2}, UTC[+-]\d{2}:\d{2}/,
+    );
   });
 });
