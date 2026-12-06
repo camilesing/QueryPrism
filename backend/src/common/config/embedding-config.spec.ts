@@ -136,6 +136,7 @@ describe('resolveEmbeddingConfig', () => {
       intentCheckComparison: false,
       intentCheckEnabled: false,
       intentCheckGroupBy: false,
+      analysisRewriteOnce: false,
       llmTimezone: '',
       intentCheckTimeGrain: true,
       intentCheckTimeRange: true,
@@ -220,8 +221,8 @@ describe('resolveEmbeddingConfig', () => {
     ).rejects.toThrow('clarify.max_rounds');
   });
 
-  it('exposes exactly the twenty-nine persisted keys', () => {
-    expect(EMBEDDING_PARAMETER_KEYS).toHaveLength(29);
+  it('exposes exactly the thirty persisted keys', () => {
+    expect(EMBEDDING_PARAMETER_KEYS).toHaveLength(30);
     expect(
       EMBEDDING_PARAMETER_KEYS.filter((k) => k.startsWith('embedding.')),
     ).toHaveLength(4);

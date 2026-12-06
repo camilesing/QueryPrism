@@ -270,6 +270,8 @@ export class GeneratorService {
       candidate_tables: ctx.candidateTables ?? '',
       // SQL retry loop: the rejected attempts fed back on a retry round.
       sql_feedback: fenceUntrusted(ctx.sqlFeedback, 'sql_feedback'),
+      // Rewrite-once round of generate_analysis: the consistency flag.
+      consistency_feedback: ctx.consistencyFeedback ?? '',
     };
     return map;
   }

@@ -173,6 +173,8 @@ model ChatRecord {
   clarifyRound       Int      @default(0) // 已发起的澄清轮数 (pause 时 +1; 受 clarify.max_rounds 限制)；同时充当恢复时的轮次令牌
   analysisThinking   String? // 分析思考过程 (区别于 analysis 正文)
   predictContent     String? // 预测正文 (Phase 5b; 区别于 predict 思考流)
+  analysisCheck      Json? // 分析正文的数字一致性报告 (answer-consistency ConsistencyReport; 只标记不改文本)
+  predictCheck       Json? // 预测正文的同一报告
   runTime            Int      @default(0) // 执行耗时 (秒)
   firstChat          Boolean  @default(false) // 是否首轮对话
   duration           Int? // 总耗时 (秒)

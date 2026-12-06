@@ -23,6 +23,7 @@ import type {
   Prisma,
 } from '@prisma/client';
 import { buildQueryPrismChartObject } from '../chart/chart-object.builder';
+import type { ConsistencyReport } from './answer-consistency';
 
 export interface ChatRecordSnake {
   id: number;
@@ -39,8 +40,12 @@ export interface ChatRecordSnake {
   chart: string | null;
   analysis: string | null;
   analysis_thinking: string | null;
+  /** Answer-consistency report of the analysis text (null: never produced). */
+  analysis_check: ConsistencyReport | null;
   predict: string | null;
   predict_content: string | null;
+  /** The same report for the predict text. */
+  predict_check: ConsistencyReport | null;
   predict_data: unknown;
   finish: boolean;
   error: string | null;
@@ -92,6 +97,9 @@ export interface ChatLogHistoryItemSnake {
    *  localized error. Null for every other step. */
   gate_id: string | null;
   gate_error: string | null;
+  /** Answer-consistency report the ANALYSIS / PREDICT_DATA step was tagged
+   *  with (null on older rows and non-LLM steps). */
+  consistency: ConsistencyReport | null;
   message: unknown;
 }
 
@@ -173,8 +181,10 @@ export function toChatRecordSnake(
     chart: serializeChart(record),
     analysis: record.analysis,
     analysis_thinking: record.analysisThinking,
+    analysis_check: (record.analysisCheck as ConsistencyReport | null) ?? null,
     predict: record.predict,
     predict_content: record.predictContent,
+    predict_check: (record.predictCheck as ConsistencyReport | null) ?? null,
     predict_data: record.predictData,
     finish: record.finish,
     error: record.error,
@@ -240,6 +250,21 @@ function logGate(detail: unknown): { gate_id: string; error: string } | null {
     : null;
 }
 
+/** `ChatLog.detail.consistency` of an ANALYSIS / PREDICT_DATA step — the
+ *  answer-consistency report written next to the reasoning at endLog time.
+ *  Shape-checked by `version === 1` so an unrelated detail never passes. */
+function logConsistency(detail: unknown): ConsistencyReport | null {
+  if (detail == null || typeof detail !== 'object' || Array.isArray(detail)) {
+    return null;
+  }
+  const c = (detail as { consistency?: unknown }).consistency;
+  return c != null &&
+    typeof c === 'object' &&
+    (c as { version?: unknown }).version === 1
+    ? (c as ConsistencyReport)
+    : null;
+}
+
 /** Per-LLM-call step. `duration` is seconds (rounded); null when the call has
  *  no endedAt (still running / crashed). `total_tokens` reads
  *  tokenUsage.totalTokens defensively (the Json shape is loose). */
@@ -264,6 +289,7 @@ export function toChatLogHistoryItemSnake(
     error: log.error ?? false, // true on SQL-gen/safety/exec failure
     gate_id: gate?.gate_id ?? null,
     gate_error: gate?.error ?? null,
+    consistency: logConsistency(log.detail),
     message: log.messages,
   };
 }

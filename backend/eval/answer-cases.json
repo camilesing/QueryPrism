@@ -1,26 +1,69 @@
 [
   {
-    "id": "headline-matches-a-cell",
-    "analysis": "销售额最高的是华东，为 12500.5 元",
-    "rows": [["华东", 12500.5], ["华北", 9800]],
-    "expect": "pass"
-  },
-  {
-    "id": "invented-headline-number",
-    "analysis": "总销售额为 31.5 万元",
-    "rows": [["华东", 12500.5], ["华北", 9800]],
+    "id": "fabricated-headline-is-flagged",
+    "analysis": "总销售额为 88888 元，其中张三贡献最多。",
+    "rows": [[1, "张三", 12500.5], [2, "李四", 9800]],
     "expect": "flagged"
   },
   {
-    "id": "thousands-separator-is-one-number",
-    "analysis": "共计 22,300 单",
-    "rows": [["a", 22300]],
+    "id": "headline-matching-a-cell-stays-quiet",
+    "analysis": "张三的销售额为 12500.5 元，共 2 人。",
+    "rows": [[1, "张三", 12500.5], [2, "李四", 9800]],
     "expect": "pass"
   },
   {
-    "id": "no-rows-never-flags",
-    "analysis": "共 999999 单",
+    "id": "headline-matching-a-column-sum-stays-quiet",
+    "analysis": "两人的销售额合计 22300.5 元。",
+    "rows": [[1, "张三", 12500.5], [2, "李四", 9800]],
+    "expect": "pass"
+  },
+  {
+    "id": "unit-converted-headline-is-flagged-when-absent",
+    "analysis": "总销售额为 8.8 万元。",
+    "rows": [[1, "张三", 12500.5], [2, "李四", 9800]],
+    "expect": "flagged"
+  },
+  {
+    "id": "truncated-result-does-not-compare-column-sums",
+    "analysis": "两人的销售额合计 22300.5 元。",
+    "rows": [[1, "张三", 12500.5], [2, "李四", 9800]],
+    "truncated": true,
+    "expect": "flagged"
+  },
+  {
+    "id": "date-in-the-text-is-not-a-figure",
+    "analysis": "2024年1月张三的销售额为 12500.5 元。",
+    "rows": [[1, "张三", 12500.5], [2, "李四", 9800]],
+    "expect": "pass"
+  },
+  {
+    "id": "percentage-headline-matches-a-ratio-cell",
+    "analysis": "张三的占比为 35%。",
+    "rows": [[1, "张三", 0.35]],
+    "expect": "pass"
+  },
+  {
+    "id": "refusal-with-rows-is-flagged",
+    "analysis": "很抱歉，没有查询到相关数据。",
+    "rows": [[1, "张三", 12500.5]],
+    "expect": "flagged"
+  },
+  {
+    "id": "refusal-without-rows-stays-quiet",
+    "analysis": "很抱歉，没有查询到相关数据。",
     "rows": [],
+    "expect": "pass"
+  },
+  {
+    "id": "figure-without-rows-is-flagged",
+    "analysis": "共 999999 单。",
+    "rows": [],
+    "expect": "flagged"
+  },
+  {
+    "id": "no-figure-stays-quiet",
+    "analysis": "整体表现平稳，建议持续关注。",
+    "rows": [[1, "张三", 12500.5]],
     "expect": "pass"
   }
 ]

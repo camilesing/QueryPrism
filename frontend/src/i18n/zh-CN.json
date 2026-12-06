@@ -146,7 +146,9 @@
     "llm_timezone_ph": "服务器时区",
     "retry_settings": "SQL 试错重试",
     "retry_max_rounds": "SQL 重试最大轮数",
-    "retry_max_rounds_hint": "LLM 生成的 SQL 被拒（未返回 SQL、安全校验未过、行权限合并失败或执行报错）时，把错误反馈给 LLM 重新生成，每个问题最多重试该轮数（推荐 4）；0 表示关闭。每轮都是一次完整的 LLM 调用并计入字数预算"
+    "retry_max_rounds_hint": "LLM 生成的 SQL 被拒（未返回 SQL、安全校验未过、行权限合并失败或执行报错）时，把错误反馈给 LLM 重新生成，每个问题最多重试该轮数（推荐 4）；0 表示关闭。每轮都是一次完整的 LLM 调用并计入字数预算",
+    "analysis_rewrite_once": "分析不一致时带反馈重写一次",
+    "analysis_rewrite_once_hint": "分析被回答一致性检查标记（某个数字不在查询结果中，或有数据却拒答）时，带着标记反馈再生成一次分析并保留重写结果。默认关闭；每次重写是一次额外的 LLM 调用并计入字数预算"
   },
   "prompt": {
     "default_password": "默认密码：{msg}",
@@ -1126,6 +1128,18 @@
     "clarify_answered_text": "补充：{0}",
     "clarify_answered_skip": "已跳过表确认",
     "data_truncated": "已达单次查询行数上限，以下数据可能不完整",
+    "analysis_inconsistent": "回答中的某个数字与查询结果不一致，请以表格为准",
+    "consistency": {
+      "flagged": "数字核对不一致",
+      "rewritten": "不一致，已重写",
+      "passed": "数字核对通过",
+      "tip_no_figure": "回答中没有可核对的数字",
+      "tip_matched": "头条数字 {raw} 与查询结果的{by}一致",
+      "tip_mismatch": "头条数字 {raw} 未在查询结果中出现",
+      "tip_refusal": "有数据却拒答",
+      "by_cell": "单元格",
+      "by_column_sum": "列合计"
+    },
     "gate": {
       "generate_sql_unusable": "模型没有返回可用的 SQL",
       "safety_unparsable": "SQL 无法解析，未通过安全校验",

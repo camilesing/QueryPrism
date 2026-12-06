@@ -117,6 +117,10 @@ export interface EmbeddingConfig {
   intentCheckTimeGrain: boolean;
   intentCheckComparison: boolean;
   intentCheckGroupBy: boolean;
+  /** `analysis.rewrite_once`: when an analysis is flagged by the answer
+   *  consistency check, re-run generate_analysis ONCE with the flag as
+   *  feedback and keep the rewrite. Default off. */
+  analysisRewriteOnce: boolean;
   /** IANA zone of the generate_sql "current time" line (`llm.timezone`);
    *  '' = the server's own zone. The only free-text parameter here. */
   llmTimezone: string;
@@ -152,6 +156,7 @@ const PARAMETER_KEYS: Record<keyof EmbeddingConfig, string> = {
   intentCheckTimeGrain: 'intent.time_grain',
   intentCheckComparison: 'intent.comparison',
   intentCheckGroupBy: 'intent.group_by',
+  analysisRewriteOnce: 'analysis.rewrite_once',
   llmTimezone: 'llm.timezone',
 };
 
@@ -182,6 +187,7 @@ const BOOLEAN_FIELDS = new Set<keyof EmbeddingConfig>([
   'intentCheckTimeGrain',
   'intentCheckComparison',
   'intentCheckGroupBy',
+  'analysisRewriteOnce',
 ]);
 /** Free-text parameters, each validated by its own rule below. */
 const STRING_FIELDS = new Set<keyof EmbeddingConfig>(['llmTimezone']);
@@ -406,6 +412,7 @@ function envDefaults(): EmbeddingConfig {
     intentCheckTimeGrain: envBool('INTENT_CHECK_TIME_GRAIN', true),
     intentCheckComparison: envBool('INTENT_CHECK_COMPARISON', false),
     intentCheckGroupBy: envBool('INTENT_CHECK_GROUP_BY', false),
+    analysisRewriteOnce: envBool('ANALYSIS_REWRITE_ONCE', false),
     llmTimezone: envTimeZone('LLM_TIMEZONE'),
   };
 }

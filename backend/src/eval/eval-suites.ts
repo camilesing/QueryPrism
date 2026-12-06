@@ -8,7 +8,7 @@
 // correctness; the eval pins the exact decisions a change produces):
 //   - table-recall.rankTables           — the recall ordering users see
 //   - llm/sql-feedback.renderSqlFeedback — the retry-prompt feedback block
-//   - chat/analysis-number-check         — advisory analysis warnings
+//   - chat/answer-consistency           — answer-consistency reports
 //   - chat/column-permission-verify      — column-permission rejections
 //   - semantic/keyword-expansion         — alias-expanded keyword CSV
 //
@@ -20,7 +20,7 @@ import {
   renderSqlFeedback,
   type RejectedSqlAttempt,
 } from '../llm/sql-feedback';
-import { flagContradictoryNumbers } from '../chat/analysis-number-check';
+import { checkAnswerConsistency } from '../chat/answer-consistency';
 import { verifyColumnPermissions } from '../chat/column-permission-verify';
 import { expandKeywordsWithAliases } from '../semantic/keyword-expansion';
 import type { EvalSuite } from './eval-runner';
@@ -40,6 +40,13 @@ const attempt = (
   sql: string,
   error: string,
 ): RejectedSqlAttempt => ({ stage, sql, error });
+
+/** Result rows shared by the answer-consistency cases: an id, a name and a
+ *  numeric column whose sum (22300.5) only a complete result can match. */
+const SALES: unknown[][] = [
+  [1, '张三', 12500.5],
+  [2, '李四', 9800],
+];
 
 export const EVAL_SUITES: readonly EvalSuite[] = [
   {
@@ -113,27 +120,48 @@ export const EVAL_SUITES: readonly EvalSuite[] = [
     ],
   },
   {
-    name: 'analysis-number-check',
+    name: 'answer-consistency',
     cases: [
       {
-        name: 'cited-but-absent-number-is-flagged',
-        run: () =>
-          flagContradictoryNumbers('总销售额为 88888 元', [
-            [1, '张三', 12500.5],
-            [2, '李四', 9800],
-          ]),
+        name: 'fabricated-headline-is-flagged',
+        run: () => checkAnswerConsistency('总销售额为 88888 元', SALES),
       },
       {
-        name: 'numbers-present-in-rows-stay-quiet',
-        run: () =>
-          flagContradictoryNumbers('销售额 12500.5 元，共 2 行', [
-            [1, '张三', 12500.5],
-            [2, '李四', 9800],
-          ]),
+        name: 'headline-matching-a-cell-stays-quiet',
+        run: () => checkAnswerConsistency('销售额 12500.5 元，共 2 行', SALES),
       },
       {
-        name: 'no-rows-stays-quiet',
-        run: () => flagContradictoryNumbers('销售额 88888 元', undefined),
+        name: 'headline-matching-a-column-sum-stays-quiet',
+        run: () => checkAnswerConsistency('总销售额为 22300.5 元', SALES),
+      },
+      {
+        name: 'unit-converted-headline-is-compared-after-conversion',
+        run: () => checkAnswerConsistency('总销售额为 2.23 万元', SALES),
+      },
+      {
+        name: 'truncated-result-skips-column-sums',
+        run: () =>
+          checkAnswerConsistency('总销售额为 22300.5 元', SALES, {
+            truncated: true,
+          }),
+      },
+      {
+        name: 'date-and-year-in-the-text-are-not-figures',
+        run: () =>
+          checkAnswerConsistency('2024年1月 华东销售额为 12500.5 元', SALES),
+      },
+      {
+        name: 'refusal-with-rows-is-flagged',
+        run: () =>
+          checkAnswerConsistency('很抱歉，没有查询到相关数据。', SALES),
+      },
+      {
+        name: 'refusal-without-rows-stays-quiet',
+        run: () => checkAnswerConsistency('很抱歉，没有查询到相关数据。', []),
+      },
+      {
+        name: 'no-number-stays-quiet',
+        run: () => checkAnswerConsistency('整体表现平稳。', SALES),
       },
     ],
   },

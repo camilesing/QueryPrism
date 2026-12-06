@@ -57,6 +57,7 @@ const state = reactive({
     'cache.enabled': false,
     'cache.ttl_seconds': 300,
     'retry.max_rounds': 4,
+    'analysis.rewrite_once': false,
     'llm.timezone': '',
     'login.initial_pwd_disabled': false,
     'login.initial_pwd_hidden': false,
@@ -85,6 +86,7 @@ const loadData = () => {
             item.pkey?.startsWith('quota') ||
             item.pkey?.startsWith('cache') ||
             item.pkey?.startsWith('retry') ||
+            item.pkey?.startsWith('analysis') ||
             item.pkey?.startsWith('llm')
           ) {
             if (item.pkey === 'chat.queryprism_name') {
@@ -716,6 +718,23 @@ onMounted(() => {
                 step="1"
                 controls-position="right"
               />
+            </div>
+          </div>
+          <div class="card-item">
+            <div class="label">
+              {{ t('parameter.analysis_rewrite_once') }}
+              <el-tooltip
+                effect="dark"
+                :content="t('parameter.analysis_rewrite_once_hint')"
+                placement="top"
+              >
+                <el-icon size="16">
+                  <icon_info_outlined_1></icon_info_outlined_1>
+                </el-icon>
+              </el-tooltip>
+            </div>
+            <div class="value">
+              <el-switch v-model="state.parameterForm['analysis.rewrite_once']" />
             </div>
           </div>
         </div>

@@ -31,6 +31,23 @@ export interface SqlRetryNotice {
   msg: string
 }
 
+/** Answer-consistency report (backend chat/answer-consistency.ts): the
+ *  headline figure of an analysis / predict text checked against the query
+ *  result rows. Persisted on the record and carried live by the `info` frame
+ *  of kind `consistency`; `flagged` drives the "trust the table" banner. */
+export interface ConsistencyReport {
+  version: 1
+  kind: 'analysis' | 'predict'
+  headline: { raw: string; value: number; percent: boolean } | null
+  pool: { cells: number; column_sums: number; truncated: boolean }
+  matched: { by: 'cell' | 'column_sum'; value: number } | null
+  refusal_with_data: boolean
+  flagged: boolean
+  reasons: Array<'headline_mismatch' | 'refused_with_data'>
+  /** The final text came from the `analysis.rewrite_once` round. */
+  rewritten?: boolean
+}
+
 export class ChatRecord {
   id?: number
   chat_id?: number
@@ -45,8 +62,11 @@ export class ChatRecord {
   chart?: string
   analysis?: string
   analysis_thinking?: string
+  /** Answer-consistency report of the analysis (null: never produced). */
+  analysis_check?: ConsistencyReport | null
   predict?: string
   predict_content?: string
+  predict_check?: ConsistencyReport | null
   predict_data?: string | any
   finish?: boolean = false
   error?: string
@@ -310,6 +330,8 @@ const toChatRecord = (data?: any): ChatRecord | undefined => {
   record.clarify = data.clarify
   record.clarify_answer = data.clarify_answer
   record.clarify_status = data.clarify_status
+  record.analysis_check = data.analysis_check ?? null
+  record.predict_check = data.predict_check ?? null
   return record
 }
 const toChatRecordList = (list: any = []): ChatRecord[] => {
@@ -335,6 +357,9 @@ export class ChatLogHistoryItem {
   /** Rejected SQL round: gate id + localized error (absent otherwise). */
   gate_id?: string | undefined
   gate_error?: string | undefined
+  /** Answer-consistency report of an ANALYSIS / PREDICT_DATA step (null on
+   *  other steps and on rows written before the check existed). */
+  consistency?: ConsistencyReport | null
   message?: any
 
   constructor()
@@ -416,6 +441,7 @@ const toChatLogHistoryItem = (data?: any): any | undefined => {
   )
   item.gate_id = data.gate_id ?? undefined
   item.gate_error = data.gate_error ?? undefined
+  item.consistency = data.consistency ?? null
   return item
 }
 
