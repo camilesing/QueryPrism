@@ -86,11 +86,11 @@ export default tseslint.config(
   },
   {
     files: ['src/chat/chat.service.ts'],
-    rules: { 'max-lines': ['error', { max: 3433 }] },
+    rules: { 'max-lines': ['error', { max: 3447 }] },
   },
   {
     files: ['src/chat/chat.service.spec.ts'],
-    rules: { 'max-lines': ['error', { max: 7587 }] },
+    rules: { 'max-lines': ['error', { max: 7633 }] },
   },
   {
     files: ['src/datasource/datasource.service.ts'],

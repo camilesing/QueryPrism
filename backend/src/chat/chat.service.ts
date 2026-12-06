@@ -67,6 +67,7 @@ import { QuotaExceededError, QuotaService } from '../quota/quota.service';
 import { countChars, countMessageChars } from '../quota/quota-policy';
 import { RowPermissionService } from '../permission/row-permission.service';
 import type { ChatSseEvent } from './chat-sse-event';
+import { flagContradictoryNumbers } from './analysis-number-check';
 import {
   toChatLogHistorySnake,
   type ChatLogHistorySnake,
@@ -819,6 +820,19 @@ export class ChatService {
         await this.finishRecord(rid, msgs.analysisNoResult);
         yield { type: 'analysis_finish', data: {} };
         return;
+      }
+      // Deterministic number check (analysis-number-check.ts): cite-only
+      // guard against hallucinated figures; non-blocking info frame.
+      const qr = source.sqlExecResult as { rows?: unknown[][] } | null;
+      const numberWarnings = flagContradictoryNumbers(
+        analysis.analysis,
+        qr?.rows,
+      );
+      if (numberWarnings.length > 0) {
+        yield {
+          type: 'info',
+          data: { msg: msgs.analysisNumbersFlagged },
+        };
       }
       await this.prisma.chatRecord.update({
         where: { id: rid },
