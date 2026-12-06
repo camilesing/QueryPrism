@@ -72,7 +72,10 @@ describe('Semantic suggestions (e2e)', () => {
 
   const stamp = Date.now();
   const dbPath = `/tmp/test-proposal-e2e-${stamp}.db`;
-  const wsAdminAccount = `e2e-proposal-admin-${stamp}`;
+  // No "admin" inside the account: GET /system/workspace/uws/option resolves
+  // a keyword with an unordered findFirst, and workspace.e2e-spec.ts looks
+  // up "admin" expecting THE admin account.
+  const wsAdminAccount = `e2e-proposal-owner-${stamp}`;
   const memberAccount = `e2e-proposal-member-${stamp}`;
 
   const propose = (token: string, table_name = 'sales') =>
