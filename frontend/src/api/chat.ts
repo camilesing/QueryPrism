@@ -25,6 +25,8 @@ export interface SqlRetryNotice {
   round: number
   max_rounds: number
   stage: string
+  /** Registered pipeline gate that rejected the round (pipeline-gates id). */
+  gate_id: string
   error: string
   msg: string
 }
@@ -330,6 +332,9 @@ export class ChatLogHistoryItem {
   operate_key?: string | undefined
   local_operation?: boolean | undefined
   error?: boolean | undefined
+  /** Rejected SQL round: gate id + localized error (absent otherwise). */
+  gate_id?: string | undefined
+  gate_error?: string | undefined
   message?: any
 
   constructor()
@@ -399,7 +404,7 @@ const toChatLogHistoryItem = (data?: any): any | undefined => {
   if (!data) {
     return undefined
   }
-  return new ChatLogHistoryItem(
+  const item = new ChatLogHistoryItem(
     data.start_time,
     data.finish_time,
     data.duration,
@@ -409,6 +414,9 @@ const toChatLogHistoryItem = (data?: any): any | undefined => {
     data.error,
     data.message
   )
+  item.gate_id = data.gate_id ?? undefined
+  item.gate_error = data.gate_error ?? undefined
+  return item
 }
 
 const toChatLogHistoryItemList = (list: any = []): ChatLogHistoryItem[] => {

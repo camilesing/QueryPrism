@@ -1121,7 +1121,22 @@
     "clarify_answered_tables": "tables: {0}",
     "clarify_answered_text": "supplement: {0}",
     "clarify_answered_skip": "skipped narrowing",
-    "data_truncated": "Row cap reached — the data below may be incomplete"
+    "data_truncated": "Row cap reached — the data below may be incomplete",
+    "gate": {
+      "generate_sql_unusable": "The model returned no usable SQL",
+      "safety_unparsable": "The SQL could not be parsed, so the safety check could not pass it",
+      "safety_read_only": "Only read-only queries are allowed",
+      "safety_single_statement": "Only one statement per query is allowed",
+      "safety_forbidden_statement": "The statement uses a forbidden construct",
+      "safety_table_whitelist": "The SQL references a table outside the checked-table list",
+      "intent_llm": "The intent cross-check judged the SQL as not answering the question",
+      "column_permission": "The SQL references a column hidden by column permissions",
+      "row_filter_merge": "The row-permission filter could not be merged into the SQL",
+      "row_filter_resafety": "The merged SQL failed the safety re-check",
+      "row_filter_fragment": "A row-permission filter disappeared from the merged SQL",
+      "execute_retryable": "The database rejected the SQL (retryable)",
+      "execute_fatal": "The database is unreachable or refused the query (not retryable)"
+    }
   },
   "about": {
     "title": "About",

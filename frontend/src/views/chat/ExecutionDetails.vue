@@ -23,6 +23,15 @@ defineProps<{
 
 const { t } = useI18n()
 const logHistory = ref<ChatLogHistory>({})
+
+/** A rejected step names its registered gate; the tooltip is the localized
+ *  description plus the persisted error. Unknown ids (old rows) show the id. */
+const gateText = (gateId: string, gateError?: string) => {
+  const key = `chat.gate.${gateId}`
+  const text = t(key)
+  const desc = text === key ? gateId : text
+  return gateError ? `${desc} — ${gateError}` : desc
+}
 const dialogFormVisible = ref(false)
 const expandIds = ref<any>([])
 const drawerSize = ref('600px')
@@ -101,6 +110,15 @@ defineExpose({
               <icon_expand_right_filled></icon_expand_right_filled>
             </el-icon>
             {{ ele.operate }}
+            <el-tooltip
+              v-if="ele.gate_id"
+              :content="gateText(ele.gate_id, ele.gate_error)"
+              placement="top"
+            >
+              <el-tag size="small" type="info" style="margin-left: 6px">
+                {{ ele.gate_id }}
+              </el-tag>
+            </el-tooltip>
           </div>
           <div class="status">
             <div

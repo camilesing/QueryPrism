@@ -4940,7 +4940,6 @@ describe('ChatService row-permission filter deep arms', () => {
       }),
     );
   });
-
   it('rejects and retries when the filter merge succeeds without SQL text', async () => {
     const m = makeService();
     happyMocks(m);
@@ -4967,6 +4966,7 @@ describe('ChatService row-permission filter deep arms', () => {
       round: 1,
       max_rounds: 1,
       stage: 'filter',
+      gate_id: 'row_filter_merge',
       error: '行权限合并结果不可用，已拒绝执行未过滤的 SQL',
       msg: '正在重新生成 SQL（第 1/1 轮）：行权限合并结果不可用，已拒绝执行未过滤的 SQL',
     });
@@ -6941,7 +6941,6 @@ describe('ChatService SQL retry loop (rejected SQL → LLM regeneration)', () =>
       },
     ]);
   }
-
   it('feeds an execution error back to the LLM and succeeds on the retry', async () => {
     const m = makeService();
     happyMocks(m);
@@ -6964,6 +6963,7 @@ describe('ChatService SQL retry loop (rejected SQL → LLM regeneration)', () =>
       round: 1,
       max_rounds: 4,
       stage: 'execute',
+      gate_id: 'execute_retryable',
       error: 'no such column: name',
       msg: '正在重新生成 SQL（第 1/4 轮）：SQL 执行失败: no such column: name',
     });
@@ -7082,7 +7082,6 @@ describe('ChatService SQL retry loop (rejected SQL → LLM regeneration)', () =>
       'SQL 执行失败: no such column: name',
     );
   });
-
   it('retries a safety rejection with the validator reason', async () => {
     const m = makeService();
     happyMocks(m);
@@ -7091,10 +7090,10 @@ describe('ChatService SQL retry loop (rejected SQL → LLM regeneration)', () =>
       .mockReturnValueOnce({
         ok: false,
         tables: [],
+        gate: 'safety_table_whitelist',
         reason: '表 secrets 不在允许的白名单内',
       })
       .mockReturnValueOnce({ ok: true, tables: ['users'] });
-
     const events = await run(1, () =>
       collect(m.service.runPipeline(1, '查询')),
     );
@@ -7108,6 +7107,7 @@ describe('ChatService SQL retry loop (rejected SQL → LLM regeneration)', () =>
       round: 1,
       max_rounds: 1,
       stage: 'safety',
+      gate_id: 'safety_table_whitelist',
       error: '表 secrets 不在允许的白名单内',
       msg: '正在重新生成 SQL（第 1/1 轮）：表 secrets 不在允许的白名单内',
     });
@@ -7127,7 +7127,6 @@ describe('ChatService SQL retry loop (rejected SQL → LLM regeneration)', () =>
       }),
     );
   });
-
   it('retries when the LLM returns an empty SQL', async () => {
     const m = makeService();
     happyMocks(m);
@@ -7157,6 +7156,7 @@ describe('ChatService SQL retry loop (rejected SQL → LLM regeneration)', () =>
       round: 1,
       max_rounds: 4,
       stage: 'generate',
+      gate_id: 'generate_sql_unusable',
       error:
         'No usable SQL was returned (the output was not valid JSON, "sql" was empty, or "success" was false).',
       msg: '正在重新生成 SQL（第 1/4 轮）：SQL 为空',
@@ -7182,7 +7182,6 @@ describe('ChatService SQL retry loop (rejected SQL → LLM regeneration)', () =>
       }),
     );
   });
-
   it('retries when the row-permission merge produces SQL that fails re-safety', async () => {
     const m = makeService();
     happyMocks(m);
@@ -7222,6 +7221,7 @@ describe('ChatService SQL retry loop (rejected SQL → LLM regeneration)', () =>
       round: 1,
       max_rounds: 1,
       stage: 'filter',
+      gate_id: 'row_filter_resafety',
       error: '禁止删除表',
       msg: '正在重新生成 SQL（第 1/1 轮）：禁止删除表',
     });
@@ -7292,7 +7292,6 @@ describe('ChatService SQL retry loop (rejected SQL → LLM regeneration)', () =>
     expect(types(events)).toContain('sql-retry');
     expect(events.some((e) => e.type === 'error')).toBe(false);
   });
-
   it('retries when the row-permission merge itself fails, feeding back the pre-merge SQL', async () => {
     const m = makeService();
     happyMocks(m);
@@ -7331,6 +7330,7 @@ describe('ChatService SQL retry loop (rejected SQL → LLM regeneration)', () =>
       round: 1,
       max_rounds: 1,
       stage: 'filter',
+      gate_id: 'row_filter_merge',
       error: 'filter syntax error',
       msg: '正在重新生成 SQL（第 1/1 轮）：filter syntax error',
     });

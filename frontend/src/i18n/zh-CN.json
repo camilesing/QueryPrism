@@ -1121,7 +1121,22 @@
     "clarify_answered_tables": "涉及表：{0}",
     "clarify_answered_text": "补充：{0}",
     "clarify_answered_skip": "已跳过表确认",
-    "data_truncated": "已达单次查询行数上限，以下数据可能不完整"
+    "data_truncated": "已达单次查询行数上限，以下数据可能不完整",
+    "gate": {
+      "generate_sql_unusable": "模型没有返回可用的 SQL",
+      "safety_unparsable": "SQL 无法解析，未通过安全校验",
+      "safety_read_only": "只允许只读查询",
+      "safety_single_statement": "一次只允许执行一条语句",
+      "safety_forbidden_statement": "语句包含被禁止的写法",
+      "safety_table_whitelist": "SQL 引用了已选表之外的表",
+      "intent_llm": "意图交叉校验判定这条 SQL 没有回答问题",
+      "column_permission": "SQL 引用了被列权限隐藏的字段",
+      "row_filter_merge": "行权限过滤条件未能合并进 SQL",
+      "row_filter_resafety": "合并后的 SQL 未通过安全复验",
+      "row_filter_fragment": "行权限过滤片段在合并后的 SQL 中丢失",
+      "execute_retryable": "数据库执行出错（可重试）",
+      "execute_fatal": "数据库不可达或拒绝执行（不可重试）"
+    }
   },
   "about": {
     "title": "关于",

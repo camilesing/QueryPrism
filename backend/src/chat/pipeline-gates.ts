@@ -1,116 +1,236 @@
 // pipeline-gates — the single registry of the SQL pipeline's rejection
-// gates. A gate is one point inside a runCore round that can reject the
-// current SQL; its stable id surfaces as the `stage` field of SSE
-// `sql-retry` frames, of the rejected-attempt records in the execution
-// details, and of the attempts fed back to the LLM (`renderSqlFeedback`).
+// gates. A gate is one checkpoint inside a runCore round that can reject the
+// current SQL; every checkpoint gets its own record:
+//   id      — the stable checkpoint id. It is the `gate_id` of SSE
+//             `sql-retry` frames and of the rejected round's ChatLog.detail,
+//             and the frontend renders it. Contractual: never rename one
+//             (old ChatLog rows keep it) — retire it by leaving it here.
+//   stage   — the coarser pipeline stage the checkpoint belongs to; also the
+//             SSE `sql-retry.stage` value and the `renderSqlFeedback` label.
+//   layer / blocking / owner — where the checkpoint sits, whether it rejects
+//             the round, and the module that implements it.
+//   userMessageKeys — chat-messages keys it can fail with.
 //
-// Adding a gate: register one entry here, extend the `SqlRetryStage` union
-// in llm/sql-feedback.ts with the same id, add its zh/en messages to
-// chat-messages.ts, and check it inside runCore before the next stage
-// runs. The compile-time lockstep below fails the build when the registry
-// and SqlRetryStage drift apart; the spec keeps the message keys honest.
+// Adding a gate: add its id to `SqlGateId` (llm/sql-feedback.ts), register
+// one record here, and pass `gate: '<id>'` to onSqlRejected. The
+// `satisfies Record<SqlGateId, …>` below fails the build when the union and
+// the registry drift apart (a missing record or an extra key), and an
+// unregistered id at an onSqlRejected call site does not compile.
 //
-// Known limitations: `retryable` is metadata only — runCore decides
-// retries itself; ids are contractual (frontend renders them and old
-// ChatLog detail payloads keep them), so never rename one.
-import type { SqlRetryStage } from '../llm/sql-feedback';
+// Known limitations: `blocking` is true for every registered gate today — the
+// field exists so an advisory check can never be mistaken for a blocking one.
+import type { SqlGateId, SqlRetryStage } from '../llm/sql-feedback';
 import type { ChatMessages } from './chat-messages';
 
 /** chat-messages key naming this gate's user-facing failure message. */
 type GateMessageKey = keyof ChatMessages;
 
+/** Where in the pipeline the checkpoint sits. */
+export type GateLayer =
+  | 'llm'
+  | 'safety'
+  | 'intent'
+  | 'permission'
+  | 'execution';
+
+/** Module that implements the check. */
+export type GateOwner = 'chat' | 'datasource' | 'permission' | 'llm';
+
 export interface PipelineGateDef {
-  /** Stable id — also the SSE `sql-retry.stage` value. Never rename. */
-  readonly id: SqlRetryStage;
-  /** Position inside one runCore round; gates run in ascending order. */
+  /** Stable checkpoint id — SSE `sql-retry.gate_id`, `ChatLog.detail.gate_id`. */
+  readonly id: SqlGateId;
+  /** Pipeline stage the checkpoint belongs to — also the SSE
+   *  `sql-retry.stage` value. Never rename. */
+  readonly stage: SqlRetryStage;
+  /** Position inside one runCore round; gates run in ascending stage order. */
   readonly order: number;
+  readonly layer: GateLayer;
+  /** true = the round is rejected. */
+  readonly blocking: boolean;
+  readonly owner: GateOwner;
   /** Rejection enters the LLM regeneration loop (can exhaust
    *  `retry.max_rounds`). Non-retryable edges (quota, clarify) are NOT
-   *  gates and stay out of this registry. */
+   *  gates and stay out of this registry; a non-retryable execution error is
+   *  a gate whose attempts never reach the loop. */
   readonly retryable: boolean;
-  /** chat-messages keys this gate can fail with (zh/en parity is
-   *  asserted by the spec). */
+  /** chat-messages keys this gate can fail with. */
   readonly userMessageKeys: readonly GateMessageKey[];
 }
 
 export const PIPELINE_GATES = {
-  /** generate_sql returned nothing usable (bad JSON / empty sql / success=false). */
-  generate: {
-    id: 'generate',
+  /** generate_sql returned nothing usable (bad JSON / empty sql /
+   *  success=false). */
+  generate_sql_unusable: {
+    id: 'generate_sql_unusable',
+    stage: 'generate',
     order: 0,
+    layer: 'llm',
+    blocking: true,
+    owner: 'llm',
     retryable: true,
     userMessageKeys: ['sqlGenNoResult', 'sqlGenFailed', 'sqlEmpty'],
   },
-  /** SqlSafetyService rejected the raw SQL. */
-  safety: {
-    id: 'safety',
+  /** SqlSafetyService could not parse the SQL, so nothing could be proven. */
+  safety_unparsable: {
+    id: 'safety_unparsable',
+    stage: 'safety',
     order: 1,
+    layer: 'safety',
+    blocking: true,
+    owner: 'chat',
     retryable: true,
     userMessageKeys: ['sqlSafetyFailed'],
+  },
+  /** The statement is not a read-only query. */
+  safety_read_only: {
+    id: 'safety_read_only',
+    stage: 'safety',
+    order: 1,
+    layer: 'safety',
+    blocking: true,
+    owner: 'chat',
+    retryable: true,
+    userMessageKeys: ['sqlSafetyFailed'],
+  },
+  /** More than one statement in one round. */
+  safety_single_statement: {
+    id: 'safety_single_statement',
+    stage: 'safety',
+    order: 1,
+    layer: 'safety',
+    blocking: true,
+    owner: 'chat',
+    retryable: true,
+    userMessageKeys: ['sqlSafetyFailed'],
+  },
+  /** A forbidden construct (SELECT INTO, executable comments). */
+  safety_forbidden_statement: {
+    id: 'safety_forbidden_statement',
+    stage: 'safety',
+    order: 1,
+    layer: 'safety',
+    blocking: true,
+    owner: 'chat',
+    retryable: true,
+    userMessageKeys: ['sqlSafetyFailed'],
+  },
+  /** A referenced table is outside the datasource's checked-table list. */
+  safety_table_whitelist: {
+    id: 'safety_table_whitelist',
+    stage: 'safety',
+    order: 1,
+    layer: 'safety',
+    blocking: true,
+    owner: 'chat',
+    retryable: true,
+    userMessageKeys: ['sqlSafetyFailed'],
+  },
+  /** Intent cross-check (intent_check.enabled, default off): the LLM
+   *  judged the candidate SQL as not answering the question. */
+  intent_llm: {
+    id: 'intent_llm',
+    stage: 'intent',
+    order: 2,
+    layer: 'intent',
+    blocking: true,
+    owner: 'chat',
+    retryable: true,
+    userMessageKeys: ['intentCheckFailed'],
   },
   /** Column permissions denied a referenced column — runs on the RAW
    *  generated SQL BEFORE the row-permission merge, so the injected
    *  filter columns are never misattributed to the user's query. */
-  column: {
-    id: 'column',
+  column_permission: {
+    id: 'column_permission',
+    stage: 'column',
     order: 3,
+    layer: 'permission',
+    blocking: true,
+    owner: 'permission',
     retryable: true,
     userMessageKeys: ['columnPermissionDenied'],
   },
-  /** Row-permission layer: filter generation failed, the merge result was
-   *  unusable, a fragment vanished from the merged SQL, or the re-safety
-   *  check on the merged SQL failed. */
-  filter: {
-    id: 'filter',
+  /** Row-permission merge (LLM): the result was unusable — unparseable,
+   *  `success` not the literal true, or an empty SQL. The pre-merge SQL is
+   *  the one to fix. */
+  row_filter_merge: {
+    id: 'row_filter_merge',
+    stage: 'filter',
     order: 4,
+    layer: 'permission',
+    blocking: true,
+    owner: 'permission',
     retryable: true,
-    userMessageKeys: [
-      'filterGenFailed',
-      'filterMergeUnusable',
-      'filterFragmentGone',
-      'filterSafetyFailed',
-    ],
+    userMessageKeys: ['filterGenFailed', 'filterMergeUnusable'],
   },
-  /** Intent cross-check (intent_check.enabled, default off): the LLM
-   *  judged the candidate SQL as not answering the question. Also runs on
-   *  the raw SQL; an unusable verdict fails open. */
-  intent: {
-    id: 'intent',
-    order: 2,
+  /** The LLM-merged SQL failed the safety re-check. */
+  row_filter_resafety: {
+    id: 'row_filter_resafety',
+    stage: 'filter',
+    order: 4,
+    layer: 'safety',
+    blocking: true,
+    owner: 'chat',
     retryable: true,
-    userMessageKeys: ['intentCheckFailed'],
+    userMessageKeys: ['filterSafetyFailed'],
   },
-  /** Datasource execution threw (retryable errors only — unreachable
-   *  databases and other non-retryable failures exit the loop directly). */
-  execute: {
-    id: 'execute',
+  /** A row-permission {table, filter} fragment did not survive the merge as
+   *  an AND leaf (deleted, commented out, OR-wrapped, dead path). */
+  row_filter_fragment: {
+    id: 'row_filter_fragment',
+    stage: 'filter',
+    order: 4,
+    layer: 'permission',
+    blocking: true,
+    owner: 'chat',
+    retryable: true,
+    userMessageKeys: ['filterFragmentGone'],
+  },
+  /** Datasource execution threw an error the LLM may be able to fix. */
+  execute_retryable: {
+    id: 'execute_retryable',
+    stage: 'execute',
     order: 5,
+    layer: 'execution',
+    blocking: true,
+    owner: 'datasource',
     retryable: true,
     userMessageKeys: ['sqlExecFailed'],
   },
-} as const satisfies Record<string, PipelineGateDef>;
+  /** Datasource execution threw an error the LLM cannot fix (unreachable
+   *  database, refused login, …) — the run fails without another round. */
+  execute_fatal: {
+    id: 'execute_fatal',
+    stage: 'execute',
+    order: 5,
+    layer: 'execution',
+    blocking: true,
+    owner: 'datasource',
+    retryable: false,
+    userMessageKeys: ['sqlExecFailed'],
+  },
+} as const satisfies Record<SqlGateId, PipelineGateDef>;
 
 export type PipelineGateId = keyof typeof PIPELINE_GATES;
 
-// Compile-time lockstep: the registry must cover every SqlRetryStage and
-// carry no extra ids.
-type RegistryCoversStages = Record<SqlRetryStage, PipelineGateDef>;
-const registryTypecheck: RegistryCoversStages = PIPELINE_GATES;
+// Compile-time lockstep: exactly one record per SqlGateId, no extra keys.
+type RegistryCoversGates = Record<SqlGateId, PipelineGateDef>;
+const registryTypecheck: RegistryCoversGates = PIPELINE_GATES;
 void registryTypecheck;
 
 export const PIPELINE_GATE_IDS = Object.keys(
   PIPELINE_GATES,
 ) as PipelineGateId[];
 
-/** Gates in pipeline order. */
+/** Gates in pipeline order (stable within a stage). */
 export function pipelineGatesInOrder(): readonly PipelineGateDef[] {
   return PIPELINE_GATE_IDS.map((id) => PIPELINE_GATES[id]).sort(
     (a, b) => a.order - b.order,
   );
 }
 
-/** The registered gate for a stage value, or undefined for unknown values
- *  (defensive — callers render the raw stage instead of crashing). */
-export function gateByStage(stage: string): PipelineGateDef | undefined {
-  return (PIPELINE_GATES as Record<string, PipelineGateDef | undefined>)[stage];
+/** The registered gate for an id, or undefined for unknown values
+ *  (defensive — callers render the raw id instead of crashing). */
+export function gateById(id: string): PipelineGateDef | undefined {
+  return (PIPELINE_GATES as Record<string, PipelineGateDef | undefined>)[id];
 }
