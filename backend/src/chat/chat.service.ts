@@ -59,6 +59,16 @@ import {
 import { SqlSafetyService } from './sql-safety.service';
 import { verifyFilterFragments } from './filter-fragment-verify';
 import { verifyColumnPermissions } from './column-permission-verify';
+import {
+  clarifyCandidateIds,
+  clarifyCandidates,
+  clarifyMaxSelect,
+} from './clarify-payload';
+import {
+  intentCheckFlags,
+  intentCheckMessages,
+  verifySqlIntent,
+} from './sql-intent-verify';
 import { QuotaExceededError, QuotaService } from '../quota/quota.service';
 import { countChars, countMessageChars } from '../quota/quota-policy';
 import { RowPermissionService } from '../permission/row-permission.service';
@@ -121,60 +131,6 @@ export type StartedChat = Chat & {
   records: ChatRecord[];
   datasource: Datasource | null;
 };
-
-/** One rejected attempt of the SQL retry loop (runCore): what is fed back to
- *  the LLM (`stage` / `sql` / `error`, see renderSqlFeedback) plus the
- *  user-facing text of the rejected stage. `nonRetryable` marks an execution
- *  error the LLM cannot fix — see isNonRetryableSqlError. */
-/** Candidates from a stored clarify payload — defensive parse so a
- *  hand-corrupted row degrades to "no candidates" (the resume path then
- *  rejects table picks) instead of throwing mid-stream. */
-function clarifyCandidates(
-  clarify: Prisma.JsonValue | null,
-): Array<{ table_id: number; table_name: string }> {
-  if (
-    clarify == null ||
-    typeof clarify !== 'object' ||
-    Array.isArray(clarify)
-  ) {
-    return [];
-  }
-  const raw = (clarify as { candidates?: unknown }).candidates;
-  if (!Array.isArray(raw)) return [];
-  const out: Array<{ table_id: number; table_name: string }> = [];
-  for (const c of raw) {
-    if (c == null || typeof c !== 'object' || Array.isArray(c)) continue;
-    const { table_id, table_name } = c as {
-      table_id?: unknown;
-      table_name?: unknown;
-    };
-    if (typeof table_id === 'number' && typeof table_name === 'string') {
-      out.push({ table_id, table_name });
-    }
-  }
-  return out;
-}
-
-function clarifyCandidateIds(clarify: Prisma.JsonValue | null): number[] {
-  return clarifyCandidates(clarify).map((c) => c.table_id);
-}
-
-/** The advisory `max_select` stored on the pending payload; null when the
- *  payload is corrupt/legacy. The frontend renders radio-style limits, but
- *  the resume endpoint enforces the same cap server-side. */
-function clarifyMaxSelect(clarify: Prisma.JsonValue | null): number | null {
-  if (
-    clarify == null ||
-    typeof clarify !== 'object' ||
-    Array.isArray(clarify)
-  ) {
-    return null;
-  }
-  const raw = (clarify as { max_select?: unknown }).max_select;
-  return typeof raw === 'number' && Number.isFinite(raw) && raw > 0
-    ? Math.floor(raw)
-    : null;
-}
 
 function clarifyCandidateNames(
   clarify: Prisma.JsonValue | null,
@@ -1741,6 +1697,36 @@ export class ChatService {
           sqlRounds,
           cfg.retryMaxRounds,
           { gate, sql, error: cause, cause },
+          msgs,
+        );
+        if (finalError !== null) {
+          yield* this.fail(record.id, finalError);
+          return;
+        }
+        continue;
+      }
+
+      // --- declared-intent conformance (per-check runtime switches) --------
+      // Deterministic: the SQL must match the intent the model declared (and
+      // the row cap the question names). A mismatch feeds the reason back and
+      // regenerates the round; the intent is a declaration, never the truth.
+      const violations = verifySqlIntent({
+        sql,
+        intent: sqlResult.intent,
+        question: content,
+        dialect: ds.type,
+        flags: intentCheckFlags(cfg),
+        messages: intentCheckMessages(msgs),
+      });
+      if (violations.length > 0) {
+        const cause = violations.map((v) => v.message).join('; ');
+        roundGate = { id: 'intent_declared', error: cause };
+        await this.triggerLogError(sqlLogId, sqlOperate, roundDetail());
+        const finalError = yield* onSqlRejected(
+          sqlFailures,
+          sqlRounds,
+          cfg.retryMaxRounds,
+          { gate: 'intent_declared', sql, error: cause, cause },
           msgs,
         );
         if (finalError !== null) {

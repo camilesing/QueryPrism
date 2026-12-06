@@ -52,6 +52,12 @@ export interface ChatMessages {
   clarifyTooManyTables: (max: number) => string;
   sqlSchemaInsufficient: string;
   quotaExceeded: (limit: number) => string;
+  /** SQL-vs-declared-intent checks (chat/sql-intent-verify.ts). */
+  intentTopN: (want: number, got: number | null) => string;
+  intentTimeRange: (literal: string, start: string, end: string) => string;
+  intentTimeGrain: (grain: string) => string;
+  intentComparison: () => string;
+  intentGroupBy: (missing: string[]) => string;
 }
 
 const ZH_CN: ChatMessages = {
@@ -97,6 +103,15 @@ const ZH_CN: ChatMessages = {
   sqlSchemaInsufficient: '当前选定的表不足以回答该问题，请调整所选表后重试',
   quotaExceeded: (limit) =>
     `今日 LLM 交互字数预算（${limit} 字）已用完，请明天再试或联系管理员调整`,
+  intentTopN: (want, got) =>
+    `问题要求最多 ${want} 行，但最外层 LIMIT ${got === null ? '缺失' : `为 ${got}`}`,
+  intentTimeRange: (literal, start, end) =>
+    `日期字面量 ${literal} 不在声明的时间范围 ${start} ~ ${end} 内`,
+  intentTimeGrain: (grain) =>
+    `声明的时间粒度是 ${grain}，但外层 GROUP BY 没有按该粒度分组`,
+  intentComparison: () => '声明为同期对比，但 SQL 中只出现了一个时间窗口',
+  intentGroupBy: (missing) =>
+    `声明按 ${missing.join('、')} 分组，但外层 GROUP BY 未包含`,
 };
 
 const EN: ChatMessages = {
@@ -147,6 +162,18 @@ const EN: ChatMessages = {
     'The selected tables cannot answer this question; adjust the selection and retry',
   quotaExceeded: (limit) =>
     `Daily LLM interaction character budget (${limit}) exhausted — try again tomorrow or ask an admin to raise it`,
+  intentTopN: (want, got) =>
+    `The question caps the result at ${want} rows, but the outermost LIMIT is ${
+      got === null ? 'missing' : got
+    }`,
+  intentTimeRange: (literal, start, end) =>
+    `The date literal ${literal} lies outside the declared time range ${start} ~ ${end}`,
+  intentTimeGrain: (grain) =>
+    `The declared time grain is ${grain}, but the outer GROUP BY does not group by it`,
+  intentComparison: () =>
+    'Declared as a period comparison, but the SQL holds a single time window',
+  intentGroupBy: (missing) =>
+    `Declared grouping by ${missing.join(', ')}, but the outer GROUP BY lacks it`,
 };
 
 /** Resolve the message set for a language tag: 'zh-CN' → Chinese, anything

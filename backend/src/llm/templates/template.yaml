@@ -50,6 +50,11 @@ generate_sql: |
     count. The limit applies to the final result only.
   - Never put LIMIT in a subquery, CTE, or derived table.
   - Top-N per group: filter on ROW_NUMBER() OVER (...); keep the outer LIMIT.
+  - Declare what your query does in `intent` (optional): top_n = the row cap
+    when the question names one ("top 10"); time_range = {start,end} dates the
+    query covers; time_grain = hour|day|week|month|quarter|year when it groups
+    by time; comparison = true when it contrasts two periods; group_by = the
+    grouped columns. The SQL must match what you declare.
   - Prefer aggregation and filtering over raw rows; avoid SELECT * unless asked.
   - The schema above may be a narrowed subset. When the question CANNOT be
     answered with it (a required table or join is clearly missing), do NOT
@@ -58,7 +63,7 @@ generate_sql: |
     invent table names.
 
   Respond with ONLY JSON — no prose, no markdown fences. Either:
-  {"success":true,"sql":"<the sql>","chart-type":"bar|column|line|pie|table","brief":"<one-sentence summary in {lang}>"}
+  {"success":true,"sql":"<the sql>","chart-type":"bar|column|line|pie|table","brief":"<one-sentence summary in {lang}>","intent":{"top_n":10,"time_range":{"start":"2024-01-01","end":"2024-03-31"},"time_grain":"month","comparison":false,"group_by":["region"]}}
   or, when the schema above cannot answer the question:
   {"need_clarify":true,"reason":"<one short sentence: which table/fields the question needs and why>","tables":["<exact additional table name(s) from Candidate Tables; [] when only fields are missing>"]}
   {sql_feedback}

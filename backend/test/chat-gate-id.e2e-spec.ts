@@ -3,7 +3,8 @@
 // come back as a `sql-retry` frame carrying the registered `gate_id`, the
 // failed round's own ChatLog row must keep the same gate on `detail`, the
 // execution-details API must surface it, and the corrected second round must
-// succeed. A clean first round emits no retry and stamps no gate.
+// succeed. A clean first round emits no retry and stamps no gate. A SQL that
+// contradicts the intent the model declared is rejected the same way.
 import { Test, TestingModule } from '@nestjs/testing';
 import { INestApplication } from '@nestjs/common';
 import request from 'supertest';
@@ -40,6 +41,12 @@ interface LogStep {
   gate_error: string | null;
 }
 
+/** One scripted generate_sql result; `intent` is the model's declaration. */
+interface ScriptedSql {
+  sql: string;
+  intent?: { top_n: number };
+}
+
 // Object-form async iterable so ESLint's require-await stays quiet.
 function asyncFrom<T>(items: readonly T[]): AsyncIterable<T> {
   return {
@@ -68,8 +75,9 @@ describe('Chat SSE gate ids (e2e)', () => {
   let app: INestApplication<App>;
   let adminToken: string;
   let prisma: PrismaService;
-  // SQL the fake generate_sql returns, one per round; the last one repeats.
-  let sqlScript: string[];
+  // What the fake generate_sql returns, one entry per round; the last one
+  // repeats.
+  let sqlScript: ScriptedSql[];
 
   beforeEach(async () => {
     sqlScript = [];
@@ -82,19 +90,23 @@ describe('Chat SSE gate ids (e2e)', () => {
           asyncFrom<LlmGenEvent>([
             { type: 'result', data: { datasourceId: 1 } },
           ]),
-        generateSql: () =>
-          asyncFrom<LlmGenEvent>([
+        generateSql: () => {
+          const { sql, intent } = sqlScript[0] ?? { sql: GOOD_SQL };
+          sqlScript.shift();
+          return asyncFrom<LlmGenEvent>([
             {
               type: 'result',
               data: {
                 success: true,
-                sql: sqlScript.shift() ?? GOOD_SQL,
+                sql,
+                ...(intent && { intent }),
                 tables: ['users'],
                 chartType: 'table',
                 brief: 'gate id brief',
               },
             },
-          ]),
+          ]);
+        },
         generateFilter: () =>
           asyncFrom<LlmGenEvent>([
             { type: 'result', data: { success: true, sql: GOOD_SQL } },
@@ -201,30 +213,37 @@ describe('Chat SSE gate ids (e2e)', () => {
     return (log.body as ApiEnvelope<{ steps: LogStep[] }>).data.steps;
   }
 
+  /** Log rows of the rejected SQL rounds (other failed steps carry no gate). */
+  async function rejectedRounds(recordId: number) {
+    const rows = await prisma.chatLog.findMany({
+      where: { chatRecordId: recordId, error: true },
+      orderBy: { id: 'asc' },
+    });
+    return rows.filter((r) => r.detail !== null);
+  }
+
+  /** The retry frame and the corrected SQL that follows it. */
+  function retryOf(frames: SseFrame[]) {
+    const retry = frames.find((f) => f.type === 'sql-retry');
+    const sqlFrames = frames.filter((f) => f.type === 'sql');
+    const lastSql = sqlFrames[sqlFrames.length - 1];
+    return { retry, lastSql };
+  }
+
   it('names the gate on the retry frame, on the failed log row and in the execution details', async () => {
-    sqlScript = ['DELETE FROM users'];
+    sqlScript = [{ sql: 'DELETE FROM users' }];
     const { frames, recordId, cleanup } = await ask('查询用户');
     try {
-      const retry = frames.find((f) => f.type === 'sql-retry');
-      expect(retry).toBeDefined();
+      const { retry, lastSql } = retryOf(frames);
       expect(retry?.stage).toBe('safety');
       expect(retry?.gate_id).toBe('safety_read_only');
       expect(retry?.round).toBe(1);
       // The retry re-emits the corrected SQL and the run finishes cleanly.
-      const sqlFrames = frames.filter((f) => f.type === 'sql');
-      const lastSql = sqlFrames[sqlFrames.length - 1];
       expect(lastSql?.content).toContain('SELECT id FROM users');
       expect(frames.some((f) => f.type === 'error')).toBe(false);
 
       // The failed round's own ChatLog row keeps the gate on `detail`.
-      // (Other failed steps — keyword extraction, which the fake generator
-      // does not implement — are non-fatal and carry no gate.)
-      const failed = (
-        await prisma.chatLog.findMany({
-          where: { chatRecordId: recordId, error: true },
-          orderBy: { id: 'asc' },
-        })
-      ).filter((r) => r.detail !== null);
+      const failed = await rejectedRounds(recordId);
       expect(failed).toHaveLength(1);
       expect(failed[0].operate).toBe('GENERATE_SQL');
       expect(failed[0].detail).toMatchObject({
@@ -247,16 +266,42 @@ describe('Chat SSE gate ids (e2e)', () => {
     }
   });
 
-  it('stamps no gate when the first round is accepted', async () => {
+  it('rejects a SQL that contradicts the intent the model declared', async () => {
+    // Declared row cap 10, but the SQL returns up to 500 rows.
+    sqlScript = [
+      { sql: 'SELECT id FROM users LIMIT 500', intent: { top_n: 10 } },
+    ];
+    const { frames, recordId, cleanup } = await ask('查询用户');
+    try {
+      const { retry, lastSql } = retryOf(frames);
+      expect(retry?.stage).toBe('intent');
+      expect(retry?.gate_id).toBe('intent_declared');
+      expect(retry?.round).toBe(1);
+      expect(retry?.error).toContain('10');
+      expect(lastSql?.content).toBe(GOOD_SQL);
+      expect(frames.some((f) => f.type === 'error')).toBe(false);
+
+      const failed = await rejectedRounds(recordId);
+      expect(failed).toHaveLength(1);
+      expect(failed[0].detail).toMatchObject({
+        gate_id: 'intent_declared',
+        stage: 'intent',
+      });
+      const gated = (await logSteps(recordId)).filter(
+        (s) => s.gate_id !== null,
+      );
+      expect(gated.map((s) => s.gate_id)).toEqual(['intent_declared']);
+    } finally {
+      await cleanup();
+    }
+  });
+
+  it('stamps no gate when the SQL matches its declaration', async () => {
+    sqlScript = [{ sql: GOOD_SQL, intent: { top_n: 1000 } }];
     const { frames, recordId, cleanup } = await ask('查询用户');
     try {
       expect(frames.some((f) => f.type === 'sql-retry')).toBe(false);
-      const rows = await prisma.chatLog.findMany({
-        where: { chatRecordId: recordId },
-      });
-      // No rejected SQL round: no row carries a gate.
-      expect(rows.filter((r) => r.detail !== null)).toEqual([]);
-      for (const row of rows) expect(row.detail).toBeNull();
+      expect(await rejectedRounds(recordId)).toEqual([]);
       const steps = await logSteps(recordId);
       expect(steps.length).toBeGreaterThan(0);
       expect(steps.every((s) => s.gate_id === null)).toBe(true);

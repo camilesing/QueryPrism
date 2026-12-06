@@ -1130,6 +1130,7 @@
       "safety_forbidden_statement": "语句包含被禁止的写法",
       "safety_table_whitelist": "SQL 引用了已选表之外的表",
       "intent_llm": "意图交叉校验判定这条 SQL 没有回答问题",
+      "intent_declared": "SQL 与模型声明的意图不一致（行数上限、时间范围或粒度）",
       "column_permission": "SQL 引用了被列权限隐藏的字段",
       "row_filter_merge": "行权限过滤条件未能合并进 SQL",
       "row_filter_resafety": "合并后的 SQL 未通过安全复验",

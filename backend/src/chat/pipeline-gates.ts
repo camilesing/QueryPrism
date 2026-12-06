@@ -137,6 +137,25 @@ export const PIPELINE_GATES = {
     retryable: true,
     userMessageKeys: ['intentCheckFailed'],
   },
+  /** Declared-intent conformance: the SQL contradicts the intent the model
+   *  declared in its generate_sql result (or the row cap the question
+   *  names). Deterministic — see chat/sql-intent-verify.ts. */
+  intent_declared: {
+    id: 'intent_declared',
+    stage: 'intent',
+    order: 2,
+    layer: 'intent',
+    blocking: true,
+    owner: 'chat',
+    retryable: true,
+    userMessageKeys: [
+      'intentTopN',
+      'intentTimeRange',
+      'intentTimeGrain',
+      'intentComparison',
+      'intentGroupBy',
+    ],
+  },
   /** Column permissions denied a referenced column — runs on the RAW
    *  generated SQL BEFORE the row-permission merge, so the injected
    *  filter columns are never misattributed to the user's query. */

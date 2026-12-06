@@ -17,6 +17,7 @@ import type { TokenUsage } from './llm.service';
 import { PromptService } from './prompt.service';
 import { fenceUntrusted } from './prompt-fence';
 import { extractNestedJson } from './extract-json';
+import { parseSqlIntent } from './sql-intent';
 import type {
   AiModelQuestion,
   ChartGenResult,
@@ -285,7 +286,7 @@ function asString(v: unknown): string {
   return '';
 }
 
-function parseSqlResult(text: string): SqlGenResult | null {
+export function parseSqlResult(text: string): SqlGenResult | null {
   const j = extractNestedJson(text);
   if (!j || typeof j !== 'object') return null;
   const o = j as Record<string, unknown>;
@@ -304,6 +305,11 @@ function parseSqlResult(text: string): SqlGenResult | null {
     ...(needClarify
       ? { needClarify: true, reason: asString(o.reason) || undefined }
       : {}),
+    // Optional intent declaration — a malformed one only skips the checks.
+    ...(() => {
+      const intent = parseSqlIntent(o.intent);
+      return intent ? { intent } : {};
+    })(),
   };
 }
 
