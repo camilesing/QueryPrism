@@ -2158,13 +2158,13 @@ describe('ChatService Phase 5b (analysis / predict / quick-cmd / reads)', () => 
   it('emits an info frame when the analysis cites numbers absent from the rows', async () => {
     const m = makeService();
     happyMocks(m);
-    sourceRecord();
+    m.prisma.chatRecord.findFirst.mockResolvedValue(sourceRecord());
     m.generatorService.generateAnalysis.mockReturnValue(
       asyncFrom<LlmGenEvent>([
         { type: 'result', data: { analysis: '总销售额为 88888 元' } },
       ]),
     );
-    const events = await run(1, () => collect(m.service.runAnalysis(1, 1001)));
+    const events = await run(1, () => collect(m.service.runAnalysis(1, 100)));
     const warn = events
       .filter((e) => e.type === 'info')
       .map((e) => e.data.msg)
@@ -2173,7 +2173,7 @@ describe('ChatService Phase 5b (analysis / predict / quick-cmd / reads)', () => 
     // The analysis itself is persisted unchanged — the flag is advisory.
     expect(m.prisma.chatRecord.update).toHaveBeenCalledWith(
       expect.objectContaining({
-        where: { id: 1001 },
+        where: { id: 100 },
         data: { analysis: '总销售额为 88888 元' },
       }),
     );
@@ -2182,18 +2182,20 @@ describe('ChatService Phase 5b (analysis / predict / quick-cmd / reads)', () => 
   it('stays quiet when every cited number exists in the result rows', async () => {
     const m = makeService();
     happyMocks(m);
-    sourceRecord({
-      sqlExecResult: {
-        columns: ['id', 'name', 'amount'],
-        rows: [[1, '张三', 12500.5]],
-      },
-    });
+    m.prisma.chatRecord.findFirst.mockResolvedValue(
+      sourceRecord({
+        sqlExecResult: {
+          columns: ['id', 'name', 'amount'],
+          rows: [[1, '张三', 12500.5]],
+        },
+      }),
+    );
     m.generatorService.generateAnalysis.mockReturnValue(
       asyncFrom<LlmGenEvent>([
         { type: 'result', data: { analysis: '销售额 12500.5 元' } },
       ]),
     );
-    const events = await run(1, () => collect(m.service.runAnalysis(1, 1001)));
+    const events = await run(1, () => collect(m.service.runAnalysis(1, 100)));
     const warn = events
       .filter((e) => e.type === 'info')
       .map((e) => e.data.msg)

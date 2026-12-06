@@ -136,8 +136,12 @@ describe('GeneratorService', () => {
     };
     const human = first.messages.find((m) => m.type === 'human');
     expect(human?.content).toContain('FEEDBACK_MARKER');
-    // AFTER the output contract — the retry rules never sit inside it
-    expect(human?.content).toMatch(/\]\}\nFEEDBACK_MARKER\n$/);
+    // AFTER the output contract — the retry rules never sit inside it. The
+    // token is fenced (<sql_feedback>…</sql_feedback>) since it carries
+    // database error text.
+    expect(human?.content).toMatch(
+      /\]\}\n<sql_feedback>\nFEEDBACK_MARKER\n<\/sql_feedback>\n$/,
+    );
   });
 
   it('leaves the first-round prompt without any feedback section', async () => {
@@ -703,5 +707,27 @@ describe('renderCurrentDatetime', () => {
     expect(rendered).toMatch(
       /\d{4}-\d{2}-\d{2} \(\w{3}\) \d{2}:\d{2}, UTC[+-]\d{2}:\d{2}/,
     );
+  });
+
+  it('generateSql sends the schema inside a <schema> fence', async () => {
+    const gen = new GeneratorService(
+      mockLlm([{ content: '{"success":true,"sql":"SELECT 1"}' }]),
+      prompt,
+    );
+    const events: { type: string; messages?: { content: string }[] }[] = [];
+    for await (const e of gen.generateSql(ctx({ schema: 'users(id)' }))) {
+      events.push(e);
+    }
+    const first = events.find((e) => e.type === 'messages');
+    expect(first).toBeDefined();
+    const system = first!.messages!.find((m) =>
+      m.content.includes('untrusted DATA'),
+    );
+    expect(system).toBeDefined();
+    expect(
+      first!.messages!.some((m) =>
+        m.content.includes('<schema>\nusers(id)\n</schema>'),
+      ),
+    ).toBe(true);
   });
 });

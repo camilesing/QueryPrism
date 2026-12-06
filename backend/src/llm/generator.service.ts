@@ -15,6 +15,7 @@ import {
 import { LlmService } from './llm.service';
 import type { TokenUsage } from './llm.service';
 import { PromptService } from './prompt.service';
+import { fenceUntrusted } from './prompt-fence';
 import { extractNestedJson } from './extract-json';
 import type {
   AiModelQuestion,
@@ -235,10 +236,10 @@ export class GeneratorService {
       queryprism_name: ctx.queryprismName,
       engine: ctx.engine,
       question: ctx.question,
-      schema: ctx.schema,
+      schema: fenceUntrusted(ctx.schema, 'schema'),
       sql: ctx.sql,
-      sql_result: ctx.sqlResult,
-      sample_data: ctx.sampleData,
+      sql_result: fenceUntrusted(ctx.sqlResult, 'query_result'),
+      sample_data: fenceUntrusted(ctx.sampleData, 'sample_data'),
       datasource_list: ctx.datasourceList
         ? ctx.datasourceList
             .map(
@@ -267,7 +268,7 @@ export class GeneratorService {
       // Clarify: recalled-but-omitted tables the LLM may ask for.
       candidate_tables: ctx.candidateTables ?? '',
       // SQL retry loop: the rejected attempts fed back on a retry round.
-      sql_feedback: ctx.sqlFeedback ?? '',
+      sql_feedback: fenceUntrusted(ctx.sqlFeedback, 'sql_feedback'),
     };
     return map;
   }
