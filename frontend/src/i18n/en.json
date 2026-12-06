@@ -1099,7 +1099,8 @@
     "clarify_skip": "Skip, just generate",
     "clarify_answered_tables": "tables: {0}",
     "clarify_answered_text": "supplement: {0}",
-    "clarify_answered_skip": "skipped narrowing"
+    "clarify_answered_skip": "skipped narrowing",
+    "data_truncated": "Row cap reached — the data below may be incomplete"
   },
   "about": {
     "title": "About",

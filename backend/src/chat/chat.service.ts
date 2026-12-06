@@ -1991,6 +1991,12 @@ export class ChatService {
       // No inline columns/rows — frontend GETs
       // /chat/record/:rid/data on receipt of this signal.
       yield { type: 'sql-data', data: { content: 'execute-success' } };
+      if (queryResult.truncated) {
+        yield {
+          type: 'info',
+          data: { msg: msgs.resultTruncated(queryResult.limit ?? 0) },
+        };
+      }
       break;
     }
 
@@ -2522,7 +2528,9 @@ export class ChatService {
     return {
       columns: qr.columns,
       rows: qr.rows,
-      truncated: qr.rows.length >= this.limitRows(),
+      // Prefer the real marker persisted by execSql; fall back to the row
+      // estimate for records stored before it existed.
+      truncated: qr.truncated ?? qr.rows.length >= this.limitRows(),
       chartType: record.chartType,
     };
   }

@@ -34,6 +34,13 @@ export interface FieldMeta {
 export interface QueryResult {
   columns: string[];
   rows: unknown[][];
+  /** Set by DatasourceService.execSql: the execution returned at least the
+   *  effective row cap worth of rows (rows.length >= limit), so the data may
+   *  be incomplete. Connectors never set it. */
+  truncated?: boolean;
+  /** The effective row cap applied to this execution (caller limit clamped
+   *  to quota.max_rows). */
+  limit?: number;
 }
 
 export interface ConnectionTestResult {

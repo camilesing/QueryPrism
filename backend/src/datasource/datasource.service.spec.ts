@@ -2050,6 +2050,29 @@ describe('DatasourceService', () => {
       expect(larger.rows).toHaveLength(3); // clamped back to the quota cap
     });
 
+    it('marks the result truncated when the row cap is hit (flag + effective limit)', async () => {
+      stubDs();
+      stubParams([
+        { name: 'quota.max_rows', value: 2 },
+        { name: 'cache.enabled', value: false },
+      ]);
+      const capped = await service.execSql(1, 'SELECT id FROM nums');
+      // Conservative: capped runs report "may be incomplete".
+      expect(capped.truncated).toBe(true);
+      expect(capped.limit).toBe(2);
+    });
+
+    it('marks the result clean when rows stay under the cap', async () => {
+      stubDs();
+      stubParams([
+        { name: 'quota.max_rows', value: 100 },
+        { name: 'cache.enabled', value: false },
+      ]);
+      const out = await service.execSql(1, 'SELECT id FROM nums');
+      expect(out.truncated).toBe(false);
+      expect(out.limit).toBe(100);
+    });
+
     it('stores a miss under the hashed LIMIT-appended SQL and serves the hit', async () => {
       stubDs();
       stubParams([

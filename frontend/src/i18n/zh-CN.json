@@ -1099,7 +1099,8 @@
     "clarify_skip": "跳过，直接生成",
     "clarify_answered_tables": "涉及表：{0}",
     "clarify_answered_text": "补充：{0}",
-    "clarify_answered_skip": "已跳过表确认"
+    "clarify_answered_skip": "已跳过表确认",
+    "data_truncated": "已达单次查询行数上限，以下数据可能不完整"
   },
   "about": {
     "title": "关于",
