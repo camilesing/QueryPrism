@@ -1,0 +1,105 @@
+# CI verification gates.
+#
+# Mirrors the four backend gates from AGENTS.md (build, lint, test, test:e2e)
+# plus the frontend checks and the standalone g2-ssr service. The e2e suite
+# derives a `<db>_test` database from DATABASE_URL and resets it itself, so
+# the CI database only needs to exist with the pgvector extension available
+# (the baseline migration creates it; the service user is a superuser).
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  backend:
+    name: backend (build · lint · test · e2e)
+    runs-on: ubuntu-latest
+    services:
+      db:
+        image: pgvector/pgvector:0.8.7-pg18
+        env:
+          POSTGRES_USER: queryprism
+          POSTGRES_PASSWORD: queryprism
+          POSTGRES_DB: queryprism
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U queryprism -d queryprism"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 20
+    env:
+      DATABASE_URL: postgresql://queryprism:queryprism@localhost:5432/queryprism
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+          cache-dependency-path: backend/pnpm-lock.yaml
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+      - name: Generate Prisma client
+        run: pnpm run prisma:generate
+      - name: Build
+        run: pnpm run build
+      - name: Lint
+        run: pnpm run lint
+      - name: Unit tests
+        run: pnpm run test
+      - name: E2E tests
+        run: pnpm run test:e2e
+
+  frontend:
+    name: frontend (lint · i18n · build)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - name: Install dependencies
+        run: npm ci
+      - name: Lint
+        run: npm run lint
+      - name: i18n parity check
+        run: npm run check:i18n
+      - name: Build (vue-tsc + Vite)
+        run: npm run build
+
+  g2-ssr:
+    name: g2-ssr (build · test)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: backend/g2-ssr
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: backend/g2-ssr/package-lock.json
+      - name: Install dependencies
+        run: npm ci
+      - name: Build
+        run: npm run build
+      - name: Test
+        run: npm test
