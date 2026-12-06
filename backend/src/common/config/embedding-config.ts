@@ -74,6 +74,9 @@ export interface EmbeddingConfig {
   /** Per-datasource cooldown (seconds) between collect runs — the rate
    *  limit that keeps repeated clicks from hammering the source DB. */
   semanticEnumCooldown: number;
+  /** Rows sampled per table when a workspace admin asks the semantic layer for
+   *  field-role / enum / metric suggestions (on demand, never scheduled). */
+  semanticProposalSampleRows: number;
   /** Metric system (MetaDataImprove M4): match the question's extracted
    *  keywords (exact name/alias equality) against the actor's metric
    *  dictionary and inject the matched definitions' calibers into the
@@ -123,6 +126,7 @@ const PARAMETER_KEYS: Record<keyof EmbeddingConfig, string> = {
   semanticEnumMaxValues: 'semantic.enum_max_values',
   semanticEnumScanRows: 'semantic.enum_scan_rows',
   semanticEnumCooldown: 'semantic.enum_cooldown',
+  semanticProposalSampleRows: 'semantic.proposal_sample_rows',
   metricEnabled: 'metric.enabled',
   metricMaxDefinitions: 'metric.max_definitions',
   namingEnabled: 'naming.enabled',
@@ -167,6 +171,7 @@ const INTEGER_FIELDS = new Set<keyof EmbeddingConfig>([
   'semanticEnumMaxValues',
   'semanticEnumScanRows',
   'semanticEnumCooldown',
+  'semanticProposalSampleRows',
   'metricMaxDefinitions',
   'joinBridgeMaxHops',
   'quotaMaxRows',
@@ -305,6 +310,10 @@ function envDefaults(): EmbeddingConfig {
     semanticEnumCooldown: Math.max(
       1,
       Math.floor(envNumber('SEMANTIC_ENUM_COOLDOWN', undefined, 60)),
+    ),
+    semanticProposalSampleRows: Math.max(
+      1,
+      Math.floor(envNumber('SEMANTIC_PROPOSAL_SAMPLE_ROWS', undefined, 200)),
     ),
     metricEnabled: envBool('METRIC_ENABLED', true),
     metricMaxDefinitions: Math.max(

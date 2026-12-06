@@ -21,6 +21,7 @@ const ENV_KEYS = [
   'SEMANTIC_ENUM_MAX_VALUES',
   'SEMANTIC_ENUM_SCAN_ROWS',
   'SEMANTIC_ENUM_COOLDOWN',
+  'SEMANTIC_PROPOSAL_SAMPLE_ROWS',
   'METRIC_ENABLED',
   'METRIC_MAX_DEFINITIONS',
   'NAMING_ENABLED',
@@ -112,6 +113,7 @@ describe('resolveEmbeddingConfig', () => {
       semanticEnumMaxValues: 50,
       semanticEnumScanRows: 10000,
       semanticEnumCooldown: 60,
+      semanticProposalSampleRows: 200,
       metricEnabled: true,
       metricMaxDefinitions: 5,
       namingEnabled: true,
@@ -201,8 +203,8 @@ describe('resolveEmbeddingConfig', () => {
     ).rejects.toThrow('clarify.max_rounds');
   });
 
-  it('exposes exactly the twenty-two persisted keys', () => {
-    expect(EMBEDDING_PARAMETER_KEYS).toHaveLength(22);
+  it('exposes exactly the twenty-three persisted keys', () => {
+    expect(EMBEDDING_PARAMETER_KEYS).toHaveLength(23);
     expect(
       EMBEDDING_PARAMETER_KEYS.filter((k) => k.startsWith('embedding.')),
     ).toHaveLength(4);
@@ -214,7 +216,7 @@ describe('resolveEmbeddingConfig', () => {
     ).toHaveLength(4);
     expect(
       EMBEDDING_PARAMETER_KEYS.filter((k) => k.startsWith('semantic.')),
-    ).toHaveLength(5);
+    ).toHaveLength(6);
     expect(
       EMBEDDING_PARAMETER_KEYS.filter(
         (k) => k.startsWith('metric.') || k.startsWith('naming.'),

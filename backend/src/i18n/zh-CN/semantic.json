@@ -17,5 +17,16 @@
   "enum_table_missing": "跳过：表在数据源中已不存在",
   "enum_field_missing": "跳过：字段在表中已不存在",
   "enum_high_cardinality": "跳过：去重值超过 {{max}} 个，不是低基数维度",
-  "enum_query_failed": "跳过：采样失败（{{reason}}）"
+  "enum_query_failed": "跳过：采样失败（{{reason}}）",
+  "table_not_in_datasource": "表 {{name}} 不属于该数据源",
+  "suggest_meaning_required": "请先为字段 {{field}} 填写业务含义再接受",
+  "suggest_no_fields": "表 {{name}} 还没有字段元数据，请先同步数据源",
+  "suggest_reason": {
+    "time_values": "采样值中 {{ratio}} 是日期",
+    "boolean_flags": "采样值中 {{ratio}} 是布尔值",
+    "categorical_text": "采样中只有 {{count}} 个去重值（唯一率 {{ratio}}）",
+    "numeric_additive": "{{ratio}} 为数值、非负且存在重复值——{{aggregation}} 看起来可累加",
+    "numeric_average": "{{ratio}} 为数值——{{aggregation}} 是更稳妥的聚合方式",
+    "unique_identifier": "唯一率 {{ratio}}——更像标识符而非分析列"
+  }
 }

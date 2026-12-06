@@ -1,0 +1,350 @@
+// Semantic suggestions e2e — the real HTTP path over a live SQLite source:
+// a workspace admin profiles one table (no LLM call), gets role / enum / metric
+// suggestions with reasons and confidence, and bulk-accepts them through the
+// existing governance path (direct WORKSPACE write, change request for GLOBAL).
+// The pure heuristics are covered by semantic-proposal.spec.ts; this suite
+// proves auth, connector sampling, already-curated filtering and persistence.
+import { Test, TestingModule } from '@nestjs/testing';
+import { INestApplication } from '@nestjs/common';
+import request from 'supertest';
+import { App } from 'supertest/types';
+import Database from 'better-sqlite3';
+import { AppModule } from './../src/app.module';
+import { PrismaService } from './../src/database/prisma.service';
+import { encryptFrontendConfig } from './../src/datasource/frontend-config-crypto';
+
+const TOKEN_HEADER = 'X-QUERYPRISM-TOKEN';
+
+interface ApiEnvelope<T = unknown> {
+  success: boolean;
+  code: number;
+  msg: string;
+  data: T;
+}
+
+interface Suggestion {
+  kind: 'role' | 'enum' | 'metric';
+  field: string;
+  role?: string;
+  confidence: number;
+  reason: string;
+  enum_values?: string[];
+  metric?: { name: string; aggregation: string };
+}
+
+interface ProposalData {
+  datasource_id: number;
+  table_name: string;
+  sampled_rows: number;
+  suggestions: Suggestion[];
+}
+
+interface AcceptData {
+  accepted: Array<{
+    field_name: string;
+    kind: string;
+    applied: boolean;
+    id?: number;
+    request_id?: number;
+  }>;
+  failed: Array<{ field_name: string; kind: string; error: string }>;
+}
+
+async function login(
+  app: INestApplication<App>,
+  username: string,
+  password: string,
+): Promise<string> {
+  const res = await request(app.getHttpServer())
+    .post('/api/v1/login/access-token')
+    .send({ username, password });
+  expect(res.status).toBe(200);
+  return (res.body as ApiEnvelope<{ access_token: string }>).data.access_token;
+}
+
+describe('Semantic suggestions (e2e)', () => {
+  let app: INestApplication<App>;
+  let prisma: PrismaService;
+  let adminToken: string;
+  let wsAdminToken: string;
+  let memberToken: string;
+  let dsId = 0;
+
+  const stamp = Date.now();
+  const dbPath = `/tmp/test-proposal-e2e-${stamp}.db`;
+  const wsAdminAccount = `e2e-proposal-admin-${stamp}`;
+  const memberAccount = `e2e-proposal-member-${stamp}`;
+
+  const propose = (token: string, table_name = 'sales') =>
+    request(app.getHttpServer())
+      .post('/api/v1/system/semantic/propose')
+      .set(TOKEN_HEADER, token)
+      .send({ datasource_id: dsId, table_name });
+
+  const accept = (token: string, items: Array<Record<string, unknown>>) =>
+    request(app.getHttpServer())
+      .post('/api/v1/system/semantic/propose/accept')
+      .set(TOKEN_HEADER, token)
+      .send({ items });
+
+  beforeAll(async () => {
+    const moduleFixture: TestingModule = await Test.createTestingModule({
+      imports: [AppModule],
+    }).compile();
+    app = moduleFixture.createNestApplication();
+    app.setGlobalPrefix('api/v1');
+    await app.init();
+    prisma = app.get(PrismaService);
+    adminToken = await login(app, 'admin', 'admin');
+
+    // One table with every shape the profiler tells apart: a primary key, a
+    // unique text code, a categorical dimension, an additive measure, a date
+    // column, a boolean flag and a (nearly) empty free-text column.
+    const db = new Database(dbPath);
+    db.exec(
+      `CREATE TABLE sales (
+        id INTEGER PRIMARY KEY,
+        order_no TEXT,
+        region TEXT,
+        amount REAL,
+        created_at TEXT,
+        is_paid TEXT,
+        note TEXT
+      )`,
+    );
+    const insert = db.prepare(
+      'INSERT INTO sales (id, order_no, region, amount, created_at, is_paid, note) VALUES (?, ?, ?, ?, ?, ?, ?)',
+    );
+    const regions = ['east', 'west', 'north'];
+    for (let i = 0; i < 40; i++) {
+      const day = String((i % 28) + 1).padStart(2, '0');
+      insert.run(
+        i + 1,
+        `SO-${1000 + i}`,
+        regions[i % regions.length],
+        (i % 8) * 2.5,
+        `2024-01-${day}`,
+        i % 2 === 0 ? 'yes' : 'no',
+        i === 3 ? 'first note' : null,
+      );
+    }
+    db.close();
+
+    const created = await request(app.getHttpServer())
+      .post('/api/v1/datasource/add')
+      .set(TOKEN_HEADER, adminToken)
+      .send({
+        name: `e2e-proposal-ds-${stamp}`,
+        description: 'semantic suggestions e2e',
+        type: 'sqlite',
+        configuration: encryptFrontendConfig({ db: dbPath }),
+      });
+    expect(created.status).toBe(200);
+    dsId = (created.body as ApiEnvelope<{ id: number }>).data.id;
+
+    const chosen = await request(app.getHttpServer())
+      .post(`/api/v1/datasource/chooseTables/${dsId}`)
+      .set(TOKEN_HEADER, adminToken)
+      .send([{ table_name: 'sales', table_comment: '销售订单' }]);
+    expect(chosen.status).toBe(200);
+
+    for (const [account, name] of [
+      [wsAdminAccount, 'Proposal Ws Admin'],
+      [memberAccount, 'Proposal Member'],
+    ] as const) {
+      const res = await request(app.getHttpServer())
+        .post('/api/v1/user')
+        .set(TOKEN_HEADER, adminToken)
+        .send({
+          account,
+          password: 'Init1234!',
+          email: `${account}@e2e.test`,
+          name,
+          oid: 1,
+          oid_list: [1],
+          status: 1,
+        });
+      expect(res.status).toBe(200);
+    }
+    const wsAdminUid = (
+      await prisma.user.findUniqueOrThrow({
+        where: { account: wsAdminAccount },
+      })
+    ).id;
+    const promoted = await request(app.getHttpServer())
+      .put('/api/v1/system/workspace/uws')
+      .set(TOKEN_HEADER, adminToken)
+      .send({ uid: wsAdminUid, oid: 1, weight: 1 });
+    expect(promoted.status).toBe(200);
+    wsAdminToken = await login(app, wsAdminAccount, 'Init1234!');
+    memberToken = await login(app, memberAccount, 'Init1234!');
+  });
+
+  afterAll(async () => {
+    await app.close();
+  });
+
+  it('rejects a plain member and an unknown table', async () => {
+    expect((await propose(memberToken)).status).toBe(403);
+    const missing = await propose(wsAdminToken, 'no_such_table');
+    expect(missing.status).toBe(404);
+  });
+
+  it('profiles the table and returns role, enum and metric suggestions with reasons', async () => {
+    const res = await propose(wsAdminToken);
+    expect(res.status).toBe(200);
+    const data = (res.body as ApiEnvelope<ProposalData>).data;
+    expect(data.datasource_id).toBe(dsId);
+    expect(data.table_name).toBe('sales');
+    expect(data.sampled_rows).toBe(40);
+    const byField = (field: string) =>
+      data.suggestions.filter((s) => s.field === field);
+    const kinds = (field: string) =>
+      byField(field).map((s) => `${s.kind}:${s.role ?? ''}`);
+
+    expect(kinds('created_at')).toEqual(['role:time']);
+    expect(kinds('region')).toEqual(['role:dimension', 'enum:']);
+    expect(
+      byField('region').find((s) => s.kind === 'enum')?.enum_values,
+    ).toEqual(['east', 'west', 'north']);
+    expect(kinds('amount')).toEqual(['role:metric', 'metric:']);
+    expect(byField('amount').find((s) => s.kind === 'metric')?.metric).toEqual({
+      name: 'amount_sum',
+      aggregation: 'SUM',
+    });
+    // Sorted by confidence: the enum suggestion (0.8) precedes the role (0.7).
+    expect(kinds('is_paid')).toEqual(['enum:', 'role:dimension']);
+    expect(kinds('id')).toEqual(['role:other']);
+    expect(kinds('order_no')).toEqual(['role:other']);
+    expect(kinds('note')).toEqual([]);
+    for (const s of data.suggestions) {
+      expect(s.reason.length).toBeGreaterThan(0);
+      expect(s.confidence).toBeGreaterThan(0);
+      expect(s.confidence).toBeLessThanOrEqual(1);
+    }
+  });
+
+  it('bulk-accepts through the governance path and stops re-proposing curated columns', async () => {
+    const res = await accept(wsAdminToken, [
+      {
+        datasource_id: dsId,
+        table_name: 'sales',
+        field_name: 'created_at',
+        kind: 'role',
+        role: 'time',
+        meaning: '下单日期',
+      },
+      {
+        datasource_id: dsId,
+        table_name: 'sales',
+        field_name: 'region',
+        kind: 'enum',
+        role: 'dimension',
+        meaning: '销售区域',
+        enum_values: ['east', 'west', 'north'],
+      },
+      {
+        datasource_id: dsId,
+        table_name: 'sales',
+        field_name: 'amount',
+        kind: 'metric',
+        metric_name: 'amount_sum',
+        aggregation: 'SUM',
+      },
+      // No comment on this column and no meaning typed in → per-item failure.
+      {
+        datasource_id: dsId,
+        table_name: 'sales',
+        field_name: 'is_paid',
+        kind: 'role',
+        role: 'dimension',
+      },
+    ]);
+    expect(res.status).toBe(200);
+    const data = (res.body as ApiEnvelope<AcceptData>).data;
+    expect(data.accepted.map((a) => `${a.field_name}:${a.kind}`)).toEqual([
+      'created_at:role',
+      'region:enum',
+      'amount:metric',
+    ]);
+    expect(
+      data.accepted.every((a) => a.applied && typeof a.id === 'number'),
+    ).toBe(true);
+    expect(data.failed).toHaveLength(1);
+    expect(data.failed[0].field_name).toBe('is_paid');
+    expect(data.failed[0].error).toContain('is_paid');
+
+    const fields = await prisma.fieldSemantic.findMany({
+      where: { datasourceId: dsId, tableName: 'sales', scope: 'WORKSPACE' },
+    });
+    const created = fields.find((f) => f.fieldName === 'created_at');
+    const region = fields.find((f) => f.fieldName === 'region');
+    expect(created?.role).toBe('time');
+    expect(created?.meaning).toBe('下单日期');
+    expect(region?.role).toBe('dimension');
+    expect(region?.enumValues).toEqual([
+      { value: 'east' },
+      { value: 'west' },
+      { value: 'north' },
+    ]);
+    const metric = await prisma.metricDef.findFirst({
+      where: { oid: 1, kind: 'atomic', code: 'amount_sum' },
+    });
+    expect(metric?.scope).toBe('WORKSPACE');
+    expect(metric?.definition).toMatchObject({
+      datasource_id: dsId,
+      table_name: 'sales',
+      field_name: 'amount',
+      aggregation: 'SUM',
+    });
+
+    // Curated columns are no longer proposed (any kind).
+    const again = (await propose(wsAdminToken))
+      .body as ApiEnvelope<ProposalData>;
+    const fieldsAgain = new Set(
+      again.data.suggestions.map((s) => `${s.field}:${s.kind}`),
+    );
+    expect(fieldsAgain.has('created_at:role')).toBe(false);
+    expect(fieldsAgain.has('region:role')).toBe(false);
+    expect(fieldsAgain.has('region:enum')).toBe(false);
+    expect(fieldsAgain.has('amount:metric')).toBe(false);
+    // The role suggestion for the same column was not accepted, so it stays.
+    expect(fieldsAgain.has('amount:role')).toBe(true);
+    expect(fieldsAgain.has('id:role')).toBe(true);
+  });
+
+  it('files a change request instead of writing a layer the admin does not hold', async () => {
+    const res = await accept(wsAdminToken, [
+      {
+        datasource_id: dsId,
+        table_name: 'sales',
+        field_name: 'order_no',
+        kind: 'role',
+        role: 'other',
+        meaning: '订单编号',
+        scope: 'GLOBAL',
+      },
+    ]);
+    expect(res.status).toBe(200);
+    const data = (res.body as ApiEnvelope<AcceptData>).data;
+    expect(data.failed).toEqual([]);
+    expect(data.accepted[0].applied).toBe(false);
+    const requestId = data.accepted[0].request_id as number;
+    expect(typeof requestId).toBe('number');
+    const request = await prisma.semanticChangeRequest.findUniqueOrThrow({
+      where: { id: requestId },
+    });
+    expect(request.targetType).toBe('GLOBAL');
+    expect(request.action).toBe('upsert');
+    expect(request.entityType).toBe('field');
+    expect(request.status).toBe('pending');
+    expect((request.payload as { field_name?: string }).field_name).toBe(
+      'order_no',
+    );
+    expect(
+      await prisma.fieldSemantic.count({
+        where: { datasourceId: dsId, fieldName: 'order_no', scope: 'GLOBAL' },
+      }),
+    ).toBe(0);
+  });
+});
