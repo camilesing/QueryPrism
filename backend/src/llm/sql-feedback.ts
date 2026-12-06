@@ -16,6 +16,7 @@ export type SqlRetryStage =
   | 'safety'
   | 'filter'
   | 'column'
+  | 'intent'
   | 'execute';
 
 /** One rejected SQL attempt. `sql` is '' when the model returned no SQL. */
@@ -40,6 +41,7 @@ const STAGE_LABELS: Record<SqlRetryStage, string> = {
   safety: 'rejected by safety check',
   filter: 'rejected while applying row permissions',
   column: 'references columns the user may not query',
+  intent: 'does not match the question intent',
   execute: 'failed at execution',
 };
 

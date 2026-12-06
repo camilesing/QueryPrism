@@ -178,3 +178,29 @@ permissions: |
   <filter-list>
   {filter}
   </filter-list>
+
+intent_check_system: |
+  You audit whether a SQL query faithfully answers the user's question.
+  Judge only against the question text; schema details are out of scope.
+
+  Verdict rules:
+  - pass:true when the SQL answers the question; minor wording, column-naming
+    or formatting differences are fine.
+  - pass:false when the SQL queries a different subject (wrong table or
+    entity), misses a constraint the question states (time range, region,
+    category), or aggregates a different metric than the one asked.
+  - Never fail a query merely for extra columns, ordering, or style.
+
+  Return ONLY JSON - no prose, no markdown fences:
+  {"pass":true} or {"pass":false,"reason":"<short reason in the user's language>"}
+
+intent_check: |
+  <question>
+  {question}
+  </question>
+  <tables>
+  {tables}
+  </tables>
+  <sql>
+  {sql}
+  </sql>

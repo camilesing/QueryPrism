@@ -159,6 +159,7 @@ function makeService() {
     generatePredict: jest.fn(),
     generateGuessQuestion: jest.fn(),
     generateFilter: jest.fn(),
+    generateIntentCheck: jest.fn(),
     extractKeywords: jest.fn(),
   };
 
@@ -7452,5 +7453,135 @@ describe('ChatService SQL retry loop (rejected SQL → LLM regeneration)', () =>
     // list and the chart mock emits none, so nothing else reserves a prompt
     expect(m.quota.reserveChars).toHaveBeenCalledTimes(2);
     expect(m.quota.reserveChars).toHaveBeenCalledWith(1, subject, 4);
+  });
+});
+
+describe('ChatService intent cross-check gate', () => {
+  /** Turn the gate on; shares the findMany mock with retryRounds, so this
+   *  sets both parameters in one go. */
+  function withIntent(m: ReturnType<typeof makeService>, rounds: number): void {
+    m.prisma.systemVariable.findMany.mockResolvedValue([
+      { name: 'retry.max_rounds', value: String(rounds) },
+      { name: 'intent_check.enabled', value: 'true' },
+    ]);
+  }
+
+  it('is off by default — the verdict generator is never called', async () => {
+    const m = makeService();
+    happyMocks(m);
+    retryRounds(m, 4);
+    m.generatorService.generateIntentCheck.mockReturnValue(
+      asyncFrom<LlmGenEvent>([
+        {
+          type: 'result',
+          data: { success: true, pass: false, reason: 'x', error: false },
+        },
+      ]),
+    );
+
+    const events = await run(1, () =>
+      collect(m.service.runPipeline(1, '查询')),
+    );
+
+    expect(m.generatorService.generateIntentCheck).not.toHaveBeenCalled();
+    expect(m.datasourceService.execSql).toHaveBeenCalledTimes(1);
+    expect(events.some((e) => e.type === 'error')).toBe(false);
+  });
+
+  it('passes the round through when the verdict says pass', async () => {
+    const m = makeService();
+    happyMocks(m);
+    withIntent(m, 4);
+    m.generatorService.generateIntentCheck.mockReturnValue(
+      asyncFrom<LlmGenEvent>([
+        {
+          type: 'result',
+          data: { success: true, pass: true, reason: '', error: false },
+        },
+      ]),
+    );
+
+    const events = await run(1, () =>
+      collect(m.service.runPipeline(1, '查询')),
+    );
+
+    expect(m.generatorService.generateIntentCheck).toHaveBeenCalledTimes(1);
+    expect(m.datasourceService.execSql).toHaveBeenCalledTimes(1);
+    expect(events.some((e) => e.type === 'error')).toBe(false);
+  });
+
+  it('rejects with stage intent, feeds the SQL back, and fails when the budget runs out', async () => {
+    const m = makeService();
+    happyMocks(m);
+    withIntent(m, 1);
+    let round = 0;
+    m.generatorService.generateSql.mockImplementation(() => {
+      round += 1;
+      return asyncFrom<LlmGenEvent>([
+        {
+          type: 'result',
+          data: { success: true, sql: `SELECT * FROM t${round}` },
+        },
+      ]);
+    });
+    m.generatorService.generateIntentCheck.mockReturnValue(
+      asyncFrom<LlmGenEvent>([
+        {
+          type: 'result',
+          data: {
+            success: true,
+            pass: false,
+            reason: '问题问的是 A 表，SQL 查询了 B 表',
+            error: false,
+          },
+        },
+      ]),
+    );
+
+    const events = await run(1, () =>
+      collect(m.service.runPipeline(1, '查询')),
+    );
+
+    // round 0 rejected → one retry → round 1 rejected → budget spent.
+    expect(m.generatorService.generateSql).toHaveBeenCalledTimes(2);
+    expect(m.datasourceService.execSql).not.toHaveBeenCalled();
+    const retry = events.find((e) => e.type === 'sql-retry');
+    expect(retry?.data).toMatchObject({
+      stage: 'intent',
+      round: 1,
+      max_rounds: 1,
+    });
+    const err = events.find((e) => e.type === 'error');
+    expect(String(err?.data.content)).toContain('已重试 1 轮仍失败');
+    expect(String(err?.data.content)).toContain('问题问的是 A 表');
+    // The retry round carried the rejected SQL + intent reason back to the LLM.
+    const retryCtx = JSON.stringify(
+      m.generatorService.generateSql.mock.calls[1][0],
+    );
+    expect(retryCtx).toContain('SELECT * FROM t1');
+    expect(retryCtx).toContain('问题问的是 A 表');
+    expect(retryCtx).toContain('intent');
+  });
+
+  it('fails open on an unusable verdict', async () => {
+    const m = makeService();
+    happyMocks(m);
+    withIntent(m, 4);
+    m.generatorService.generateIntentCheck.mockReturnValue(
+      asyncFrom<LlmGenEvent>([
+        {
+          type: 'result',
+          data: { success: false, pass: false, reason: '', error: true },
+        },
+      ]),
+    );
+
+    const events = await run(1, () =>
+      collect(m.service.runPipeline(1, '查询')),
+    );
+
+    expect(m.generatorService.generateSql).toHaveBeenCalledTimes(1);
+    expect(m.datasourceService.execSql).toHaveBeenCalledTimes(1);
+    expect(events.some((e) => e.type === 'error')).toBe(false);
   });
 });

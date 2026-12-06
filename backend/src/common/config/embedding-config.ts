@@ -103,6 +103,9 @@ export interface EmbeddingConfig {
    *  rejected (unusable result / safety check / row-permission merge /
    *  execution error). 0 disables retries. */
   retryMaxRounds: number;
+  /** Intent cross-check gate in runCore; default OFF — one extra LLM
+   *  call per round when on. */
+  intentCheckEnabled: boolean;
 }
 
 /** camelCase field → persisted parameter key. */
@@ -128,6 +131,7 @@ const PARAMETER_KEYS: Record<keyof EmbeddingConfig, string> = {
   cacheEnabled: 'cache.enabled',
   cacheTtlSeconds: 'cache.ttl_seconds',
   retryMaxRounds: 'retry.max_rounds',
+  intentCheckEnabled: 'intent_check.enabled',
 };
 
 export const EMBEDDING_PARAMETER_KEYS = Object.values(PARAMETER_KEYS);
@@ -151,6 +155,7 @@ const BOOLEAN_FIELDS = new Set<keyof EmbeddingConfig>([
   'metricEnabled',
   'namingEnabled',
   'cacheEnabled',
+  'intentCheckEnabled',
 ]);
 const INTEGER_FIELDS = new Set<keyof EmbeddingConfig>([
   'datasourceCount',
@@ -326,6 +331,7 @@ function envDefaults(): EmbeddingConfig {
       0,
       Math.floor(envNumber('RETRY_MAX_ROUNDS', undefined, 4)),
     ),
+    intentCheckEnabled: envBool('INTENT_CHECK_ENABLED', false),
   };
 }
 

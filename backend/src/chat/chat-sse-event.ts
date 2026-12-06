@@ -22,6 +22,7 @@
 //     emitted exactly once with the parsed prose on success.
 //   - `finish` / `analysis_finish` / `predict-success` / `predict-failed` /
 //     `predict_finish` carry an empty payload `{}`.
+import type { SqlRetryStage } from '../llm/sql-feedback';
 export interface ChatSseEventMap {
   id: { id: number };
   regenerate_record_id: { regenerate_record_id: number };
@@ -47,7 +48,7 @@ export interface ChatSseEventMap {
   'sql-retry': {
     round: number;
     max_rounds: number;
-    stage: 'generate' | 'safety' | 'filter' | 'column' | 'execute';
+    stage: SqlRetryStage;
     error: string;
     msg: string;
   };
