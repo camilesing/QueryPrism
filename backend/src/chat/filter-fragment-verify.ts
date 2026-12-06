@@ -26,6 +26,14 @@ const DIALECTS: Record<EngineType, 'mysql' | 'postgresql' | 'sqlite'> = {
   SQLite: 'sqlite',
 };
 
+/** Map an EngineType to the node-sql-parser dialect option. Exported for the
+ *  sibling column-permission gate. */
+export function dialectOf(
+  engine: EngineType,
+): 'mysql' | 'postgresql' | 'sqlite' {
+  return DIALECTS[engine] ?? 'mysql';
+}
+
 export interface RowFilterFragment {
   table: string;
   filter: string;

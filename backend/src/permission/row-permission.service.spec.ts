@@ -917,3 +917,159 @@ describe('RowPermissionService — variable resolution (extended)', () => {
     expect(out).toEqual([{ table: 'users', filter: '((1 = 0))' }]);
   });
 });
+describe('getColumnPermissions', () => {
+  function makeColService() {
+    const prisma = { dsPermission: { findMany: jest.fn() } };
+    const service = withContext(
+      new RowPermissionService(prisma as unknown as PrismaService),
+    );
+    return { service, prisma };
+  }
+
+  /** A DsPermission row of type='column' carrying a per-field enable
+   *  whitelist. */
+  function columnRow(
+    id: number,
+    tableId: number,
+    permissions: string,
+    userList: unknown,
+  ): unknown {
+    return {
+      id,
+      tableId,
+      type: 'column',
+      expressionTree: null,
+      permissions,
+      rules: { userList },
+    };
+  }
+
+  it('returns [] for the admin (bypasses column permissions, no prisma call)', async () => {
+    const { service, prisma } = makeColService();
+    const out = await service.getColumnPermissions({ id: 1 }, makeDs(), [
+      'users',
+    ]);
+    expect(out).toEqual([]);
+    expect(prisma.dsPermission.findMany).not.toHaveBeenCalled();
+  });
+
+  it('returns [] when the SQL references no tables in the datasource', async () => {
+    const { service, prisma } = makeColService();
+    const out = await service.getColumnPermissions({ id: 2 }, makeDs(), []);
+    expect(out).toEqual([]);
+    expect(prisma.dsPermission.findMany).not.toHaveBeenCalled();
+  });
+
+  it('returns [] when every whitelisted field is enabled (enable === true)', async () => {
+    const { service, prisma } = makeColService();
+    prisma.dsPermission.findMany.mockResolvedValue([
+      columnRow(
+        1,
+        1,
+        JSON.stringify([
+          { field_id: 100, field_name: 'age', enable: true },
+          { field_id: 101, field_name: 'name', enable: true },
+        ]),
+        [2],
+      ),
+    ]);
+    const out = await service.getColumnPermissions({ id: 2 }, makeDs(), [
+      'users',
+    ]);
+    expect(out).toEqual([]);
+  });
+
+  it('denies fields whose enable is not exactly true (false / missing)', async () => {
+    const { service, prisma } = makeColService();
+    prisma.dsPermission.findMany.mockResolvedValue([
+      columnRow(
+        1,
+        1,
+        JSON.stringify([
+          { field_id: 100, field_name: 'age', enable: false },
+          { field_id: 101, field_name: 'name' },
+        ]),
+        [2],
+      ),
+    ]);
+    const out = await service.getColumnPermissions({ id: 2 }, makeDs(), [
+      'users',
+    ]);
+    expect(out).toEqual([{ table: 'users', denied: ['age', 'name'] }]);
+  });
+
+  it('unions denies across multiple matching rules of the same table', async () => {
+    const { service, prisma } = makeColService();
+    prisma.dsPermission.findMany.mockResolvedValue([
+      columnRow(
+        1,
+        1,
+        JSON.stringify([{ field_id: 100, field_name: 'age', enable: false }]),
+        [2],
+      ),
+      columnRow(
+        2,
+        1,
+        JSON.stringify([{ field_id: 101, field_name: 'name', enable: false }]),
+        [2],
+      ),
+    ]);
+    const out = await service.getColumnPermissions({ id: 2 }, makeDs(), [
+      'users',
+    ]);
+    expect(out).toEqual([{ table: 'users', denied: ['age', 'name'] }]);
+  });
+
+  it('fails closed on a corrupt permissions JSON (all fields denied)', async () => {
+    const { service, prisma } = makeColService();
+    prisma.dsPermission.findMany.mockResolvedValue([
+      columnRow(1, 1, 'not-json{{', [2]),
+    ]);
+    const out = await service.getColumnPermissions({ id: 2 }, makeDs(), [
+      'users',
+    ]);
+    expect(out).toEqual([{ table: 'users', denied: ['age', 'name'] }]);
+  });
+
+  it('fails closed on an empty whitelist (denies everything it lists)', async () => {
+    const { service, prisma } = makeColService();
+    prisma.dsPermission.findMany.mockResolvedValue([
+      columnRow(1, 1, '[]', [2]),
+    ]);
+    const out = await service.getColumnPermissions({ id: 2 }, makeDs(), [
+      'users',
+    ]);
+    expect(out).toEqual([{ table: 'users', denied: ['age', 'name'] }]);
+  });
+
+  it('ignores a table with no matching column rule at all', async () => {
+    const { service, prisma } = makeColService();
+    prisma.dsPermission.findMany.mockResolvedValue([
+      columnRow(
+        1,
+        2,
+        JSON.stringify([
+          { field_id: 200, field_name: 'amount', enable: false },
+        ]),
+        [2],
+      ),
+    ]);
+    const out = await service.getColumnPermissions({ id: 2 }, makeDs(), [
+      'users',
+      'orders',
+    ]);
+    expect(out).toEqual([{ table: 'orders', denied: ['amount'] }]);
+  });
+
+  it('fails closed for every referenced table when no request context exists', async () => {
+    // The withContext proxy would re-inject a user, so call a bare instance
+    // inside a context without a user → oid is undefined → deny all fields.
+    const prisma = { dsPermission: { findMany: jest.fn() } };
+    const bare = new RowPermissionService(prisma as unknown as PrismaService);
+    const out = await requestContextStorage.run({ user: null }, () =>
+      bare.getColumnPermissions({ id: 2 }, makeDs(), ['users']),
+    );
+    expect(out).toEqual([{ table: 'users', denied: ['age', 'name'] }]);
+    expect(prisma.dsPermission.findMany).not.toHaveBeenCalled();
+  });
+});

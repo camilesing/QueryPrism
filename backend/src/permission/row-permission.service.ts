@@ -57,6 +57,13 @@ export interface RowFilter {
   filter: string;
 }
 
+/** One per-table set of denied column names for the chat column gate. */
+export interface ColumnPermissionDenied {
+  table: string;
+  /** Field names the user must NOT reference in generated SQL. */
+  denied: string[];
+}
+
 @Injectable()
 export class RowPermissionService {
   constructor(private readonly prisma: PrismaService) {}
@@ -145,6 +152,92 @@ export class RowPermissionService {
       };
       const fragment = transFilterTree(trees, ctx);
       if (fragment) out.push({ table: table.tableName, filter: fragment });
+    }
+    return out;
+  }
+
+  /** Resolve the denied column names for `user` querying `ds`, scoped to the
+   *  tables the SQL references (`tableNames`). A column rule stores a
+   *  per-field `enable` whitelist (`permissions` JSON:
+   *  [{field_id, field_name, field_comment, enable}]); entries with
+   *  `enable !== true` are denied. Denies from multiple matching rules UNION
+   *  (deny wins); a table with no matching rule at all is unrestricted — the
+   *  whitelist applies per rule, not globally. Empty array for admin, no
+   *  matching rules, or empty tableNames. Fail-closed: a rule whose
+   *  permissions JSON is corrupt/empty denies every field of its table; a
+   *  missing request context denies every field of every referenced table
+   *  (an empty list would mean "no restriction" — fail open). */
+  async getColumnPermissions(
+    user: RowPermissionUser,
+    ds: RowPermissionDatasource,
+    tableNames: string[],
+  ): Promise<ColumnPermissionDenied[]> {
+    if (!this.isNormalUser(user)) return [];
+    if (tableNames.length === 0) return [];
+
+    const nameSet = new Set(tableNames);
+    const scopedTables = ds.tables.filter((t) => nameSet.has(t.tableName));
+    if (scopedTables.length === 0) return [];
+
+    const tableIds = scopedTables.map((t) => t.id);
+    // Workspace guard, same as getRowFilters: only rule groups owned by the
+    // current workspace may affect this query.
+    const oid = RequestContext.getUser()?.oid;
+    if (oid === undefined) {
+      return scopedTables.map((t) => ({
+        table: t.tableName,
+        denied: t.fields.map((f) => f.fieldName),
+      }));
+    }
+    const perms = await this.prisma.dsPermission.findMany({
+      where: { tableId: { in: tableIds }, type: 'column', rules: { oid } },
+      include: { rules: { select: { userList: true } } },
+    });
+
+    const deniedByTable = new Map<number, Set<string>>();
+    const corruptTables = new Set<number>();
+    for (const p of perms) {
+      if (!this.userInList(user.id, p.rules?.userList)) continue;
+      if (p.tableId == null) continue; // DsPermission.tableId is Int? — skip orphans
+      let entries: unknown;
+      try {
+        entries = JSON.parse(p.permissions ?? '');
+      } catch {
+        corruptTables.add(p.tableId);
+        continue;
+      }
+      const denied = deniedByTable.get(p.tableId) ?? new Set<string>();
+      if (!Array.isArray(entries)) {
+        corruptTables.add(p.tableId);
+        continue;
+      }
+      let sawEntry = false;
+      for (const e of entries) {
+        if (!e || typeof e !== 'object') continue;
+        const name = (e as { field_name?: unknown }).field_name;
+        if (typeof name !== 'string' || name === '') continue;
+        sawEntry = true;
+        if ((e as { enable?: unknown }).enable !== true) denied.add(name);
+      }
+      if (!sawEntry) {
+        // An empty or all-garbage whitelist denies everything it lists —
+        // which is nothing. Fail closed on the whole table.
+        corruptTables.add(p.tableId);
+        continue;
+      }
+      deniedByTable.set(p.tableId, denied);
+    }
+
+    const out: ColumnPermissionDenied[] = [];
+    for (const table of scopedTables) {
+      const allFields = table.fields.map((f) => f.fieldName);
+      if (corruptTables.has(table.id)) {
+        out.push({ table: table.tableName, denied: allFields });
+        continue;
+      }
+      const denied = deniedByTable.get(table.id);
+      if (!denied || denied.size === 0) continue;
+      out.push({ table: table.tableName, denied: [...denied] });
     }
     return out;
   }

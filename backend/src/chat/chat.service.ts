@@ -61,6 +61,7 @@ import {
 } from '../llm/ai-question';
 import { SqlSafetyService } from './sql-safety.service';
 import { verifyFilterFragments } from './filter-fragment-verify';
+import { verifyColumnPermissions } from './column-permission-verify';
 import { QuotaExceededError, QuotaService } from '../quota/quota.service';
 import { countChars, countMessageChars } from '../quota/quota-policy';
 import { RowPermissionService } from '../permission/row-permission.service';
@@ -1747,6 +1748,40 @@ export class ChatService {
         this.rowPermissionService.isNormalUser(currentUser)
       ) {
         const sqlTables = this.sqlSafety.extractTableNames(sql, ds.type);
+        // Column gate first: independent of row rules, fail closed before
+        // execution. Known limitation: an unqualified reference matches the
+        // union of all denies, so two tables sharing a column name can cost
+        // one extra LLM round when only one table denies it.
+        const deniedColumns =
+          await this.rowPermissionService.getColumnPermissions(
+            currentUser,
+            ds,
+            sqlTables,
+          );
+        const colVerify = verifyColumnPermissions(sql, deniedColumns, engine);
+        if (!colVerify.ok) {
+          const cause = msgs.columnPermissionDenied(
+            colVerify.violations
+              .map(
+                (v) =>
+                  `${v.table === '*' ? (v.qualifier ?? '?') : v.table}.${v.column}`,
+              )
+              .join(', '),
+          );
+          await this.triggerLogError(sqlLogId, sqlOperate, roundDetail());
+          const finalError = yield* this.onSqlRejected(
+            sqlFailures,
+            sqlRounds,
+            cfg.retryMaxRounds,
+            { stage: 'column', sql, error: cause, cause },
+            msgs,
+          );
+          if (finalError !== null) {
+            yield* this.fail(record.id, finalError);
+            return;
+          }
+          continue;
+        }
         const filters = await this.rowPermissionService.getRowFilters(
           currentUser,
           ds,

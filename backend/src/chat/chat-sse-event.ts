@@ -47,7 +47,7 @@ export interface ChatSseEventMap {
   'sql-retry': {
     round: number;
     max_rounds: number;
-    stage: 'generate' | 'safety' | 'filter' | 'execute';
+    stage: 'generate' | 'safety' | 'filter' | 'column' | 'execute';
     error: string;
     msg: string;
   };
