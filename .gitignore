@@ -48,3 +48,7 @@ npm-debug.log*
 backend/uploads/
 # UI 验收截图（本地产物）
 .hmi-shots/
+
+# Manual-test SQLite artifacts (dev.db itself is tracked on purpose)
+backend/database/qp-*.db
+backend/database/qp-*.db-*
