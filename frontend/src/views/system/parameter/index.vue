@@ -57,6 +57,7 @@ const state = reactive({
     'cache.enabled': false,
     'cache.ttl_seconds': 300,
     'retry.max_rounds': 4,
+    'llm.timezone': '',
     'login.initial_pwd_disabled': false,
     'login.initial_pwd_hidden': false,
   }),
@@ -83,7 +84,8 @@ const loadData = () => {
             item.pkey?.startsWith('join') ||
             item.pkey?.startsWith('quota') ||
             item.pkey?.startsWith('cache') ||
-            item.pkey?.startsWith('retry')
+            item.pkey?.startsWith('retry') ||
+            item.pkey?.startsWith('llm')
           ) {
             if (item.pkey === 'chat.queryprism_name') {
               if (item.pval && item.pval.trim().length > 0) {
@@ -663,6 +665,28 @@ onMounted(() => {
                 :min="1"
                 :max="86400"
                 controls-position="right"
+              />
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-title">{{ t('parameter.llm_settings') }}</div>
+        <div style="display: grid; grid-template-columns: 1fr 1fr">
+          <div class="card-item">
+            <div class="label">
+              {{ t('parameter.llm_timezone') }}
+              <el-tooltip effect="dark" :content="t('parameter.llm_timezone_hint')" placement="top">
+                <el-icon size="16">
+                  <icon_info_outlined_1></icon_info_outlined_1>
+                </el-icon>
+              </el-tooltip>
+            </div>
+            <div class="value">
+              <el-input
+                v-model="state.parameterForm['llm.timezone']"
+                :placeholder="t('parameter.llm_timezone_ph')"
               />
             </div>
           </div>

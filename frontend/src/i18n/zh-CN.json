@@ -140,6 +140,10 @@
     "cache_enabled_hint": "相同 SQL 命中缓存直接返回;TTL 与数据源/表结构变更时失效",
     "cache_ttl_seconds": "缓存有效期(秒)",
     "cache_ttl_seconds_hint": "缓存查询结果保持新鲜的时长",
+    "llm_settings": "SQL 生成提示词",
+    "llm_timezone": "提示词时区",
+    "llm_timezone_hint": "每次生成 SQL 时写给模型的当前日期所在的 IANA 时区，如 Asia/Shanghai；留空则使用服务器时区",
+    "llm_timezone_ph": "服务器时区",
     "retry_settings": "SQL 试错重试",
     "retry_max_rounds": "SQL 重试最大轮数",
     "retry_max_rounds_hint": "LLM 生成的 SQL 被拒（未返回 SQL、安全校验未过、行权限合并失败或执行报错）时，把错误反馈给 LLM 重新生成，每个问题最多重试该轮数（推荐 4）；0 表示关闭。每轮都是一次完整的 LLM 调用并计入字数预算"

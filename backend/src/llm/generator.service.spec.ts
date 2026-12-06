@@ -696,6 +696,27 @@ describe('renderCurrentDatetime', () => {
     expect(s).toMatch(/^2026-12-06 \(\w{3}\) 02:45, UTC[+-]\d{2}:\d{2}$/);
   });
 
+  it('renders the same instant in the configured IANA zone', () => {
+    const now = new Date('2026-12-06T18:30:00Z');
+    expect(renderCurrentDatetime(now, 'Asia/Shanghai')).toBe(
+      '2026-12-07 (Mon) 02:30, UTC+08:00',
+    );
+    expect(renderCurrentDatetime(now, 'America/New_York')).toBe(
+      '2026-12-06 (Sun) 13:30, UTC-05:00',
+    );
+    expect(renderCurrentDatetime(now, 'UTC')).toBe(
+      '2026-12-06 (Sun) 18:30, UTC+00:00',
+    );
+  });
+
+  it("falls back to the server's own zone for '' and unknown zones", () => {
+    const now = new Date('2026-12-06T18:30:00Z');
+    expect(renderCurrentDatetime(now, '')).toBe(renderCurrentDatetime(now));
+    expect(renderCurrentDatetime(now, 'Mars/Olympus')).toBe(
+      renderCurrentDatetime(now),
+    );
+  });
+
   it('is wired into the generate_sql template via {current_datetime}', () => {
     // Real PromptService — the token must exist in the template and be
     // replaceable, or the rendered prompt would carry the raw placeholder.

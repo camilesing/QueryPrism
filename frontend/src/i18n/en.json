@@ -140,6 +140,10 @@
     "cache_enabled_hint": "Serve repeated identical SQL from cache; invalidated by TTL and datasource/structure changes",
     "cache_ttl_seconds": "Cache TTL (seconds)",
     "cache_ttl_seconds_hint": "How long a cached query result stays fresh",
+    "llm_settings": "SQL generation prompt",
+    "llm_timezone": "Prompt time zone",
+    "llm_timezone_hint": "IANA zone of the current-date line given to the model with every SQL request, e.g. Asia/Shanghai. Leave empty to use the server's own zone",
+    "llm_timezone_ph": "Server time zone",
     "retry_settings": "SQL retry (self-correction)",
     "retry_max_rounds": "SQL retry max rounds",
     "retry_max_rounds_hint": "When the LLM's SQL is rejected (no SQL returned, safety check, row-permission merge or execution error), feed the error back and regenerate — at most this many rounds per question (recommended 4). 0 disables retries; each round is a full LLM call charged to the character budget"

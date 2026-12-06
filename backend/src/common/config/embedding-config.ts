@@ -117,6 +117,9 @@ export interface EmbeddingConfig {
   intentCheckTimeGrain: boolean;
   intentCheckComparison: boolean;
   intentCheckGroupBy: boolean;
+  /** IANA zone of the generate_sql "current time" line (`llm.timezone`);
+   *  '' = the server's own zone. The only free-text parameter here. */
+  llmTimezone: string;
 }
 
 /** camelCase field → persisted parameter key. */
@@ -149,6 +152,7 @@ const PARAMETER_KEYS: Record<keyof EmbeddingConfig, string> = {
   intentCheckTimeGrain: 'intent.time_grain',
   intentCheckComparison: 'intent.comparison',
   intentCheckGroupBy: 'intent.group_by',
+  llmTimezone: 'llm.timezone',
 };
 
 export const EMBEDDING_PARAMETER_KEYS = Object.values(PARAMETER_KEYS);
@@ -179,6 +183,8 @@ const BOOLEAN_FIELDS = new Set<keyof EmbeddingConfig>([
   'intentCheckComparison',
   'intentCheckGroupBy',
 ]);
+/** Free-text parameters, each validated by its own rule below. */
+const STRING_FIELDS = new Set<keyof EmbeddingConfig>(['llmTimezone']);
 const INTEGER_FIELDS = new Set<keyof EmbeddingConfig>([
   'datasourceCount',
   'tableTopK',
@@ -220,7 +226,24 @@ function showValue(value: unknown): string {
 export function parseEmbeddingParameter(
   field: keyof EmbeddingConfig,
   value: unknown,
-): boolean | number {
+): boolean | number | string {
+  if (STRING_FIELDS.has(field)) {
+    // Only strings reach here in practice (the admin API sends pval strings);
+    // '' = the server's zone, anything else must be a valid IANA zone.
+    if (typeof value !== 'string') {
+      throw new Error(
+        `参数 ${PARAMETER_KEYS[field]} 的值非法: ${showValue(value)}`,
+      );
+    }
+    const s = value.trim();
+    if (s === '') return '';
+    if (s.length > 64 || !isValidTimeZone(s)) {
+      throw new Error(
+        `参数 ${PARAMETER_KEYS[field]} 必须是有效的 IANA 时区（如 Asia/Shanghai）: ${showValue(value)}`,
+      );
+    }
+    return s;
+  }
   if (BOOLEAN_FIELDS.has(field)) {
     if (typeof value === 'boolean') return value;
     const s =
@@ -258,6 +281,25 @@ export function parseEmbeddingParameter(
     );
   }
   return f;
+}
+
+/** True when `tz` is an IANA zone Intl accepts. */
+export function isValidTimeZone(tz: string): boolean {
+  try {
+    new Intl.DateTimeFormat('en-US', { timeZone: tz });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/** Env time zone: '' when unset; an unusable value fails loud. */
+function envTimeZone(name: string): string {
+  const tz = (process.env[name] ?? '').trim();
+  if (tz && !isValidTimeZone(tz)) {
+    throw new Error(`${name} must be a valid IANA time zone: ${tz}`);
+  }
+  return tz;
 }
 
 function envBool(name: string, fallback: boolean): boolean {
@@ -364,6 +406,7 @@ function envDefaults(): EmbeddingConfig {
     intentCheckTimeGrain: envBool('INTENT_CHECK_TIME_GRAIN', true),
     intentCheckComparison: envBool('INTENT_CHECK_COMPARISON', false),
     intentCheckGroupBy: envBool('INTENT_CHECK_GROUP_BY', false),
+    llmTimezone: envTimeZone('LLM_TIMEZONE'),
   };
 }
 
@@ -387,8 +430,10 @@ export async function resolveEmbeddingConfig(
       field,
       typeof raw === 'string' ? jsonValueToString(raw) : raw,
     );
-    // boolean|number covers every field; the union-keyed write needs a cast
-    (cfg as Record<keyof EmbeddingConfig, boolean | number>)[field] = parsed;
+    // boolean|number|string covers every field; the union-keyed write needs
+    // a cast
+    (cfg as Record<keyof EmbeddingConfig, boolean | number | string>)[field] =
+      parsed;
   }
   return cfg;
 }
