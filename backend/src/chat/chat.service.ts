@@ -88,8 +88,9 @@ import { OperationModule, OperationType } from '../audit/operation.enum';
 import { RequestContext } from '../common/context/request-context';
 import { tr } from '../common/i18n/translate';
 import { detectQuestionLanguage } from '../common/utils/detect-language';
-import { chatMessages, type ChatMessages } from './chat-messages';
+import { chatMessages } from './chat-messages';
 import { PIPELINE_GATES } from './pipeline-gates';
+import { pipelineErrorText } from './pipeline-error-text';
 import {
   onSqlRejected,
   type RejectedGate,
@@ -365,7 +366,7 @@ export class ChatService {
         modelId,
       );
     } catch (e) {
-      const msg = this.errorText(e, msgs);
+      const msg = pipelineErrorText(e, msgs);
       this.logger.error(`pipeline failed for chat #${chatId}: ${msg}`);
       yield { type: 'error', data: { content: msg } };
       await this.finishRecord(record.id, msg);
@@ -455,7 +456,7 @@ export class ChatService {
         modelId,
       );
     } catch (e) {
-      const msg = this.errorText(e, msgs);
+      const msg = pipelineErrorText(e, msgs);
       this.logger.error(`regenerate failed for chat #${chatId}: ${msg}`);
       yield { type: 'error', data: { content: msg } };
       await this.finishRecord(record.id, msg);
@@ -664,7 +665,7 @@ export class ChatService {
         },
       );
     } catch (e) {
-      const msg = this.errorText(e, msgs);
+      const msg = pipelineErrorText(e, msgs);
       this.logger.error(
         `clarify resume failed for record #${recordId}: ${msg}`,
       );
@@ -803,7 +804,7 @@ export class ChatService {
           ),
         );
     } catch (e) {
-      const msg = this.errorText(e, msgs);
+      const msg = pipelineErrorText(e, msgs);
       this.logger.error(`analysis failed for record #${rid}: ${msg}`);
       yield { type: 'error', data: { content: msg } };
       await this.finishRecord(rid, msg);
@@ -948,7 +949,7 @@ export class ChatService {
           ),
         );
     } catch (e) {
-      const msg = this.errorText(e, msgs);
+      const msg = pipelineErrorText(e, msgs);
       this.logger.error(`predict failed for record #${rid}: ${msg}`);
       yield { type: 'error', data: { content: msg } };
       await this.finishRecord(rid, msg);
@@ -1491,6 +1492,7 @@ export class ChatService {
       namingRules: namingText,
       candidateTables: candidateTablesText || undefined,
     });
+    sqlCtx.timezone = cfg.llmTimezone;
     /** Rejected attempts of this run, oldest first — the retry prompt's
      *  feedback and the source of the `sql-retry` frames. */
     const sqlFailures: SqlAttemptFailure[] = [];
@@ -2177,16 +2179,6 @@ export class ChatService {
     yield { type: 'error', data: { content: message } };
     await this.finishRecord(recordId, message);
     yield { type: 'finish', data: {} };
-  }
-
-  /** Pipeline failure text: quota exhaustion is localized (the internal error
-   *  is English), everything else keeps its own message. */
-  private errorText(e: unknown, msgs: ChatMessages): string {
-    return e instanceof QuotaExceededError
-      ? msgs.quotaExceeded(e.dailyLimit)
-      : e instanceof Error
-        ? e.message
-        : String(e);
   }
 
   /** Charge one generator call against the subject's daily LLM character

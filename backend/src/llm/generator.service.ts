@@ -255,7 +255,7 @@ export class GeneratorService {
       articles_number: String(ctx.articlesNumber ?? 4),
       // Current server time — the anchor for relative time expressions
       // in the question ("today", "last month", YTD).
-      current_datetime: renderCurrentDatetime(),
+      current_datetime: renderCurrentDatetime(new Date(), ctx.timezone),
       // The per-table WHERE fragments (JSON-stringified) for generateFilter.
       filter: ctx.filter ?? '',
       // The runtime-matched custom-prompt body (empty when no
@@ -369,11 +369,16 @@ function parseSelectDsResult(text: string): SelectDsResult | null {
 /** Current local date/time rendered for the generate_sql prompt — the
  *  anchor the model needs to resolve relative time expressions ("today",
  *  "last month", YTD) against real dates instead of guessing.
- *  Known limitation: it carries the SERVER's timezone, which may differ
+ *  Known limitation: with the default (empty `llm.timezone`) it carries the
+ *  SERVER's timezone, which may differ
  *  from the user's; the SQL still executes in the database session's
  *  timezone, so time-zone-sensitive filters should verify both. */
-export function renderCurrentDatetime(now = new Date()): string {
+export function renderCurrentDatetime(now = new Date(), timeZone = ''): string {
   const pad = (n: number) => String(n).padStart(2, '0');
+  const zoned = zonedParts(now, timeZone);
+  if (zoned) {
+    return `${zoned.date} (${zoned.weekday}) ${zoned.time}, ${zoned.offset}`;
+  }
   const date = `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(
     now.getDate(),
   )}`;
@@ -386,6 +391,46 @@ export function renderCurrentDatetime(now = new Date()): string {
   const abs = Math.abs(off);
   const tz = `UTC${sign}${pad(Math.floor(abs / 60))}:${pad(abs % 60)}`;
   return `${date} (${weekday}) ${time}, ${tz}`;
+}
+
+/** Wall-clock reading of `now` in an IANA zone. null for '' (the default: the
+ *  server's own zone) or for a zone Intl rejects, so the caller keeps the
+ *  server reading instead of failing the prompt. */
+function zonedParts(
+  now: Date,
+  timeZone: string,
+): { date: string; weekday: string; time: string; offset: string } | null {
+  if (!timeZone) return null;
+  let parts: Intl.DateTimeFormatPart[];
+  try {
+    parts = new Intl.DateTimeFormat('en-CA', {
+      timeZone,
+      year: 'numeric',
+      month: '2-digit',
+      day: '2-digit',
+      hour: '2-digit',
+      minute: '2-digit',
+      hourCycle: 'h23',
+      timeZoneName: 'longOffset',
+    }).formatToParts(now);
+  } catch {
+    return null;
+  }
+  const get = (type: string) => parts.find((p) => p.type === type)?.value ?? '';
+  const date = `${get('year')}-${get('month')}-${get('day')}`;
+  const weekday = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'][
+    new Date(`${date}T00:00:00Z`).getUTCDay()
+  ];
+  // longOffset renders "GMT+08:00" (and a bare "GMT" for UTC).
+  const raw = get('timeZoneName');
+  const off = raw === 'GMT' ? '+00:00' : raw.replace(/^GMT/, '');
+  if (!/^[+-]\d{2}:\d{2}$/.test(off)) return null;
+  return {
+    date,
+    weekday,
+    time: `${get('hour').padStart(2, '0')}:${get('minute')}`,
+    offset: `UTC${off}`,
+  };
 }
 
 export interface IntentCheckResult {

@@ -12,7 +12,11 @@ import { App } from 'supertest/types';
 import { AppModule } from './../src/app.module';
 import { PrismaService } from './../src/database/prisma.service';
 import { DatasourceService } from './../src/datasource/datasource.service';
-import { GeneratorService } from './../src/llm/generator.service';
+import {
+  GeneratorService,
+  renderCurrentDatetime,
+} from './../src/llm/generator.service';
+import { PromptService } from './../src/llm/prompt.service';
 import type { LlmGenEvent } from './../src/llm/generator.service';
 
 const TOKEN_HEADER = 'X-QUERYPRISM-TOKEN';
@@ -78,6 +82,8 @@ describe('Chat SSE gate ids (e2e)', () => {
   // What the fake generate_sql returns, one entry per round; the last one
   // repeats.
   let sqlScript: ScriptedSql[];
+  // The ctx the fake generate_sql last received (the timezone test reads it).
+  let sqlCtx: { timezone?: string } | undefined;
 
   beforeEach(async () => {
     sqlScript = [];
@@ -90,7 +96,8 @@ describe('Chat SSE gate ids (e2e)', () => {
           asyncFrom<LlmGenEvent>([
             { type: 'result', data: { datasourceId: 1 } },
           ]),
-        generateSql: () => {
+        generateSql: (ctx: { timezone?: string }) => {
+          sqlCtx = ctx;
           const { sql, intent } = sqlScript[0] ?? { sql: GOOD_SQL };
           sqlScript.shift();
           return asyncFrom<LlmGenEvent>([
@@ -307,6 +314,36 @@ describe('Chat SSE gate ids (e2e)', () => {
       expect(steps.every((s) => s.gate_id === null)).toBe(true);
     } finally {
       await cleanup();
+    }
+  });
+
+  it('feeds the saved llm.timezone into the generate_sql context and the prompt', async () => {
+    // Saved SystemVariable > env > default: the admin API stores the zone.
+    const saved = await request(app.getHttpServer())
+      .post('/api/v1/system/parameter')
+      .set(TOKEN_HEADER, adminToken)
+      .field(
+        'data',
+        JSON.stringify([{ pkey: 'llm.timezone', pval: 'Asia/Shanghai' }]),
+      );
+    expect(saved.status).toBeLessThan(300);
+    const run = await ask('查询用户');
+    try {
+      expect(sqlCtx?.timezone).toBe('Asia/Shanghai');
+      // The generator renders {current_datetime} from that ctx value, so the
+      // assembled prompt states the time in the saved zone.
+      const rendered = app.get(PromptService).render('generate_sql', {
+        current_datetime: renderCurrentDatetime(new Date(), sqlCtx?.timezone),
+      });
+      expect(rendered).toContain('## Current Time');
+      expect(rendered).toMatch(
+        /\d{4}-\d{2}-\d{2} \(\w{3}\) \d{2}:\d{2}, UTC\+08:00/,
+      );
+    } finally {
+      await run.cleanup();
+      await prisma.systemVariable.deleteMany({
+        where: { name: 'llm.timezone' },
+      });
     }
   });
 });

@@ -57,6 +57,9 @@ export interface AiModelQuestion {
   /** How many follow-up questions the guess generator should propose
    *  (flows into the template's {articles_number} placeholder; default 4). */
   articlesNumber?: number;
+  /** IANA zone of the generate_sql "current time" line; '' or unset = the
+   *  server's own zone (runtime parameter `llm.timezone`). */
+  timezone?: string;
   /** The JSON-stringified per-table WHERE fragments fed to the
    *  generateFilter LLM generator.
    *  `[{"table":"users","filter":"(`age` > '18')"}]`. Only the generateFilter

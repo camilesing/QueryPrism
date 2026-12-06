@@ -38,6 +38,17 @@ function makePrisma(rows: { name: string; value: unknown }[] = []) {
 }
 
 describe('parseEmbeddingParameter', () => {
+  it('accepts a valid IANA zone or an empty string for llm.timezone', () => {
+    expect(parseEmbeddingParameter('llmTimezone', ' Asia/Shanghai ')).toBe(
+      'Asia/Shanghai',
+    );
+    expect(parseEmbeddingParameter('llmTimezone', '')).toBe('');
+    expect(() =>
+      parseEmbeddingParameter('llmTimezone', 'Mars/Olympus'),
+    ).toThrow();
+    expect(() => parseEmbeddingParameter('llmTimezone', true)).toThrow();
+  });
+
   it('accepts real booleans and "true"/"false" strings only', () => {
     expect(parseEmbeddingParameter('tableEnabled', true)).toBe(true);
     expect(parseEmbeddingParameter('tableEnabled', 'false')).toBe(false);
@@ -125,6 +136,7 @@ describe('resolveEmbeddingConfig', () => {
       intentCheckComparison: false,
       intentCheckEnabled: false,
       intentCheckGroupBy: false,
+      llmTimezone: '',
       intentCheckTimeGrain: true,
       intentCheckTimeRange: true,
       intentCheckTopN: true,
@@ -208,8 +220,8 @@ describe('resolveEmbeddingConfig', () => {
     ).rejects.toThrow('clarify.max_rounds');
   });
 
-  it('exposes exactly the twenty-eight persisted keys', () => {
-    expect(EMBEDDING_PARAMETER_KEYS).toHaveLength(28);
+  it('exposes exactly the twenty-nine persisted keys', () => {
+    expect(EMBEDDING_PARAMETER_KEYS).toHaveLength(29);
     expect(
       EMBEDDING_PARAMETER_KEYS.filter((k) => k.startsWith('embedding.')),
     ).toHaveLength(4);
