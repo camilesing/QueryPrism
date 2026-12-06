@@ -60,6 +60,7 @@ import {
   type SqlGenResult,
 } from '../llm/ai-question';
 import { SqlSafetyService } from './sql-safety.service';
+import { verifyFilterFragments } from './filter-fragment-verify';
 import { QuotaExceededError, QuotaService } from '../quota/quota.service';
 import { countChars, countMessageChars } from '../quota/quota-policy';
 import { RowPermissionService } from '../permission/row-permission.service';
@@ -1844,6 +1845,44 @@ export class ChatService {
             );
             if (!reSafety.ok) {
               const cause = reSafety.reason ?? msgs.filterSafetyFailed;
+              await this.triggerLogError(
+                sqlLogId,
+                'GENERATE_SQL_WITH_PERMISSIONS',
+                roundDetail(),
+              );
+              const finalError = yield* this.onSqlRejected(
+                sqlFailures,
+                sqlRounds,
+                cfg.retryMaxRounds,
+                // the MERGED sql is what was rejected
+                {
+                  stage: 'filter',
+                  sql: filterResult.sql,
+                  error: cause,
+                  cause,
+                },
+                msgs,
+              );
+              if (finalError !== null) {
+                yield* this.fail(record.id, finalError);
+                return;
+              }
+              continue;
+            }
+            // Verify every row-permission fragment survived the LLM merge —
+            // deleted, OR-wrapped or dead-path fragments mean the filter was
+            // silently dropped. Known limitation: a legitimate but unusually
+            // rewritten merge can be false-rejected here, costing one extra
+            // LLM round per false rejection.
+            const fragVerify = verifyFilterFragments(
+              filterResult.sql,
+              filters,
+              engine,
+            );
+            if (!fragVerify.ok) {
+              const cause = `${msgs.filterFragmentGone} (${fragVerify.failures
+                .map((f) => `${f.table}:${f.reason}`)
+                .join(', ')})`;
               await this.triggerLogError(
                 sqlLogId,
                 'GENERATE_SQL_WITH_PERMISSIONS',

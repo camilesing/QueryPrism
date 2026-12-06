@@ -4911,6 +4911,55 @@ describe('ChatService row-permission filter deep arms', () => {
     );
   });
 
+  it('executes the merged SQL when every fragment survives the merge', async () => {
+    const m = makeService();
+    happyMocks(m);
+    m.rowPermissionService.isNormalUser.mockReturnValue(true);
+    m.rowPermissionService.getRowFilters.mockResolvedValue([
+      { table: 'users', filter: '(`age` > 18)' },
+    ]);
+    const merged = "SELECT * FROM users WHERE age > 18 AND status = 'A'";
+    m.generatorService.generateFilter.mockReturnValue(
+      asyncFrom<LlmGenEvent>([
+        { type: 'result', data: { success: true, sql: merged } },
+      ]),
+    );
+    const events = await run(1, () =>
+      collect(m.service.runPipeline(1, '查询')),
+    );
+    expect(m.datasourceService.execSql).toHaveBeenCalledWith(1, merged);
+    expect(events.filter((e) => e.type === 'sql-retry')).toHaveLength(0);
+  });
+
+  it('rejects the merged SQL when a fragment is dropped from it', async () => {
+    const m = makeService();
+    happyMocks(m);
+    retryRounds(m, 1);
+    m.rowPermissionService.isNormalUser.mockReturnValue(true);
+    m.rowPermissionService.getRowFilters.mockResolvedValue([
+      { table: 'users', filter: '(`age` > 18)' },
+    ]);
+    const dropped = "SELECT * FROM users WHERE status = 'A'";
+    m.generatorService.generateFilter.mockReturnValue(
+      asyncFrom<LlmGenEvent>([
+        { type: 'result', data: { success: true, sql: dropped } },
+      ]),
+    );
+    const events = await run(1, () =>
+      collect(m.service.runPipeline(1, '查询')),
+    );
+    // The fragment-free merged SQL is never executed.
+    expect(m.datasourceService.execSql).not.toHaveBeenCalled();
+    const retry = events.find((e) => e.type === 'sql-retry');
+    expect(retry?.data).toMatchObject({ stage: 'filter', round: 1 });
+    expect(String(retry?.data?.error)).toContain(
+      '行权限过滤片段未出现在合并后的 SQL 中',
+    );
+    expect(events.find((e) => e.type === 'error')?.data.content).toContain(
+      '已重试 1 轮仍失败：行权限过滤片段未出现在合并后的 SQL 中',
+    );
+  });
+
   it('fails the record when the re-generated filtered SQL fails re-safety', async () => {
     const m = makeService();
     happyMocks(m);
