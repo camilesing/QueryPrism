@@ -170,6 +170,17 @@ The full resource list is in the [API design notes](AGENTS.md#api-design).
 - `DELETE /api/v1/chat/:id` - Delete a chat session
 - `POST /api/v1/chat/question` - Send a question; SQL and the chart stream back as SSE
 
+### MCP Server (`/api/v1/mcp`)
+
+QueryPrism exposes a stateless MCP server (Streamable HTTP, `POST` only) that an external agent can query with a per-integration token. To connect a client:
+
+1. As a workspace admin, open `/#/app-integration/mcp`, create an integration and copy its token (`qp_<accessKey>.<secret>`). The same capability is available at `/api/v1/system/mcp-integration`.
+2. Add an MCP server to the client with URL `<origin>/api/v1/mcp` and header `Authorization: Bearer <token>`.
+3. Call `list_datasources` → `list_tables` / `describe_table` → `ask_question`. When `ask_question` answers `needs_clarification: true`, re-call it with `clarify_record_id` + `clarify_round` and one of `clarify_table_ids` / `clarify_text` / `clarify_skip`.
+4. Optional: `return_img: true` adds a PNG image block for bar/column/line/pie charts (needs `g2-ssr` on port 3001; omitted when unreachable).
+
+Tool schemas, the two-phase flow and every error message are documented in [`mcp-connector/SKILL.md`](mcp-connector/SKILL.md); machine-readable copies live in [`mcp-connector/mcp.json`](mcp-connector/mcp.json) and [`mcp-connector/connector.json`](mcp-connector/connector.json). Requests run as the admin who created the integration, and MCP-origin chats skip row-permission filters by design — treat the token as an admin credential.
+
 ## Data Model
 
 - **Datasource**: datasource connection configuration

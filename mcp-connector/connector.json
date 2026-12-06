@@ -1,0 +1,47 @@
+{
+  "id": "queryprism-mcp",
+  "name": "QueryPrism",
+  "version": "1.0.0",
+  "description": "QueryPrism workspace connector: ask natural-language questions over the workspace's databases and get SQL, rows and charts back over MCP.",
+  "category": "data-analytics",
+  "provider": "self-hosted",
+  "transport": "streamable-http",
+  "endpoint": "{QUERYPRISM_ORIGIN}/api/v1/mcp",
+  "request": {
+    "method": "POST",
+    "contentType": "application/json",
+    "body": "JSON-RPC 2.0 (initialize | tools/list | tools/call)",
+    "stateless": true
+  },
+  "auth": {
+    "type": "bearer",
+    "header": "Authorization",
+    "value": "Bearer {QUERYPRISM_MCP_TOKEN}",
+    "tokenFormat": "qp_<32-hex accessKey>.<64-hex secret>",
+    "tokenScope": "one token per MCP integration; an integration belongs to one workspace",
+    "tokenIssuer": "workspace admin (#/app-integration/mcp, or /api/v1/system/mcp-integration)",
+    "tokenRotation": "PATCH /api/v1/system/mcp-integration/secret/{id} returns a new token; the old one stops working immediately",
+    "runsAs": "the workspace admin who created the integration (user id = created_by)"
+  },
+  "capabilities": {
+    "tools": [
+      "list_datasources",
+      "list_tables",
+      "describe_table",
+      "list_models",
+      "start_chat",
+      "ask_question"
+    ],
+    "resources": false,
+    "prompts": false
+  },
+  "agentSkill": "./SKILL.md",
+  "serviceManifest": "./mcp.json",
+  "limits": {
+    "questionRequired": "question, unless clarify_record_id is set",
+    "rowCap": "rows come back capped by the workspace quota.max_rows setting; data.truncated=true marks a capped result",
+    "retryRounds": "a rejected SQL is regenerated up to the workspace retry.max_rounds setting (default 4) inside ONE ask_question call",
+    "chartImage": "PNG, only when return_img=true, chart_type is not 'table' and there are rows; omitted when the renderer is unreachable",
+    "httpErrors": "401 bad/missing token (JSON-RPC code -32001), 400 unparsable body (-32700), 500 unexpected failure (-32603)"
+  }
+}

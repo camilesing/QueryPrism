@@ -1,0 +1,184 @@
+{
+  "name": "queryprism",
+  "version": "1.0.0",
+  "description": "QueryPrism workspace MCP server: list datasources, tables and models, then ask natural-language questions that return SQL, rows and a chart config.",
+  "protocol": {
+    "type": "mcp",
+    "transport": "streamable-http",
+    "stateless": true,
+    "endpoint": "/api/v1/mcp",
+    "method": "POST",
+    "note": "One JSON-RPC 2.0 request per HTTP call. No session id is issued, and GET/DELETE are not served; send initialize, tools/list and tools/call as ordinary POST requests."
+  },
+  "authentication": {
+    "type": "bearer",
+    "header": "Authorization",
+    "scheme": "Bearer",
+    "tokenFormat": "qp_<32-hex accessKey>.<64-hex secret>",
+    "issuedBy": "A workspace admin, on the MCP integration page (#/app-integration/mcp) or through /api/v1/system/mcp-integration (POST creates, PATCH secret/:id rotates)."
+  },
+  "tools": [
+    {
+      "name": "list_datasources",
+      "summary": "Datasources available to this integration.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {}
+      },
+      "result": {
+        "datasources": [
+          {
+            "id": "integer",
+            "name": "string",
+            "description": "string | null",
+            "type": "string",
+            "status": "string",
+            "table_count": "integer"
+          }
+        ]
+      }
+    },
+    {
+      "name": "list_tables",
+      "summary": "Tables of one datasource (name, comment, checked).",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "datasource_id": { "type": "integer", "minimum": 1 }
+        },
+        "required": ["datasource_id"]
+      },
+      "result": {
+        "datasource_id": "integer",
+        "tables": [
+          {
+            "id": "integer",
+            "table_name": "string",
+            "table_comment": "string | null",
+            "checked": "boolean"
+          }
+        ]
+      }
+    },
+    {
+      "name": "describe_table",
+      "summary": "One table's comment and its columns (name, type, comment, primary key).",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "datasource_id": { "type": "integer", "minimum": 1 },
+          "table_name": { "type": "string", "minLength": 1 }
+        },
+        "required": ["datasource_id", "table_name"]
+      },
+      "result": {
+        "datasource_id": "integer",
+        "table": {
+          "id": "integer",
+          "table_name": "string",
+          "table_comment": "string | null",
+          "checked": "boolean"
+        },
+        "fields": [
+          {
+            "field_name": "string",
+            "field_type": "string",
+            "field_comment": "string | null",
+            "is_primary_key": "boolean",
+            "checked": "boolean"
+          }
+        ]
+      }
+    },
+    {
+      "name": "list_models",
+      "summary": "AI models mapped to this workspace; ids are valid ask_question model_id values.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {}
+      },
+      "result": {
+        "models": [
+          {
+            "id": "integer",
+            "name": "string",
+            "base_model": "string",
+            "supplier": "string",
+            "weight": "integer"
+          }
+        ]
+      }
+    },
+    {
+      "name": "start_chat",
+      "summary": "Start a chat session in this workspace (origin: MCP).",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "datasource_id": { "type": "integer", "minimum": 1 },
+          "title": { "type": "string" }
+        }
+      },
+      "result": {
+        "chat_id": "integer"
+      }
+    },
+    {
+      "name": "ask_question",
+      "summary": "Ask a natural-language question, or answer a clarification (two-phase flow).",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "question": { "type": "string", "minLength": 1 },
+          "chat_id": { "type": "integer", "minimum": 1 },
+          "datasource_id": { "type": "integer", "minimum": 1 },
+          "lang": { "type": "string" },
+          "model_id": { "type": "integer", "minimum": 1 },
+          "return_img": { "type": "boolean" },
+          "clarify_record_id": { "type": "integer", "minimum": 1 },
+          "clarify_round": { "type": "integer", "minimum": 1 },
+          "clarify_table_ids": {
+            "type": "array",
+            "items": { "type": "integer", "minimum": 1 }
+          },
+          "clarify_text": { "type": "string" },
+          "clarify_skip": { "type": "boolean" }
+        }
+      },
+      "result": {
+        "oneOf": [
+          {
+            "record_id": "integer | null",
+            "sql": "string | null",
+            "brief": "string | null",
+            "data": {
+              "columns": ["string"],
+              "rows": [["array of row values, aligned with columns"]],
+              "truncated": "boolean"
+            },
+            "chart_type": "string | null",
+            "chart_config": "object | null"
+          },
+          {
+            "needs_clarification": true,
+            "record_id": "integer",
+            "round": "integer",
+            "question": "string",
+            "candidates": [
+              {
+                "table_id": "integer",
+                "table_name": "string",
+                "comment": "string",
+                "meaning": "string (optional)"
+              }
+            ],
+            "max_select": "integer",
+            "reason": "string (optional, LLM need_clarify pauses only)",
+            "suggested_table_ids": ["integer (optional, advisory)"],
+            "hint": "string"
+          }
+        ]
+      }
+    }
+  ]
+}
