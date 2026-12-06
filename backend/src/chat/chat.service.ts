@@ -1808,7 +1808,33 @@ export class ChatService {
             }
             continue;
           }
-          if (filterResult && filterResult.success && filterResult.sql) {
+          // Fail closed on unusable merge results — unparseable output (null)
+          // or a success without SQL. Falling through would execute the
+          // pre-merge SQL, i.e. row permissions silently off. Known
+          // limitation: an unusable merge costs one retry round even when the
+          // next merge attempt would have succeeded.
+          if (!filterResult || !filterResult.sql) {
+            const msg = msgs.filterMergeUnusable;
+            await this.triggerLogError(
+              sqlLogId,
+              'GENERATE_SQL_WITH_PERMISSIONS',
+              roundDetail(),
+            );
+            const finalError = yield* this.onSqlRejected(
+              sqlFailures,
+              sqlRounds,
+              cfg.retryMaxRounds,
+              // the merge failed — the SQL to fix is the one BEFORE the merge
+              { stage: 'filter', sql, error: msg, cause: msg },
+              msgs,
+            );
+            if (finalError !== null) {
+              yield* this.fail(record.id, finalError);
+              return;
+            }
+            continue;
+          }
+          {
             // Re-safety the LLM-merged SQL — it could hallucinate new tables
             // or alter structure. Same allowedTables as the original SQL.
             const reSafety = this.sqlSafety.validate(
@@ -1850,7 +1876,6 @@ export class ChatService {
             });
             yield { type: 'sql', data: { content: sql } };
           }
-          // filterResult null (unparseable) → fall through with original SQL
         }
       }
 

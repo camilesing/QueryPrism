@@ -20,6 +20,9 @@ export interface ChatMessages {
   sqlEmpty: string;
   sqlSafetyFailed: string;
   filterGenFailed: string;
+  /** The filter merge result was unparseable or succeeded without SQL —
+   *  unusable, so the unfiltered SQL must NOT be executed (fail closed). */
+  filterMergeUnusable: string;
   filterSafetyFailed: string;
   sqlExecFailed: (detail: string) => string;
   /** SQL retry loop: a regeneration round is starting. `cause` is the
@@ -57,6 +60,7 @@ const ZH_CN: ChatMessages = {
   sqlEmpty: 'SQL 为空',
   sqlSafetyFailed: 'SQL 安全校验失败',
   filterGenFailed: '行权限过滤条件生成失败',
+  filterMergeUnusable: '行权限合并结果不可用，已拒绝执行未过滤的 SQL',
   filterSafetyFailed: '行权限 SQL 安全校验失败',
   sqlExecFailed: (detail) => `SQL 执行失败: ${detail}`,
   sqlRetry: (round, max, cause) =>
@@ -93,6 +97,8 @@ const EN: ChatMessages = {
   sqlEmpty: 'SQL is empty',
   sqlSafetyFailed: 'SQL safety check failed',
   filterGenFailed: 'Row-permission filter generation failed',
+  filterMergeUnusable:
+    'Row-permission merge produced an unusable result; unfiltered SQL was rejected',
   filterSafetyFailed: 'Row-permission SQL safety check failed',
   sqlExecFailed: (detail) => `SQL execution failed: ${detail}`,
   sqlRetry: (round, max, cause) =>
