@@ -251,6 +251,9 @@ export class GeneratorService {
       // Default 4 when unset (e.g. fire-and-forget
       // cache-warmer which doesn't pass a count).
       articles_number: String(ctx.articlesNumber ?? 4),
+      // Current server time — the anchor for relative time expressions
+      // in the question ("today", "last month", YTD).
+      current_datetime: renderCurrentDatetime(),
       // The per-table WHERE fragments (JSON-stringified) for generateFilter.
       filter: ctx.filter ?? '',
       // The runtime-matched custom-prompt body (empty when no
@@ -356,6 +359,28 @@ function parseSelectDsResult(text: string): SelectDsResult | null {
  *  A missing or non-boolean success is a failure (fail closed): the caller
  *  must not execute SQL whose row-permission merge cannot be trusted. */
 /** Result of the optional intent cross-check. */
+/** Current local date/time rendered for the generate_sql prompt — the
+ *  anchor the model needs to resolve relative time expressions ("today",
+ *  "last month", YTD) against real dates instead of guessing.
+ *  Known limitation: it carries the SERVER's timezone, which may differ
+ *  from the user's; the SQL still executes in the database session's
+ *  timezone, so time-zone-sensitive filters should verify both. */
+export function renderCurrentDatetime(now = new Date()): string {
+  const pad = (n: number) => String(n).padStart(2, '0');
+  const date = `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(
+    now.getDate(),
+  )}`;
+  const weekday = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'][
+    now.getDay()
+  ];
+  const time = `${pad(now.getHours())}:${pad(now.getMinutes())}`;
+  const off = -now.getTimezoneOffset();
+  const sign = off >= 0 ? '+' : '-';
+  const abs = Math.abs(off);
+  const tz = `UTC${sign}${pad(Math.floor(abs / 60))}:${pad(abs % 60)}`;
+  return `${date} (${weekday}) ${time}, ${tz}`;
+}
+
 export interface IntentCheckResult {
   /** false when the parser could not produce a usable verdict. */
   success: boolean;

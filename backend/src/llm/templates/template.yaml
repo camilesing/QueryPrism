@@ -30,6 +30,11 @@ generate_sql: |
   ## Table Sample Data
   {sample_data}
 
+  ## Current Time
+  The anchor for relative time expressions (today, this week, last month,
+  YTD). Resolve them against this timestamp, not your training data.
+  {current_datetime}
+
   ## Question
   {question}
 
