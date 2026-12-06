@@ -335,14 +335,15 @@ function parseSelectDsResult(text: string): SelectDsResult | null {
 
 /** Parse the generateFilter LLM response. The filter template
  *  returns `{"success":true,"sql":"..."}` or `{"success":false,"message":
- *  "..."}`. A null result (unparseable) is treated as failure-with-empty-sql
- *  so the caller falls back to the original SQL rather than executing nothing. */
+ *  "..."}`. A null result (unparseable) means the merge output is unusable.
+ *  A missing or non-boolean success is a failure (fail closed): the caller
+ *  must not execute SQL whose row-permission merge cannot be trusted. */
 function parseFilterResult(text: string): FilterGenResult | null {
   const j = extractNestedJson(text);
   if (!j || typeof j !== 'object') return null;
   const o = j as Record<string, unknown>;
   return {
-    success: typeof o.success === 'boolean' ? o.success : true,
+    success: o.success === true,
     sql: asString(o.sql),
     message: asString(o.message) || undefined,
   };

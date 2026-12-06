@@ -610,11 +610,26 @@ describe('GeneratorService parser arm sweep', () => {
   });
 
   // ---- parseFilterResult -----------------------------------------------------
-  it('generateFilter defaults success to true and drops empty message', async () => {
+  it('generateFilter requires an explicit boolean success', async () => {
+    // A missing success used to default to true, which made an unusable merge
+    // result pass and execute SQL without row-permission filters.
     const events = await run([{ content: '{"sql":"SELECT 1"}' }], (g) =>
       g.generateFilter(ctx({ sql: 'SELECT 1' })),
     );
-    expect(result(events)).toEqual({ success: true, sql: 'SELECT 1' });
+    expect(result(events)).toEqual({ success: false, sql: 'SELECT 1' });
+  });
+
+  it('generateFilter treats a non-boolean success as a failure', async () => {
+    for (const raw of [
+      '{"success":"true","sql":"SELECT 1"}',
+      '{"success":1,"sql":"SELECT 1"}',
+      '{"success":null,"sql":"SELECT 1"}',
+    ]) {
+      const events = await run([{ content: raw }], (g) =>
+        g.generateFilter(ctx({ sql: 'SELECT 1' })),
+      );
+      expect(result(events)).toEqual({ success: false, sql: 'SELECT 1' });
+    }
   });
 
   it('generateFilter carries a failure message through', async () => {

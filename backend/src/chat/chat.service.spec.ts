@@ -4823,9 +4823,10 @@ describe('ChatService runCore deep arms (sql result shapes / clarify budget / me
 describe('ChatService row-permission filter deep arms', () => {
   beforeEach(() => setI18n(createTestI18n()));
 
-  it('folds filter reasoning/content/usage into the sql log and keeps the original SQL on a null filter result', async () => {
+  it('fails closed on a null filter result instead of running the unfiltered SQL', async () => {
     const m = makeService();
     happyMocks(m);
+    retryRounds(m, 0);
     m.rowPermissionService.isNormalUser.mockReturnValue(true);
     m.rowPermissionService.getRowFilters.mockResolvedValue([
       { table: 'users', filter: '(`age` > 18)' },
@@ -4848,46 +4849,66 @@ describe('ChatService row-permission filter deep arms', () => {
       collect(m.service.runPipeline(1, '查询')),
     );
 
-    // Null filterResult (unparseable) → fall through with the ORIGINAL SQL.
-    expect(m.datasourceService.execSql).toHaveBeenCalledWith(
-      1,
-      'SELECT * FROM users',
+    // Null filterResult (unparseable) → fail closed, NO execution at all.
+    expect(m.datasourceService.execSql).not.toHaveBeenCalled();
+    expect(events.some((e) => e.type === 'error')).toBe(true);
+    expect(events.find((e) => e.type === 'error')!.data.content).toBe(
+      '行权限合并结果不可用，已拒绝执行未过滤的 SQL',
     );
-    expect(events.filter((e) => e.type === 'sql')).toHaveLength(1);
-    // Filter reasoning/content fold into the same sql log row; the filter
-    // usage fills in because generateSql emitted none.
+    // Filter reasoning/content still fold into the same sql log row; the
+    // filter usage fills in because generateSql emitted none.
     expect(m.prisma.chatLog.update).toHaveBeenCalledWith(
       expect.objectContaining({
         data: expect.objectContaining({
           reasoningContent: 'thinkingmerging',
           tokenUsage: usage,
+          error: true,
+          operate: 'GENERATE_SQL_WITH_PERMISSIONS',
         }),
       }),
     );
   });
 
-  it('keeps the original SQL when the filter re-gen succeeds without SQL text', async () => {
+  it('rejects and retries when the filter merge succeeds without SQL text', async () => {
     const m = makeService();
     happyMocks(m);
+    retryRounds(m, 1);
     m.rowPermissionService.isNormalUser.mockReturnValue(true);
     m.rowPermissionService.getRowFilters.mockResolvedValue([
       { table: 'users', filter: '(`age` > 18)' },
     ]);
-    m.generatorService.generateFilter.mockReturnValue(
-      asyncFrom<LlmGenEvent>([
-        { type: 'result', data: { success: true, sql: '' } },
-      ]),
-    );
+    const emptyMerge = asyncFrom<LlmGenEvent>([
+      { type: 'result', data: { success: true, sql: '' } },
+    ]);
+    m.generatorService.generateFilter
+      .mockReturnValueOnce(emptyMerge)
+      .mockReturnValueOnce(emptyMerge);
 
     const events = await run(1, () =>
       collect(m.service.runPipeline(1, '查询')),
     );
 
-    expect(m.datasourceService.execSql).toHaveBeenCalledWith(
-      1,
-      'SELECT * FROM users',
+    // The unfiltered SQL is never executed; both rounds are rejected.
+    expect(m.datasourceService.execSql).not.toHaveBeenCalled();
+    const retry = events.find((e) => e.type === 'sql-retry');
+    expect(retry?.data).toEqual({
+      round: 1,
+      max_rounds: 1,
+      stage: 'filter',
+      error: '行权限合并结果不可用，已拒绝执行未过滤的 SQL',
+      msg: '正在重新生成 SQL（第 1/1 轮）：行权限合并结果不可用，已拒绝执行未过滤的 SQL',
+    });
+    expect(events.some((e) => e.type === 'error')).toBe(true);
+    expect(events.find((e) => e.type === 'error')!.data.content).toBe(
+      '已重试 1 轮仍失败：行权限合并结果不可用，已拒绝执行未过滤的 SQL',
     );
-    expect(events.filter((e) => e.type === 'sql')).toHaveLength(1);
+    // the feedback fed back is the one BEFORE the merge
+    const retryPrompt = m.generatorService.generateSql.mock.calls[1][0] as {
+      sqlFeedback?: string;
+    };
+    expect(retryPrompt.sqlFeedback).toContain(
+      '<sql>\nSELECT * FROM users\n</sql>\n<error>行权限合并结果不可用，已拒绝执行未过滤的 SQL</error>',
+    );
   });
 
   it('fails the record when the re-generated filtered SQL fails re-safety', async () => {
