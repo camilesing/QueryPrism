@@ -1,4 +1,5 @@
 import {
+  ArrayMaxSize,
   IsArray,
   IsBoolean,
   IsIn,
@@ -6,6 +7,7 @@ import {
   IsOptional,
   IsString,
   IsNotEmpty,
+  MaxLength,
   Min,
   ValidateNested,
 } from 'class-validator';
@@ -90,4 +92,75 @@ export class SemanticReviewDto {
   @IsOptional()
   @IsString()
   review_note?: string;
+}
+
+/** Body for `POST /system/semantic/propose`. */
+export class SemanticProposeDto {
+  @IsInt()
+  @Min(1)
+  datasource_id!: number;
+
+  @IsString()
+  @IsNotEmpty()
+  @MaxLength(200)
+  table_name!: string;
+}
+
+/** One accepted suggestion in `POST /system/semantic/propose/accept`. */
+export class SemanticProposalItemDto {
+  @IsInt()
+  @Min(1)
+  datasource_id!: number;
+
+  @IsString()
+  @IsNotEmpty()
+  @MaxLength(200)
+  table_name!: string;
+
+  @IsString()
+  @IsNotEmpty()
+  @MaxLength(200)
+  field_name!: string;
+
+  @IsIn(['role', 'enum', 'metric'])
+  kind!: 'role' | 'enum' | 'metric';
+
+  @IsOptional()
+  @IsIn(['metric', 'dimension', 'time', 'other'])
+  role?: string;
+
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(500)
+  @IsString({ each: true })
+  enum_values?: string[];
+
+  /** Field semantics need a meaning; defaults to the column comment. */
+  @IsOptional()
+  @IsString()
+  @MaxLength(500)
+  meaning?: string;
+
+  @IsOptional()
+  @IsIn(['WORKSPACE', 'GLOBAL', 'PERSONAL'])
+  scope?: 'WORKSPACE' | 'GLOBAL' | 'PERSONAL';
+
+  @IsOptional()
+  @IsString()
+  @IsNotEmpty()
+  @MaxLength(200)
+  metric_name?: string;
+
+  @IsOptional()
+  @IsIn(['SUM', 'AVG', 'MAX', 'MIN', 'COUNT', 'COUNT_DISTINCT'])
+  aggregation?: string;
+}
+
+/** Body for `POST /system/semantic/propose/accept`. */
+export class SemanticProposalAcceptDto {
+  @IsArray()
+  @ArrayMaxSize(200)
+  @ValidateNested({ each: true })
+  @Type(() => SemanticProposalItemDto)
+  items!: SemanticProposalItemDto[];
 }

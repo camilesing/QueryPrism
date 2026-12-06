@@ -1,5 +1,7 @@
 import { Module } from '@nestjs/common';
 import { SemanticController } from './semantic.controller';
+import { SemanticProposalController } from './semantic-proposal.controller';
+import { SemanticProposalService } from './semantic-proposal.service';
 import { SemanticService } from './semantic.service';
 import { SemanticImportService } from './semantic-import.service';
 import { MetricController } from './metric.controller';
@@ -21,13 +23,19 @@ import { RegressionTriggerModule } from '../regression/regression-trigger.module
 // asymmetry keeps this graph acyclic).
 @Module({
   imports: [AuthModule, DatasourceModule, RegressionTriggerModule],
-  controllers: [SemanticController, MetricController, StandardController],
+  controllers: [
+    SemanticController,
+    MetricController,
+    StandardController,
+    SemanticProposalController,
+  ],
   providers: [
     SemanticService,
     SemanticImportService,
     MetricService,
     DataStandardService,
     MetricImportService,
+    SemanticProposalService,
   ],
   exports: [
     SemanticService,

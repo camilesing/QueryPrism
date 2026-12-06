@@ -239,7 +239,28 @@
     "collect_enum_pick_ds": "请先选择数据源",
     "collect_enum_none": "该数据源没有可采集的维度字段",
     "collect_enum_done": "已采集 {0} 个字段的枚举",
-    "collect_enum_partial": "已采集 {0} 个，跳过 {1} 个（高基数/无权限/表缺失）"
+    "collect_enum_partial": "已采集 {0} 个，跳过 {1} 个（高基数/无权限/表缺失）",
+    "suggestions": "建议",
+    "suggest": {
+      "title": "待确认建议",
+      "datasource": "数据源",
+      "table": "数据表",
+      "generate": "生成建议",
+      "empty": "选择一张表并生成建议，查看候选的字段角色、枚举值域和原子指标。在接受之前不会写入任何内容。",
+      "generated": "采样 {rows} 行，得到 {n} 条建议",
+      "field": "字段",
+      "kind": "类型",
+      "kinds": { "role": "角色", "enum": "枚举", "metric": "指标" },
+      "value": "建议内容",
+      "meaning": "业务含义",
+      "meaning_ph": "角色/枚举必填",
+      "reason": "理由",
+      "confidence": "置信度",
+      "accept_selected": "接受所选（{n}）",
+      "ignore_selected": "忽略所选（{n}）",
+      "done": "已接受 {n} 条建议",
+      "partial": "接受 {ok} 条，失败 {failed} 条——首个错误：{first}"
+    }
   },
   "metric": {
     "menu_title": "指标体系",

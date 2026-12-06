@@ -1,4 +1,5 @@
 <script lang="ts" setup>
+import SuggestionPanel from './SuggestionPanel.vue'
 import { computed, onMounted, reactive, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { ElMessage, ElMessageBox } from 'element-plus-secondary'
@@ -31,7 +32,7 @@ import icon_searchOutline_outlined from '@/assets/svg/icon_search-outline_outlin
  *  cross-layer proposals, and per-entity version history. */
 const { t } = useI18n()
 
-const activeTab = ref<'table' | 'field' | 'approval'>('table')
+const activeTab = ref<'table' | 'field' | 'approval' | 'suggest'>('table')
 const loading = ref(false)
 const rows = ref<SemanticRow[]>([])
 const datasources = ref<Array<{ id: number; name: string }>>([])
@@ -360,7 +361,7 @@ function switchApprovalBox(box: 'pending' | 'mine') {
 
 function switchTab(tab: string | number) {
   if (tab === 'approval') searchRequests()
-  else search(1)
+  else if (tab !== 'suggest') search(1)
 }
 
 function review(row: SemanticChangeRequestRow, approve: boolean) {
@@ -400,10 +401,11 @@ function payloadSummary(row: SemanticChangeRequestRow): string {
       <el-tab-pane :label="t('semantic.table_semantics')" name="table" />
       <el-tab-pane :label="t('semantic.field_semantics')" name="field" />
       <el-tab-pane :label="t('semantic.approvals')" name="approval" />
+      <el-tab-pane :label="t('semantic.suggestions')" name="suggest" />
     </el-tabs>
 
     <!-- entity tabs -->
-    <template v-if="activeTab !== 'approval'">
+    <template v-if="activeTab === 'table' || activeTab === 'field'">
       <div class="toolbar">
         <el-select
           v-model="scopeFilter"
@@ -540,8 +542,14 @@ function payloadSummary(row: SemanticChangeRequestRow): string {
       </div>
     </template>
 
+    <SuggestionPanel
+      v-if="activeTab === 'suggest'"
+      :datasource-id="dsFilter"
+      @accepted="search(1)"
+    />
+
     <!-- approval tab -->
-    <template v-else>
+    <template v-if="activeTab === 'approval'">
       <el-radio-group :model-value="approvalBox" @change="(v: any) => switchApprovalBox(v)">
         <el-radio-button value="pending">{{ t('semantic.pending_box') }}</el-radio-button>
         <el-radio-button value="mine">{{ t('semantic.mine_box') }}</el-radio-button>

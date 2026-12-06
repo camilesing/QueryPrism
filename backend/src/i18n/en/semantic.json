@@ -17,5 +17,16 @@
   "enum_table_missing": "Skipped: table no longer exists in the datasource",
   "enum_field_missing": "Skipped: field no longer exists in the datasource",
   "enum_high_cardinality": "Skipped: more than {{max}} distinct values — not a low-cardinality dimension",
-  "enum_query_failed": "Skipped: sampling failed ({{reason}})"
+  "enum_query_failed": "Skipped: sampling failed ({{reason}})",
+  "table_not_in_datasource": "Table {{name}} is not part of this datasource",
+  "suggest_meaning_required": "Type a meaning for {{field}} before accepting it",
+  "suggest_no_fields": "Table {{name}} has no field metadata yet — sync the datasource first",
+  "suggest_reason": {
+    "time_values": "{{ratio}} of the sampled values are dates",
+    "boolean_flags": "{{ratio}} of the sampled values are booleans",
+    "categorical_text": "only {{count}} distinct values ({{ratio}} unique) in the sample",
+    "numeric_additive": "{{ratio}} numeric, non-negative with repeated values — {{aggregation}} looks additive",
+    "numeric_average": "{{ratio}} numeric — {{aggregation}} is the safer aggregate",
+    "unique_identifier": "{{ratio}} unique — looks like an identifier, not an analytical column"
+  }
 }

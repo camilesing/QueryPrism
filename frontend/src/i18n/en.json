@@ -239,7 +239,28 @@
     "collect_enum_pick_ds": "Select a datasource first",
     "collect_enum_none": "No eligible dimension fields for this datasource",
     "collect_enum_done": "Collected enums for {0} fields",
-    "collect_enum_partial": "Collected {0}, skipped {1} (high cardinality / no authority / missing table)"
+    "collect_enum_partial": "Collected {0}, skipped {1} (high cardinality / no authority / missing table)",
+    "suggestions": "Suggestions",
+    "suggest": {
+      "title": "Pending suggestions",
+      "datasource": "Datasource",
+      "table": "Table",
+      "generate": "Generate suggestions",
+      "empty": "Pick a table and generate suggestions to see candidate field roles, enum domains and metrics. Nothing is written until you accept it.",
+      "generated": "{n} suggestions from {rows} sampled rows",
+      "field": "Field",
+      "kind": "Type",
+      "kinds": { "role": "Role", "enum": "Enum", "metric": "Metric" },
+      "value": "Suggestion",
+      "meaning": "Meaning",
+      "meaning_ph": "Required for roles / enums",
+      "reason": "Reason",
+      "confidence": "Confidence",
+      "accept_selected": "Accept selected ({n})",
+      "ignore_selected": "Ignore selected ({n})",
+      "done": "{n} suggestions accepted",
+      "partial": "{ok} accepted, {failed} failed — first error: {first}"
+    }
   },
   "metric": {
     "menu_title": "Metric System",

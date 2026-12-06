@@ -103,6 +103,56 @@ export const semanticApi = {
    *  may edit directly. Rate-limited per datasource. */
   collectEnum: (datasourceId: number) =>
     request.post<EnumCollectSummary>(`/system/semantic/collect_enum/${datasourceId}`),
+  /** On-demand field-role / enum / metric suggestions for one table
+   *  (workspace admins); accept goes through the normal governance path. */
+  propose: (datasourceId: number, tableName: string) =>
+    request.post<ProposalResult>('/system/semantic/propose', {
+      datasource_id: datasourceId,
+      table_name: tableName,
+    }),
+  acceptProposals: (items: ProposalAcceptItem[]) =>
+    request.post<ProposalAcceptResult>('/system/semantic/propose/accept', { items }),
+}
+
+/** One field-role / enum / metric suggestion (snake wire). */
+export interface ProposalSuggestion {
+  kind: 'role' | 'enum' | 'metric'
+  field: string
+  role?: string
+  confidence: number
+  reason: string
+  enum_values?: string[]
+  metric?: { name: string; aggregation: string }
+}
+
+export interface ProposalResult {
+  datasource_id: number
+  table_name: string
+  sampled_rows: number
+  suggestions: ProposalSuggestion[]
+}
+
+export interface ProposalAcceptItem {
+  datasource_id: number
+  table_name: string
+  field_name: string
+  kind: 'role' | 'enum' | 'metric'
+  role?: string
+  enum_values?: string[]
+  meaning?: string
+  scope?: 'WORKSPACE' | 'GLOBAL' | 'PERSONAL'
+  metric_name?: string
+  aggregation?: string
+}
+
+interface ProposalAcceptBase {
+  field_name: string
+  kind: string
+}
+
+export interface ProposalAcceptResult {
+  accepted: Array<ProposalAcceptBase & { applied: boolean; id?: number; request_id?: number }>
+  failed: Array<ProposalAcceptBase & { error: string }>
 }
 
 /** Per-field outcome of one collectEnum run (snake wire). */
