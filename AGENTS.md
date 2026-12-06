@@ -11,6 +11,7 @@ Monorepo with independent projects — no monorepo workspace. Use **pnpm for `ba
 - `backend/g2-ssr/` — standalone G2 chart→PNG microservice (port 3001), NOT part of the Nest build
 - `backend/prisma/` — schema + migrations; `backend/docs/postgres.md` — PostgreSQL/pgvector details
 - `docs/` — one-off rename/upgrade notes and review plans
+- `mcp-connector/` — MCP client connector pack: `mcp.json` (service + tool manifest), `connector.json` (connector metadata), `SKILL.md` (agent-facing guide: tools, two-phase clarify, errors, quota/retries). Keep it in step with `backend/src/mcp/`
 
 ## Backend
 

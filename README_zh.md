@@ -166,6 +166,17 @@ npm run preview
 - `DELETE /api/v1/chat/:id` - 删除聊天会话
 - `POST /api/v1/chat/question` - 发送问题；SQL 与图表以 SSE 流式返回
 
+### MCP 服务（`/api/v1/mcp`）
+
+QueryPrism 内置无状态的 MCP 服务（Streamable HTTP，仅 `POST`），外部 Agent 凭每个集成独立的 token 访问。客户端接入步骤：
+
+1. 以工作空间管理员身份打开 `/#/app-integration/mcp`，新建集成并复制 token（形如 `qp_<accessKey>.<secret>`）。同样的能力也有 HTTP 接口：`/api/v1/system/mcp-integration`。
+2. 在客户端新增一个 MCP 服务，地址填 `<origin>/api/v1/mcp`，请求头带上 `Authorization: Bearer <token>`。
+3. 依次调用 `list_datasources` → `list_tables` / `describe_table` → `ask_question`。当 `ask_question` 返回 `needs_clarification: true` 时，带上 `clarify_record_id` 与 `clarify_round`，并从 `clarify_table_ids` / `clarify_text` / `clarify_skip` 三选一再次调用。
+4. 可选：`return_img: true` 会为柱状图、折线图、饼图追加一个 PNG 图片块（需要 3001 端口的 `g2-ssr`，不可达时自动省略）。
+
+工具入参、两段式澄清流程和全部错误信息见 [`mcp-connector/SKILL.md`](mcp-connector/SKILL.md)，机器可读的清单在 [`mcp-connector/mcp.json`](mcp-connector/mcp.json) 与 [`mcp-connector/connector.json`](mcp-connector/connector.json)。请求以创建该集成的管理员身份执行，且 MCP 来源的对话按设计跳过行权限过滤——请把 token 当作管理员凭据保管。
+
 ## 数据库模型
 
 - **Datasource**: 数据源配置信息
