@@ -2182,14 +2182,9 @@ describe('ChatService Phase 5b (analysis / predict / quick-cmd / reads)', () => 
   it('stays quiet when every cited number exists in the result rows', async () => {
     const m = makeService();
     happyMocks(m);
-    m.prisma.chatRecord.findFirst.mockResolvedValue(
-      sourceRecord({
-        sqlExecResult: {
-          columns: ['id', 'name', 'amount'],
-          rows: [[1, '张三', 12500.5]],
-        },
-      }),
-    );
+    const res = { columns: ['id', 'amount'], rows: [[1, 12500.5]] };
+    const rec = sourceRecord({ sqlExecResult: res });
+    m.prisma.chatRecord.findFirst.mockResolvedValue(rec);
     m.generatorService.generateAnalysis.mockReturnValue(
       asyncFrom<LlmGenEvent>([
         { type: 'result', data: { analysis: '销售额 12500.5 元' } },

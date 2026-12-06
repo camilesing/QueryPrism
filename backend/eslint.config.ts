@@ -90,7 +90,7 @@ export default tseslint.config(
   },
   {
     files: ['src/chat/chat.service.spec.ts'],
-    rules: { 'max-lines': ['error', { max: 7633 }] },
+    rules: { 'max-lines': ['error', { max: 7630 }] },
   },
   {
     files: ['src/datasource/datasource.service.ts'],
