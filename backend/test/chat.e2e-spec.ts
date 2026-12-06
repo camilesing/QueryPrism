@@ -1044,3 +1044,234 @@ describe('Chat SSE §110 custom_prompt (e2e)', () => {
     }
   });
 });
+
+/** The column-permission runtime gate: a normal user's generated SQL that
+ *  references a column whose column-rule entry has enable=false must be
+ *  rejected and never executed; an admin bypasses the gate entirely. */
+describe('Chat SSE column-permission gate (e2e)', () => {
+  let app: INestApplication<App>;
+  let adminToken: string;
+  let userToken: string; // non-admin (id != 1)
+  let prisma: PrismaService;
+  let rulesId: number | null;
+  let nonAdminAccount: string;
+  let execSqlCalls: number;
+
+  beforeEach(async () => {
+    const uniq = `col${Date.now()}${Math.floor(Math.random() * 1e6)}`;
+    nonAdminAccount = `e2e-${uniq}`;
+    rulesId = null;
+    execSqlCalls = 0;
+    const moduleFixture: TestingModule = await Test.createTestingModule({
+      imports: [AppModule],
+    })
+      .overrideProvider(GeneratorService)
+      .useValue({
+        selectDatasource: () =>
+          asyncFrom<LlmGenEvent>([
+            { type: 'result', data: { datasourceId: 1 } },
+          ]),
+        // Always references the denied column `salary`, so every retry round
+        // is rejected too and the run ends in the column-gate error.
+        generateSql: () =>
+          asyncFrom<LlmGenEvent>([
+            {
+              type: 'result',
+              data: {
+                success: true,
+                sql: 'SELECT u.id, u.salary FROM users u',
+                tables: ['users'],
+                chartType: 'table',
+                brief: '用户列表',
+              },
+            },
+          ]),
+        generateFilter: () =>
+          asyncFrom<LlmGenEvent>([
+            {
+              type: 'result',
+              data: { success: true, sql: 'SELECT u.id FROM users u' },
+            },
+          ]),
+        generateChart: () =>
+          asyncFrom<LlmGenEvent>([
+            {
+              type: 'result',
+              data: { chartType: 'table', config: { type: 'table' } },
+            },
+          ]),
+        generateAnalysis: () =>
+          asyncFrom<LlmGenEvent>([
+            { type: 'result', data: { analysis: '分析' } },
+          ]),
+        generatePredict: () =>
+          asyncFrom<LlmGenEvent>([
+            { type: 'result', data: { predict: '趋势', predictData: [] } },
+          ]),
+        generateGuessQuestion: () =>
+          asyncFrom<LlmGenEvent>([
+            { type: 'result', data: { questions: ['q1'] } },
+          ]),
+      })
+      .overrideProvider(AiQuestionService)
+      .useValue({
+        buildForSelectDatasource: () => ({ engine: 'MySQL' }),
+        buildSqlContext: () => ({ engine: 'MySQL' }),
+        buildForResult: () => ({ engine: 'MySQL' }),
+        buildFilterContext: () => ({
+          engine: 'MySQL',
+          sql: 'SELECT * FROM users',
+          filter: '[]',
+        }),
+      })
+      .overrideProvider(DatasourceService)
+      .useValue({
+        findAll: () =>
+          Promise.resolve([
+            { id: 1, name: 'fake-ds', description: null, type: 'mysql' },
+          ]),
+        // table id=1 (`users`) with fields id=1 (`id`) and id=20 (`salary`) —
+        // the seeded DsPermission.tableId and permission field names bind to
+        // these.
+        findOne: () =>
+          Promise.resolve({
+            id: 1,
+            name: 'fake-ds',
+            type: 'mysql',
+            tables: [
+              {
+                id: 1,
+                tableName: 'users',
+                checked: true,
+                fields: [
+                  { id: 1, fieldName: 'id' },
+                  { id: 20, fieldName: 'salary' },
+                ],
+              },
+            ],
+          }),
+        execSql: () => {
+          execSqlCalls += 1;
+          return Promise.resolve({ columns: ['id'], rows: [[1]] });
+        },
+        recallTables: () => Promise.resolve([]),
+      })
+      .overrideProvider(SqlSafetyService)
+      .useValue({
+        validate: () => ({ ok: true, tables: [] }),
+        extractTableNames: () => ['users'],
+      })
+      .compile();
+
+    app = moduleFixture.createNestApplication();
+    app.setGlobalPrefix('api/v1');
+    await app.init();
+    prisma = app.get(PrismaService);
+
+    adminToken = await login(app);
+    await request(app.getHttpServer())
+      .post('/api/v1/user')
+      .set(TOKEN_HEADER, adminToken)
+      .send({
+        account: nonAdminAccount,
+        password: 'Init1234!',
+        email: `${nonAdminAccount}@e2e.test`,
+        name: 'ColumnGate E2E',
+        oid: 1,
+        oid_list: [1],
+        status: 1,
+      });
+    const loginRes = await request(app.getHttpServer())
+      .post('/api/v1/login/access-token')
+      .send({ username: nonAdminAccount, password: 'Init1234!' });
+    userToken = (loginRes.body as ApiEnvelope<{ access_token: string }>).data
+      .access_token;
+
+    const naUser = await prisma.user.findFirst({
+      where: { account: nonAdminAccount },
+    });
+    const naId = naUser!.id;
+    // Column rule on table id=1: whitelist enables only `id`; `salary` stays
+    // enable=false → denied.
+    const rules = await prisma.dsRules.create({
+      data: {
+        oid: 1,
+        name: `e2e-col-${uniq}`,
+        userList: [naId],
+        permissions: {
+          create: [
+            {
+              name: 'deny-salary',
+              type: 'column',
+              tableId: 1,
+              expressionTree: null,
+              permissions: JSON.stringify([
+                {
+                  field_id: 1,
+                  field_name: 'id',
+                  field_comment: '',
+                  enable: true,
+                },
+                {
+                  field_id: 20,
+                  field_name: 'salary',
+                  field_comment: '',
+                  enable: false,
+                },
+              ]),
+            },
+          ],
+        },
+      },
+    });
+    rulesId = rules.id;
+  });
+
+  afterEach(async () => {
+    if (rulesId != null) {
+      await prisma.dsRules
+        .delete({ where: { id: rulesId } })
+        .catch(() => undefined);
+    }
+    if (nonAdminAccount) {
+      await prisma.user
+        .deleteMany({ where: { account: nonAdminAccount } })
+        .catch(() => undefined);
+    }
+    await app.close();
+  });
+
+  function startChatWith(token: string): Promise<number> {
+    return request(app.getHttpServer())
+      .post('/api/v1/chat/start')
+      .set(TOKEN_HEADER, token)
+      .send({ datasource: 1 })
+      .then((r) => (r.body as ApiEnvelope<{ id: number }>).data.id);
+  }
+
+  it('rejects SQL referencing a denied column and never executes', async () => {
+    const chatId = await startChatWith(userToken);
+    const res = await request(app.getHttpServer())
+      .post('/api/v1/chat/question')
+      .set(TOKEN_HEADER, userToken)
+      .send({ chat_id: chatId, question: '查询用户' });
+    expect(res.status).toBe(200);
+    // Every round re-generates the same offending SQL; the final error names
+    // the denied column and no execution ever happened.
+    expect(res.text).toContain('引用了无权限的列');
+    expect(res.text).toContain('salary');
+    expect(execSqlCalls).toBe(0);
+  });
+
+  it('lets the admin through the gate (rule does not apply)', async () => {
+    const chatId = await startChatWith(adminToken);
+    const res = await request(app.getHttpServer())
+      .post('/api/v1/chat/question')
+      .set(TOKEN_HEADER, adminToken)
+      .send({ chat_id: chatId, question: '查询用户' });
+    expect(res.status).toBe(200);
+    // Admin bypasses column permissions: the pipeline executes the SQL.
+    expect(res.text).not.toContain('引用了无权限的列');
+    expect(execSqlCalls).toBeGreaterThan(0);
+  });
+});

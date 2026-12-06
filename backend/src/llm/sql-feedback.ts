@@ -11,7 +11,12 @@
 // MAX_FEEDBACK_ERROR_CHARS UTF-16 code units, so the cut can split a
 // surrogate pair; the block grows with every round (bounded by
 // retry.max_rounds).
-export type SqlRetryStage = 'generate' | 'safety' | 'filter' | 'execute';
+export type SqlRetryStage =
+  | 'generate'
+  | 'safety'
+  | 'filter'
+  | 'column'
+  | 'execute';
 
 /** One rejected SQL attempt. `sql` is '' when the model returned no SQL. */
 export interface RejectedSqlAttempt {
@@ -34,6 +39,7 @@ const STAGE_LABELS: Record<SqlRetryStage, string> = {
   generate: 'no usable SQL returned',
   safety: 'rejected by safety check',
   filter: 'rejected while applying row permissions',
+  column: 'references columns the user may not query',
   execute: 'failed at execution',
 };
 

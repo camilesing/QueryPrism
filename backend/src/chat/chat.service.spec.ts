@@ -97,10 +97,11 @@ type AiQuestionServiceMock = Omit<
 
 type RowPermissionServiceMock = Omit<
   RowPermissionService,
-  'isNormalUser' | 'getRowFilters'
+  'isNormalUser' | 'getRowFilters' | 'getColumnPermissions'
 > & {
   isNormalUser: jest.Mock;
   getRowFilters: jest.Mock;
+  getColumnPermissions: jest.Mock;
 };
 
 function makeService() {
@@ -164,9 +165,11 @@ function makeService() {
   // RowPermissionService — isNormalUser defaults false so the happy-path
   // admin (test user id=1) bypasses the filter step (getRowFilters never
   // called). Per-test overrides flip isNormalUser→true + seed getRowFilters.
+  // getColumnPermissions defaults to an empty deny list (no column rules).
   const rowPermissionService = {
     isNormalUser: jest.fn(() => false),
     getRowFilters: jest.fn().mockResolvedValue([]),
+    getColumnPermissions: jest.fn().mockResolvedValue([]),
   } as unknown as RowPermissionServiceMock;
 
   const sqlSafety = {
@@ -4909,6 +4912,98 @@ describe('ChatService row-permission filter deep arms', () => {
     expect(retryPrompt.sqlFeedback).toContain(
       '<sql>\nSELECT * FROM users\n</sql>\n<error>行权限合并结果不可用，已拒绝执行未过滤的 SQL</error>',
     );
+  });
+  it('rejects SQL referencing a denied column and fails when the budget is 0', async () => {
+    const m = makeService();
+    happyMocks(m);
+    retryRounds(m, 0);
+    m.rowPermissionService.isNormalUser.mockReturnValue(true);
+    m.rowPermissionService.getColumnPermissions.mockResolvedValue([
+      { table: 'users', denied: ['salary'] },
+    ]);
+    m.generatorService.generateSql.mockReturnValue(
+      asyncFrom<LlmGenEvent>([
+        {
+          type: 'result',
+          data: { success: true, sql: 'SELECT u.salary FROM users u' },
+        },
+      ]),
+    );
+
+    const events = await run(1, () =>
+      collect(m.service.runPipeline(1, '查询')),
+    );
+
+    expect(m.datasourceService.execSql).not.toHaveBeenCalled();
+    const err = events.find((e) => e.type === 'error');
+    expect(err?.data.content).toBe(
+      '引用了无权限的列（users.salary），已拒绝执行',
+    );
+  });
+
+  it('rejects SELECT * when the referenced table denies any column', async () => {
+    const m = makeService();
+    happyMocks(m);
+    retryRounds(m, 0);
+    m.rowPermissionService.isNormalUser.mockReturnValue(true);
+    m.rowPermissionService.getColumnPermissions.mockResolvedValue([
+      { table: 'users', denied: ['salary'] },
+    ]);
+    m.generatorService.generateSql.mockReturnValue(
+      asyncFrom<LlmGenEvent>([
+        { type: 'result', data: { success: true, sql: 'SELECT * FROM users' } },
+      ]),
+    );
+
+    const events = await run(1, () =>
+      collect(m.service.runPipeline(1, '查询')),
+    );
+
+    expect(m.datasourceService.execSql).not.toHaveBeenCalled();
+    expect(events.find((e) => e.type === 'error')?.data.content).toContain(
+      'users.*',
+    );
+  });
+
+  it('retries and executes once the next round avoids the denied column', async () => {
+    const m = makeService();
+    happyMocks(m);
+    retryRounds(m, 1);
+    m.rowPermissionService.isNormalUser.mockReturnValue(true);
+    m.rowPermissionService.getColumnPermissions.mockResolvedValue([
+      { table: 'users', denied: ['salary'] },
+    ]);
+    m.generatorService.generateSql
+      .mockReturnValueOnce(
+        asyncFrom<LlmGenEvent>([
+          {
+            type: 'result',
+            data: { success: true, sql: 'SELECT u.salary FROM users u' },
+          },
+        ]),
+      )
+      .mockReturnValueOnce(
+        asyncFrom<LlmGenEvent>([
+          {
+            type: 'result',
+            data: { success: true, sql: 'SELECT u.id FROM users u' },
+          },
+        ]),
+      );
+
+    const events = await run(1, () =>
+      collect(m.service.runPipeline(1, '查询')),
+    );
+
+    const retry = events.find((e) => e.type === 'sql-retry');
+    expect(retry?.data).toMatchObject({ stage: 'column', round: 1 });
+    // the second (clean) round executed
+    expect(m.datasourceService.execSql).toHaveBeenCalledTimes(1);
+    expect(m.datasourceService.execSql).toHaveBeenCalledWith(
+      1,
+      'SELECT u.id FROM users u',
+    );
+    expect(events.some((e) => e.type === 'error')).toBe(false);
   });
 
   it('executes the merged SQL when every fragment survives the merge', async () => {
