@@ -15,7 +15,7 @@
 // DEFAULT intent.* switches, not a deployment's saved parameters.
 import * as fs from 'fs';
 import * as path from 'path';
-import { flagContradictoryNumbers } from '../chat/analysis-number-check';
+import { checkAnswerConsistency } from '../chat/answer-consistency';
 import { chatMessages } from '../chat/chat-messages';
 import { PIPELINE_GATE_IDS } from '../chat/pipeline-gates';
 import { SqlSafetyService } from '../chat/sql-safety.service';
@@ -47,6 +47,9 @@ interface AnswerCaseFile {
   analysis: string;
   rows: unknown[][];
   expect: 'pass' | 'flagged';
+  /** The persisted `truncated` flag of the result — a capped result has no
+   *  trustworthy column sums, so they stay out of the comparable pool. */
+  truncated?: boolean;
 }
 
 function readCases<T extends { id: string }>(file: string): T[] {
@@ -134,11 +137,14 @@ export function loadAnswerSuite(): EvalSuite {
     cases: cases.map((c) => ({
       name: c.id,
       run: () => {
-        const flagged = flagContradictoryNumbers(c.analysis, c.rows).length > 0;
+        const report = checkAnswerConsistency(c.analysis, c.rows, {
+          truncated: c.truncated === true,
+        });
         return {
-          pass: flagged === (c.expect === 'flagged'),
-          verdict: flagged ? 'flagged' : 'pass',
+          pass: report.flagged === (c.expect === 'flagged'),
+          verdict: report.flagged ? 'flagged' : 'pass',
           expected: c.expect,
+          reasons: report.reasons,
         };
       },
     })),

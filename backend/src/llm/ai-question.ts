@@ -94,6 +94,12 @@ export interface AiModelQuestion {
    *  the generate_sql template's `{sql_feedback}` placeholder; rendered by
    *  `renderSqlFeedback` (llm/sql-feedback.ts). */
   sqlFeedback?: string;
+
+  /** Rewrite-once round of `generate_analysis` (`analysis.rewrite_once`):
+   *  the answer-consistency flag rendered by `renderConsistencyFeedback`
+   *  (chat/answer-consistency.ts). Server-authored; the quoted figure is a
+   *  bare number token. Consumed by the `{consistency_feedback}` placeholder. */
+  consistencyFeedback?: string;
 }
 
 // --- generator result types -----------------------------------------------

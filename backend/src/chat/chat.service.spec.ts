@@ -2126,7 +2126,11 @@ describe('ChatService Phase 5b (analysis / predict / quick-cmd / reads)', () => 
     );
     expect(m.prisma.chatRecord.update).toHaveBeenCalledWith({
       where: { id: 100 },
-      data: { analysis: '这是分析' },
+      data: {
+        analysis: '这是分析',
+        // persisted next to the text: nothing to check (no figure in it)
+        analysisCheck: expect.objectContaining({ flagged: false, reasons: [] }),
+      },
     });
     expect(m.prisma.chatLog.create).toHaveBeenCalledTimes(1);
     // ANALYSIS operate tag + error=false (startLog INSERT)
@@ -2139,8 +2143,9 @@ describe('ChatService Phase 5b (analysis / predict / quick-cmd / reads)', () => 
         }),
       }),
     );
-    // endLog UPDATE writes the accumulated reasoning + endedAt.
-    expect(m.prisma.chatLog.update).toHaveBeenCalledTimes(1);
+    // endLog UPDATE writes the accumulated reasoning + endedAt; the second
+    // UPDATE tags the row with its consistency report (execution details)
+    expect(m.prisma.chatLog.update).toHaveBeenCalledTimes(2);
     expect(m.prisma.chatLog.update).toHaveBeenCalledWith(
       expect.objectContaining({
         where: { id: 1 },
@@ -2150,12 +2155,18 @@ describe('ChatService Phase 5b (analysis / predict / quick-cmd / reads)', () => 
         }),
       }),
     );
+    expect(m.prisma.chatLog.update).toHaveBeenCalledWith({
+      where: { id: 1 },
+      data: {
+        detail: { consistency: expect.objectContaining({ flagged: false }) },
+      },
+    });
     expect(m.audit.record).toHaveBeenCalledWith(
       expect.objectContaining({ detail: '生成分析' }),
     );
   });
 
-  it('emits an info frame when the analysis cites numbers absent from the rows', async () => {
+  it('emits a consistency info frame when the analysis headline is absent from the rows', async () => {
     const m = makeService();
     happyMocks(m);
     m.prisma.chatRecord.findFirst.mockResolvedValue(sourceRecord());
@@ -2165,21 +2176,35 @@ describe('ChatService Phase 5b (analysis / predict / quick-cmd / reads)', () => 
       ]),
     );
     const events = await run(1, () => collect(m.service.runAnalysis(1, 100)));
-    const warn = events
-      .filter((e) => e.type === 'info')
-      .map((e) => e.data.msg)
-      .find((msg) => msg.includes('未在查询结果中出现'));
-    expect(warn).toBeDefined();
-    // The analysis itself is persisted unchanged — the flag is advisory.
-    expect(m.prisma.chatRecord.update).toHaveBeenCalledWith(
-      expect.objectContaining({
-        where: { id: 100 },
-        data: { analysis: '总销售额为 88888 元' },
-      }),
+    const frame = events.find(
+      (e) => e.type === 'info' && e.data.kind === 'consistency',
     );
+    expect(frame?.data.msg).toBe(
+      '回答中的某个数字与查询结果不一致，请以表格为准',
+    );
+    expect(frame?.data.check).toMatchObject({
+      kind: 'analysis',
+      flagged: true,
+      reasons: ['headline_mismatch'],
+      headline: { raw: '88888', value: 88888 },
+      matched: null,
+    });
+    // The analysis itself is persisted unchanged — the flag is advisory.
+    expect(m.prisma.chatRecord.update).toHaveBeenCalledWith({
+      where: { id: 100 },
+      data: {
+        analysis: '总销售额为 88888 元',
+        analysisCheck: expect.objectContaining({
+          flagged: true,
+          reasons: ['headline_mismatch'],
+        }),
+      },
+    });
+    // rewrite_once is OFF by default: exactly one generate_analysis call
+    expect(m.generatorService.generateAnalysis).toHaveBeenCalledTimes(1);
   });
 
-  it('stays quiet when every cited number exists in the result rows', async () => {
+  it('stays quiet when the analysis headline exists in the result rows', async () => {
     const m = makeService();
     happyMocks(m);
     const res = { columns: ['id', 'amount'], rows: [[1, 12500.5]] };
@@ -2191,11 +2216,20 @@ describe('ChatService Phase 5b (analysis / predict / quick-cmd / reads)', () => 
       ]),
     );
     const events = await run(1, () => collect(m.service.runAnalysis(1, 100)));
-    const warn = events
-      .filter((e) => e.type === 'info')
-      .map((e) => e.data.msg)
-      .find((msg) => msg.includes('未在查询结果中出现'));
-    expect(warn).toBeUndefined();
+    expect(
+      events.filter((e) => e.type === 'info' && e.data.kind === 'consistency'),
+    ).toEqual([]);
+    expect(m.prisma.chatRecord.update).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: {
+          analysis: '销售额 12500.5 元',
+          analysisCheck: expect.objectContaining({
+            flagged: false,
+            matched: { by: 'cell', value: 12500.5 },
+          }),
+        },
+      }),
+    );
   });
 
   it('runPredict streams reasoning + parsed prose, never the raw JSON envelope', async () => {
@@ -2223,6 +2257,10 @@ describe('ChatService Phase 5b (analysis / predict / quick-cmd / reads)', () => 
         // duplicate predictContent after reload).
         predict: '预测中',
         predictContent: '上升趋势',
+        predictCheck: expect.objectContaining({
+          kind: 'predict',
+          flagged: false,
+        }),
         predictData: [{ label: 'x', value: 1 }],
       },
     });
@@ -2237,8 +2275,9 @@ describe('ChatService Phase 5b (analysis / predict / quick-cmd / reads)', () => 
         }),
       }),
     );
-    // endLog UPDATE writes the accumulated reasoning + endedAt.
-    expect(m.prisma.chatLog.update).toHaveBeenCalledTimes(1);
+    // endLog UPDATE writes the accumulated reasoning + endedAt; the second
+    // one tags the row with the predict consistency report.
+    expect(m.prisma.chatLog.update).toHaveBeenCalledTimes(2);
     expect(m.prisma.chatLog.update).toHaveBeenCalledWith(
       expect.objectContaining({
         where: { id: 1 },
@@ -4288,7 +4327,12 @@ describe('ChatService analysis / predict edges', () => {
     expect(types(events)).toContain('predict-success');
     expect(m.prisma.chatRecord.update).toHaveBeenCalledWith({
       where: { id: 100 },
-      data: { predict: null, predictContent: '平稳', predictData: [] },
+      data: {
+        predict: null,
+        predictContent: '平稳',
+        predictCheck: expect.objectContaining({ flagged: false }),
+        predictData: [],
+      },
     });
   });
 

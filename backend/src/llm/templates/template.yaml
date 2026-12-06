@@ -96,7 +96,7 @@ generate_analysis: |
 
   ## Query Result (JSON)
   {sql_result}
-
+  {consistency_feedback}
   ## Rules
   - Explain the key findings in plain {lang} markdown.
   - Highlight trends, outliers, totals, and caveats.

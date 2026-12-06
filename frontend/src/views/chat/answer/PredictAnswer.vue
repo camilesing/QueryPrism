@@ -2,8 +2,10 @@
 import BaseAnswer from './BaseAnswer.vue'
 import { Chat, chatApi, ChatInfo, type ChatMessage, ChatRecord } from '@/api/chat.ts'
 import { computed, nextTick, onBeforeUnmount, onMounted, ref } from 'vue'
+import { useI18n } from 'vue-i18n'
 import MdComponent from '@/views/chat/component/MdComponent.vue'
 import ChartBlock from '@/views/chat/chat-block/ChartBlock.vue'
+const { t } = useI18n()
 
 const props = withDefaults(
   defineProps<{
@@ -165,7 +167,13 @@ const sendMessage = async () => {
                 _currentChat.value.records[index.value].id = data.id
                 break
               case 'info':
-                console.info(data.msg)
+                // `kind: 'consistency'` carries the answer-consistency report
+                // of the predict prose: keep it on the record for the banner.
+                if (data.kind === 'consistency' && data.check) {
+                  _currentChat.value.records[index.value].predict_check = data.check
+                } else {
+                  console.info(data.msg)
+                }
                 break
               case 'error':
                 currentRecord.error = data.content
@@ -286,6 +294,15 @@ defineExpose({ sendMessage, index: () => index.value, chatList: () => _chatList,
 
 <template>
   <BaseAnswer v-if="message" :message="message" :reasoning-name="['predict']" :loading="_loading">
+    <el-alert
+      v-if="message.record?.predict_check?.flagged"
+      class="sql-retry"
+      :title="t('chat.analysis_inconsistent')"
+      type="warning"
+      :closable="false"
+      show-icon
+      style="margin-top: 12px"
+    />
     <MdComponent :message="message.record?.predict_content" style="margin-top: 12px" />
     <ChartBlock
       v-if="message.record?.predict_data?.length > 0 && message.record?.data"

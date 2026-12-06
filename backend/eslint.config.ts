@@ -90,7 +90,9 @@ export default tseslint.config(
   },
   {
     files: ['src/chat/chat.service.spec.ts'],
-    rules: { 'max-lines': ['error', { max: 7630 }] },
+    // 7630 → 7674 (item 10): the analysis/predict tests now assert the
+    // persisted consistency report and the two ChatLog updates.
+    rules: { 'max-lines': ['error', { max: 7674 }] },
   },
   {
     files: ['src/datasource/datasource.service.ts'],

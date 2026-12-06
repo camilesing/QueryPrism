@@ -23,6 +23,7 @@
 //   - `finish` / `analysis_finish` / `predict-success` / `predict-failed` /
 //     `predict_finish` carry an empty payload `{}`.
 import type { SqlGateId, SqlRetryStage } from '../llm/sql-feedback';
+import type { ConsistencyReport } from './answer-consistency';
 export interface ChatSseEventMap {
   id: { id: number };
   regenerate_record_id: { regenerate_record_id: number };
@@ -56,7 +57,13 @@ export interface ChatSseEventMap {
   };
   'chart-result': { content?: string; reasoning_content?: string };
   chart: { content: string };
-  'analysis-result': { content?: string; reasoning_content?: string };
+  /** `reset: true` opens a rewrite round: the client drops the analysis
+   *  text it has collected so far and replaces it with what follows. */
+  'analysis-result': {
+    content?: string;
+    reasoning_content?: string;
+    reset?: boolean;
+  };
   analysis_finish: Record<string, never>;
   'predict-result': { content?: string; reasoning_content?: string };
   'predict-success': Record<string, never>;
@@ -98,7 +105,9 @@ export interface ChatSseEventMap {
     reason?: string;
     suggested_table_ids?: number[];
   };
-  info: { msg: string };
+  /** `kind: 'consistency'` carries the persisted answer-consistency report
+   *  (chat/answer-consistency.ts) so the client can show the banner live. */
+  info: { msg: string; kind?: 'consistency'; check?: ConsistencyReport };
   brief: { brief: string };
   error: { content: string };
   finish: Record<string, never>;

@@ -2,7 +2,9 @@
 import BaseAnswer from './BaseAnswer.vue'
 import { Chat, chatApi, ChatInfo, type ChatMessage, ChatRecord } from '@/api/chat.ts'
 import { computed, nextTick, onBeforeUnmount, ref } from 'vue'
+import { useI18n } from 'vue-i18n'
 import MdComponent from '@/views/chat/component/MdComponent.vue'
+const { t } = useI18n()
 const props = withDefaults(
   defineProps<{
     chatList?: Array<ChatInfo>
@@ -161,13 +163,30 @@ const sendMessage = async () => {
                 _currentChat.value.records[index.value].id = data.id
                 break
               case 'info':
-                console.info(data.msg)
+                // `kind: 'consistency'` carries the answer-consistency report
+                // (a figure in this answer is not in the result rows): keep it
+                // on the record so the banner shows live and after reload.
+                if (data.kind === 'consistency' && data.check) {
+                  _currentChat.value.records[index.value].analysis_check = data.check
+                } else {
+                  console.info(data.msg)
+                }
                 break
               case 'error':
                 currentRecord.error = data.content
                 emits('error', currentRecord.id)
                 break
               case 'analysis-result':
+                // `reset` opens a rewrite round (analysis.rewrite_once): the
+                // text collected so far is replaced by what follows.
+                if (data.reset) {
+                  analysis_answer = ''
+                  analysis_answer_thinking = ''
+                  _currentChat.value.records[index.value].analysis = ''
+                  _currentChat.value.records[index.value].analysis_thinking = ''
+                  _currentChat.value.records[index.value].analysis_check = null
+                  break
+                }
                 // reasoning/content events each carry only their own field;
                 // appending the missing one would concatenate literal "undefined"
                 if (data.content) {
@@ -222,6 +241,15 @@ defineExpose({ sendMessage, index: () => index.value, chatList: () => _chatList.
     :reasoning-name="['analysis_thinking']"
     :loading="_loading"
   >
+    <el-alert
+      v-if="message.record?.analysis_check?.flagged"
+      class="sql-retry"
+      :title="t('chat.analysis_inconsistent')"
+      type="warning"
+      :closable="false"
+      show-icon
+      style="margin-top: 12px"
+    />
     <MdComponent :message="message.record?.analysis" style="margin-top: 12px" />
     <slot></slot>
     <template #tool>

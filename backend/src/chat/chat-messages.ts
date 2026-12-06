@@ -89,8 +89,7 @@ const ZH_CN: ChatMessages = {
     `正在重新生成 SQL（第 ${round}/${max} 轮）：${cause}`,
   sqlRetryExhausted: (rounds, cause) => `已重试 ${rounds} 轮仍失败：${cause}`,
   analysisNoResult: '分析生成未返回结果',
-  analysisNumbersFlagged:
-    '提示：分析中引用的部分数字未在查询结果中出现，请以结果数据为准',
+  analysisNumbersFlagged: '回答中的某个数字与查询结果不一致，请以表格为准',
   predictNoResult: '预测生成未返回结果',
   secondaryNoResult: '该记录缺少SQL执行结果，无法分析',
   quickCmdMissingId: (cmd) => `请指定记录ID，如 /${cmd} 100`,
@@ -147,7 +146,7 @@ const EN: ChatMessages = {
     `Still failing after ${rounds} retry round(s): ${cause}`,
   analysisNoResult: 'Analysis returned no result',
   analysisNumbersFlagged:
-    'Note: some numbers cited in the analysis do not appear in the query result — trust the result data',
+    'A figure in this answer does not match the query result — trust the table',
   predictNoResult: 'Prediction returned no result',
   secondaryNoResult: 'The record has no SQL result to analyze yet',
   quickCmdMissingId: (cmd) => `Specify a record id, e.g. /${cmd} 100`,

@@ -146,7 +146,9 @@
     "llm_timezone_ph": "Server time zone",
     "retry_settings": "SQL retry (self-correction)",
     "retry_max_rounds": "SQL retry max rounds",
-    "retry_max_rounds_hint": "When the LLM's SQL is rejected (no SQL returned, safety check, row-permission merge or execution error), feed the error back and regenerate — at most this many rounds per question (recommended 4). 0 disables retries; each round is a full LLM call charged to the character budget"
+    "retry_max_rounds_hint": "When the LLM's SQL is rejected (no SQL returned, safety check, row-permission merge or execution error), feed the error back and regenerate — at most this many rounds per question (recommended 4). 0 disables retries; each round is a full LLM call charged to the character budget",
+    "analysis_rewrite_once": "Rewrite a flagged analysis once",
+    "analysis_rewrite_once_hint": "When the answer-consistency check flags an analysis (a figure not in the result, or a refusal although rows exist), re-run the analysis ONCE with the flag as feedback and keep the rewrite. Off by default; a rewrite is one more LLM call charged to the character budget"
   },
   "prompt": {
     "default_password": "Default password:{msg}",
@@ -1126,6 +1128,18 @@
     "clarify_answered_text": "supplement: {0}",
     "clarify_answered_skip": "skipped narrowing",
     "data_truncated": "Row cap reached — the data below may be incomplete",
+    "analysis_inconsistent": "A figure in this answer does not match the query result — trust the table",
+    "consistency": {
+      "flagged": "Figures inconsistent",
+      "rewritten": "Inconsistent → rewritten",
+      "passed": "Figures verified",
+      "tip_no_figure": "No figure in this answer to verify",
+      "tip_matched": "Headline figure {raw} matches a {by} of the result",
+      "tip_mismatch": "Headline figure {raw} is not in the query result",
+      "tip_refusal": "Declined to answer although the result has rows",
+      "by_cell": "cell",
+      "by_column_sum": "column total"
+    },
     "gate": {
       "generate_sql_unusable": "The model returned no usable SQL",
       "safety_unparsable": "The SQL could not be parsed, so the safety check could not pass it",

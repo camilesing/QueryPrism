@@ -5,7 +5,7 @@ import gou_icon from '@/assets/svg/gou_icon.svg'
 import icon_error from '@/assets/svg/icon_error.svg'
 import icon_database_colorful from '@/assets/svg/icon_database_colorful.svg'
 import icon_alarm_clock_colorful from '@/assets/svg/icon_alarm-clock_colorful.svg'
-import { chatApi, type ChatLogHistory } from '@/api/chat.ts'
+import { chatApi, type ChatLogHistory, type ConsistencyReport } from '@/api/chat.ts'
 import { useI18n } from 'vue-i18n'
 import { isMobile } from '@/utils/utils'
 import { debounce } from 'lodash-es'
@@ -31,6 +31,34 @@ const gateText = (gateId: string, gateError?: string) => {
   const text = t(key)
   const desc = text === key ? gateId : text
   return gateError ? `${desc} — ${gateError}` : desc
+}
+
+/** An ANALYSIS / PREDICT_DATA step carries its answer-consistency report:
+ *  `flagged` (a figure is not in the result / refused with rows), `rewritten`
+ *  (the rewrite-once round produced this text) or verified. */
+const consistencyLabel = (c: ConsistencyReport) =>
+  c.flagged ? (c.rewritten ? 'rewritten' : 'flagged') : 'passed'
+const consistencyText = (c: ConsistencyReport) => {
+  const parts: string[] = []
+  if (!c.headline) {
+    parts.push(t('chat.consistency.tip_no_figure'))
+  } else {
+    if (c.matched) {
+      parts.push(
+        t('chat.consistency.tip_matched', {
+          raw: c.headline.raw,
+          by: t(`chat.consistency.by_${c.matched.by}`),
+        })
+      )
+    }
+    if (c.reasons.includes('headline_mismatch')) {
+      parts.push(t('chat.consistency.tip_mismatch', { raw: c.headline.raw }))
+    }
+  }
+  if (c.reasons.includes('refused_with_data')) {
+    parts.push(t('chat.consistency.tip_refusal'))
+  }
+  return parts.join('；')
 }
 const dialogFormVisible = ref(false)
 const expandIds = ref<any>([])
@@ -117,6 +145,25 @@ defineExpose({
             >
               <el-tag size="small" type="info" style="margin-left: 6px">
                 {{ ele.gate_id }}
+              </el-tag>
+            </el-tooltip>
+            <el-tooltip
+              v-if="ele.consistency"
+              :content="consistencyText(ele.consistency)"
+              placement="top"
+            >
+              <el-tag
+                size="small"
+                :type="
+                  !ele.consistency.flagged
+                    ? 'success'
+                    : ele.consistency.rewritten
+                      ? 'warning'
+                      : 'danger'
+                "
+                style="margin-left: 6px"
+              >
+                {{ t(`chat.consistency.${consistencyLabel(ele.consistency)}`) }}
               </el-tag>
             </el-tooltip>
           </div>

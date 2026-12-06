@@ -73,7 +73,14 @@ import { QuotaExceededError, QuotaService } from '../quota/quota.service';
 import { countChars, countMessageChars } from '../quota/quota-policy';
 import { RowPermissionService } from '../permission/row-permission.service';
 import type { ChatSseEvent } from './chat-sse-event';
-import { flagContradictoryNumbers } from './analysis-number-check';
+import {
+  checkAnswer,
+  consistencyInfo,
+  rewriteAnalysisOnce,
+  streamSecondary,
+  toDetailJson,
+  type SecondaryStreamDeps,
+} from './secondary-stream';
 import {
   toChatLogHistorySnake,
   type ChatLogHistorySnake,
@@ -182,6 +189,30 @@ export class ChatService {
     private readonly config: ConfigService,
     private readonly quota: QuotaService,
   ) {}
+
+  /** Collaborators chat/secondary-stream.ts runs on (streamSecondary /
+   *  rewriteAnalysisOnce) — see that module. */
+  private get secondary(): SecondaryStreamDeps {
+    return {
+      generate: (ctx, modelId, kind) =>
+        kind === 'ANALYSIS'
+          ? this.generatorService.generateAnalysis(ctx, modelId)
+          : this.generatorService.generatePredict(ctx, modelId),
+      charge: (gen) => this.withQuotaCharge(gen),
+      startLog: (recordId, operate) => this.startLog(recordId, operate),
+      endLog: (logId, opts) => this.endLog(logId, opts),
+      triggerLogError: (logId) => this.triggerLogError(logId),
+      appendAiMessage: (preStream, content) =>
+        this.appendAiMessage(preStream, content),
+      tagLog: async (logId, report) => {
+        await this.prisma.chatLog.update({
+          where: { id: logId },
+          data: { detail: toDetailJson({ consistency: report }) },
+        });
+      },
+      warn: (message) => this.logger.warn(message),
+    };
+  }
 
   // --- pipeline ----------------------------------------------------------
 
@@ -729,65 +760,53 @@ export class ChatService {
         return;
       }
       yield { type: 'info', data: { msg: msgs.generateAnalysis } };
-      let analysis: AnalysisResult | null = null;
       const logId = await this.startLog(rid, 'ANALYSIS');
-      let reasoning = '';
-      let preStream: SerializedMessage[] | undefined;
-      let content = '';
-      let tokenUsage: TokenUsage | undefined;
-      try {
-        for await (const ev of this.withQuotaCharge(
-          this.generatorService.generateAnalysis(ctx, modelId),
-        )) {
-          if (ev.type === 'messages') {
-            preStream = ev.messages;
-          } else if (ev.type === 'reasoning') {
-            reasoning += ev.delta;
-            yield {
-              type: 'analysis-result',
-              data: { reasoning_content: ev.delta },
-            };
-          } else if (ev.type === 'content') {
-            content += ev.delta;
-            // Analysis content is showable prose (not JSON) — stream it live.
-            yield { type: 'analysis-result', data: { content: ev.delta } };
-          } else if (ev.type === 'usage') {
-            tokenUsage = ev.usage;
-          } else if (ev.type === 'result') {
-            analysis = (ev.data as AnalysisResult | null) ?? null;
-          }
-        }
-        await this.endLog(logId, {
-          reasoning,
-          messages: this.appendAiMessage(preStream, content),
-          tokenUsage,
-        });
-      } catch (e) {
-        await this.triggerLogError(logId);
-        throw e;
-      }
+      const first = yield* streamSecondary(
+        this.secondary,
+        logId,
+        ctx,
+        modelId,
+        'ANALYSIS',
+        'analysis-result',
+        true,
+      );
+      let analysis = (first.result as AnalysisResult | null) ?? null;
       if (!analysis) {
         yield { type: 'error', data: { content: msgs.analysisNoResult } };
         await this.finishRecord(rid, msgs.analysisNoResult);
         yield { type: 'analysis_finish', data: {} };
         return;
       }
-      // Deterministic number check (analysis-number-check.ts): cite-only
-      // guard against hallucinated figures; non-blocking info frame.
-      const qr = source.sqlExecResult as { rows?: unknown[][] } | null;
-      const numberWarnings = flagContradictoryNumbers(
-        analysis.analysis,
-        qr?.rows,
-      );
-      if (numberWarnings.length > 0) {
-        yield {
-          type: 'info',
-          data: { msg: msgs.analysisNumbersFlagged },
-        };
+      // Answer consistency (answer-consistency.ts): the headline figure of
+      // the prose against the result cells + (not truncated) column sums,
+      // and a refusal although rows exist. Advisory — marks, never alters.
+      const qr = source.sqlExecResult as QueryResult | null;
+      let consistency = checkAnswer(analysis.analysis, qr);
+      const { analysisRewriteOnce } = await resolveEmbeddingConfig(this.prisma);
+      await this.secondary.tagLog(logId, consistency);
+      if (consistency.flagged && analysisRewriteOnce) {
+        // analysis.rewrite_once: ONE more round with the flag as feedback
+        const rewritten = yield* rewriteAnalysisOnce(
+          this.secondary,
+          rid,
+          ctx,
+          modelId,
+          qr,
+          analysis,
+          consistency,
+        );
+        analysis = rewritten.analysis;
+        consistency = rewritten.report;
+      }
+      if (consistency.flagged) {
+        yield consistencyInfo(msgs.analysisNumbersFlagged, consistency);
       }
       await this.prisma.chatRecord.update({
         where: { id: rid },
-        data: { analysis: analysis.analysis },
+        data: {
+          analysis: analysis.analysis,
+          analysisCheck: toDetailJson(consistency),
+        },
       });
       yield { type: 'analysis_finish', data: {} };
       this.audit
@@ -868,49 +887,31 @@ export class ChatService {
         return;
       }
       yield { type: 'info', data: { msg: msgs.generatePredict } };
-      let predict: PredictResult | null = null;
       const logId = await this.startLog(rid, 'PREDICT_DATA');
-      let reasoning = '';
-      let preStream: SerializedMessage[] | undefined;
-      let content = '';
-      let tokenUsage: TokenUsage | undefined;
-      try {
-        for await (const ev of this.withQuotaCharge(
-          this.generatorService.generatePredict(ctx, modelId),
-        )) {
-          if (ev.type === 'messages') {
-            preStream = ev.messages;
-          } else if (ev.type === 'reasoning') {
-            reasoning += ev.delta;
-            yield {
-              type: 'predict-result',
-              data: { reasoning_content: ev.delta },
-            };
-          } else if (ev.type === 'content') {
-            // Unlike analysis, predict content is a JSON envelope
-            // ({predict, predict_data}) — NOT showable prose, so raw deltas
-            // are never streamed; they only accumulate for parsing/logging.
-            content += ev.delta;
-          } else if (ev.type === 'usage') {
-            tokenUsage = ev.usage;
-          } else if (ev.type === 'result') {
-            predict = (ev.data as PredictResult | null) ?? null;
-          }
-        }
-        await this.endLog(logId, {
-          reasoning,
-          messages: this.appendAiMessage(preStream, content),
-          tokenUsage,
-        });
-      } catch (e) {
-        await this.triggerLogError(logId);
-        throw e;
-      }
+      const out = yield* streamSecondary(
+        this.secondary,
+        logId,
+        ctx,
+        modelId,
+        'PREDICT_DATA',
+        'predict-result',
+        false,
+      );
+      const predict = (out.result as PredictResult | null) ?? null;
       if (!predict) {
         await this.finishRecord(rid, msgs.predictNoResult);
         yield { type: 'predict-failed', data: {} };
         yield { type: 'predict_finish', data: {} };
         return;
+      }
+      // Answer consistency on the predict prose (answer-consistency.ts):
+      // marked and persisted like the analysis; never rewritten — the
+      // predict payload is a JSON envelope, not a prose-only answer.
+      const qr = source.sqlExecResult as QueryResult | null;
+      const consistency = checkAnswer(predict.predict, qr, 'predict');
+      await this.secondary.tagLog(logId, consistency);
+      if (consistency.flagged) {
+        yield consistencyInfo(msgs.analysisNumbersFlagged, consistency);
       }
       // The showable prose reaches the frontend as ONE content frame (the
       // raw JSON envelope was never streamed) — the existing predict-result
@@ -919,15 +920,9 @@ export class ChatService {
       await this.prisma.chatRecord.update({
         where: { id: rid },
         data: {
-          // `predict` is the frontend's THINKING slot (BaseAnswer
-          // reasoningName 'predict' — live sessions accumulate the reasoning
-          // deltas there), so persist the reasoning to match; writing the
-          // prose here would render it twice after reload (thinking block +
-          // predictContent body) and lose the thinking.
-          predict: reasoning || null,
-          // The body column (预测正文) so reloaded history shows the prose;
-          // the live session gets the same prose via the content frame above.
+          predict: out.reasoning || null,
           predictContent: predict.predict,
+          predictCheck: toDetailJson(consistency),
           predictData: predict.predictData as Prisma.InputJsonValue,
         },
       });
@@ -3279,6 +3274,10 @@ export class ChatService {
       operate?: string;
       messages?: unknown;
       tokenUsage?: unknown;
+      /** Optional `ChatLog.detail` payload — today the answer-consistency
+       *  report an ANALYSIS / PREDICT_DATA step is tagged with (execution
+       *  details read it back through chat-snake-mapper's logConsistency). */
+      detail?: unknown;
     },
   ): Promise<void> {
     await this.prisma.chatLog.update({
@@ -3288,6 +3287,7 @@ export class ChatService {
         operate: opts.operate,
         messages: opts.messages as Prisma.InputJsonValue | undefined,
         tokenUsage: opts.tokenUsage as Prisma.InputJsonValue | undefined,
+        detail: opts.detail as Prisma.InputJsonValue | undefined,
         endedAt: new Date(),
       },
     });
