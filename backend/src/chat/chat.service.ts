@@ -3275,6 +3275,8 @@ export class ChatService {
   }
 
   private historyRounds(): number {
-    return this.config.get<number>('chat.historyRounds') ?? 3;
+    // The key registered in configuration.ts is chat.historyRoundCount
+    // (CHAT_HISTORY_ROUND_COUNT); reading any other key always fell back to 3.
+    return this.config.get<number>('chat.historyRoundCount') ?? 3;
   }
 }

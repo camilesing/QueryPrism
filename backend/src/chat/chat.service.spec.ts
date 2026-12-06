@@ -180,7 +180,7 @@ function makeService() {
     get: jest.fn((key: string) => {
       if (key === 'chat.chatLimit') return 20;
       if (key === 'chat.limitRows') return 500;
-      if (key === 'chat.historyRounds') return 3;
+      if (key === 'chat.historyRoundCount') return 3;
       return undefined;
     }),
   };
@@ -5680,7 +5680,7 @@ describe('ChatService helpers (ALS guards, history rounds, chat cap, keyword sen
     happyMocks(m);
     // historyRounds falls back to 3 when the config value is missing.
     m.config.get.mockImplementation((key: string) =>
-      key === 'chat.historyRounds' ? undefined : 20,
+      key === 'chat.historyRoundCount' ? undefined : 20,
     );
     m.prisma.chatRecord.findMany.mockResolvedValue([
       // sql fallback (sqlAnswer + brief both null) + plain question round
@@ -5744,6 +5744,42 @@ describe('ChatService helpers (ALS guards, history rounds, chat cap, keyword sen
       { role: 'user', content: 'q1' },
       { role: 'assistant', content: 'SELECT 1' },
     ]);
+  });
+
+  it('historyRounds reads the registered chat.historyRoundCount key', async () => {
+    const m = makeService();
+    happyMocks(m);
+    // Mirror the real ConfigService: only the key registered in
+    // configuration.ts resolves; the unregistered 'chat.historyRounds' is
+    // undefined (that mismatch used to pin the loader to the fallback 3).
+    m.config.get.mockImplementation((key: string) =>
+      key === 'chat.historyRoundCount' ? 7 : undefined,
+    );
+    m.prisma.chatRecord.findMany.mockResolvedValue([]);
+
+    await run(1, () => collect(m.service.runPipeline(1, '查询')));
+
+    expect(m.prisma.chatRecord.findMany).toHaveBeenCalledWith(
+      expect.objectContaining({ take: 7 }),
+    );
+  });
+
+  it('historyRounds falls back to 3 rounds when the config value is missing', async () => {
+    const m = makeService();
+    happyMocks(m);
+    // Only the keys the real ConfigService knows resolve.
+    m.config.get.mockImplementation((key: string) => {
+      if (key === 'chat.chatLimit') return 20;
+      if (key === 'chat.limitRows') return 500;
+      return undefined;
+    });
+    m.prisma.chatRecord.findMany.mockResolvedValue([]);
+
+    await run(1, () => collect(m.service.runPipeline(1, '查询')));
+
+    expect(m.prisma.chatRecord.findMany).toHaveBeenCalledWith(
+      expect.objectContaining({ take: 3 }),
+    );
   });
 
   it('maintainChatLimit deletes the oldest surplus chats over the cap', async () => {
