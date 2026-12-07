@@ -148,7 +148,9 @@
     "retry_max_rounds": "SQL retry max rounds",
     "retry_max_rounds_hint": "When the LLM's SQL is rejected (no SQL returned, safety check, row-permission merge or execution error), feed the error back and regenerate — at most this many rounds per question (recommended 4). 0 disables retries; each round is a full LLM call charged to the character budget",
     "analysis_rewrite_once": "Rewrite a flagged analysis once",
-    "analysis_rewrite_once_hint": "When the answer-consistency check flags an analysis (a figure not in the result, or a refusal although rows exist), re-run the analysis ONCE with the flag as feedback and keep the rewrite. Off by default; a rewrite is one more LLM call charged to the character budget"
+    "analysis_rewrite_once_hint": "When the answer-consistency check flags an analysis (a figure not in the result, or a refusal although rows exist), re-run the analysis ONCE with the flag as feedback and keep the rewrite. Off by default; a rewrite is one more LLM call charged to the character budget",
+    "domain_check_enabled": "Retry when a filter value is outside its field's domain",
+    "domain_check_enabled_hint": "When the generated SQL filters a dimension field (whose semantic layer caches a complete value list) with an = / IN value that is not one of its possible values, reject the SQL and feed the closest candidates back to the LLM. Deterministic, no extra LLM call. Off by default; a value the semantic layer has not cached is never checked"
   },
   "prompt": {
     "default_password": "Default password:{msg}",
@@ -1149,6 +1151,7 @@
       "safety_table_whitelist": "The SQL references a table outside the checked-table list",
       "intent_llm": "The intent cross-check judged the SQL as not answering the question",
       "intent_declared": "The SQL contradicts the intent the model declared (row cap, time range or grain)",
+      "filter_value_domain": "A filter value is not one of its field's possible values (needs domain_check.enabled)",
       "column_permission": "The SQL references a column hidden by column permissions",
       "row_filter_merge": "The row-permission filter could not be merged into the SQL",
       "row_filter_resafety": "The merged SQL failed the safety re-check",

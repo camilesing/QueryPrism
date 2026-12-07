@@ -65,10 +65,17 @@ import {
   clarifyMaxSelect,
 } from './clarify-payload';
 import {
+  clarifyAnswerTexts,
+  type ClarifyOption,
+  renderCandidateTables,
+  userRoundContent,
+} from './prompt-rounds';
+import {
   intentCheckFlags,
   intentCheckMessages,
   verifySqlIntent,
 } from './sql-intent-verify';
+import { domainGateCheck } from './filter-domain-gate';
 import { QuotaExceededError, QuotaService } from '../quota/quota.service';
 import { countChars, countMessageChars } from '../quota/quota-policy';
 import { RowPermissionService } from '../permission/row-permission.service';
@@ -122,7 +129,6 @@ import {
   explicitMentions,
   matchSuggestedTableIds,
   needsClarify,
-  type TableRecallCandidate,
 } from '../datasource/table-recall';
 import {
   normalizeTableRelation,
@@ -147,29 +153,6 @@ function clarifyCandidateNames(
     clarifyCandidates(clarify).map((c) => [c.table_id, c.table_name]),
   );
 }
-
-/** Accumulated supplement texts from a stored clarify answer. Rows written by
- *  the multi-round flow carry `texts` (one entry per answered round); legacy
- *  rows only have the single `text`. */
-function clarifyAnswerTexts(answer: Prisma.JsonValue | null): string[] {
-  if (answer == null || typeof answer !== 'object' || Array.isArray(answer)) {
-    return [];
-  }
-  const raw = (answer as { texts?: unknown }).texts;
-  const texts = Array.isArray(raw)
-    ? raw
-        .filter((t): t is string => typeof t === 'string' && t.trim() !== '')
-        .map((t) => t.trim())
-    : [];
-  if (texts.length > 0) return texts;
-  const text = (answer as { text?: unknown }).text;
-  return typeof text === 'string' && text.trim() ? [text.trim()] : [];
-}
-
-/** A clarify candidate plus the actor-effective table semantic, when one
- *  exists. `comment` is kept for the deterministic gate's explicit-mention
- *  detection (needsClarify); the UI prefers `meaning` for display. */
-type ClarifyOption = TableRecallCandidate & { meaning?: string };
 
 @Injectable()
 export class ChatService {
@@ -1413,7 +1396,7 @@ export class ChatService {
       !opts?.skipClarify &&
       rounds < cfg.clarifyMaxRounds &&
       tableIds
-        ? this.renderCandidateTables(decoratedClarifyOptions, stuffedIds)
+        ? renderCandidateTables(decoratedClarifyOptions, stuffedIds)
         : '';
 
     // --- semantic decoration (MetaDataImprove M2) -------------------------
@@ -1724,6 +1707,53 @@ export class ChatService {
           sqlRounds,
           cfg.retryMaxRounds,
           { gate: 'intent_declared', sql, error: cause, cause },
+          msgs,
+        );
+        if (finalError !== null) {
+          yield* this.fail(record.id, finalError);
+          return;
+        }
+        continue;
+      }
+
+      // --- filter value domains (`domain_check.enabled`, default OFF) --------
+      // Deterministic, on the RAW SQL: an `=` / `IN` literal on a dimension
+      // field with a complete cached enum domain must be one of its values;
+      // the closest values go back to the LLM. Runs before the LLM intent
+      // cross-check so a doomed round never pays for that call; fails open
+      // (round passes) when there is no domain or nothing could be inspected.
+      // An unknown datasource type has no dialect to parse under: skip.
+      const domainEngine = cfg.domainCheckEnabled
+        ? engineFromDatasourceType(ds.type)
+        : null;
+      const domainHit = domainEngine
+        ? await domainGateCheck({
+            prisma: this.prisma,
+            logger: this.logger,
+            datasourceId,
+            tableNames: allowedTables,
+            engine: domainEngine,
+            sql,
+            userText: (v) =>
+              msgs.filterValueNotInDomain(v.literal, `${v.table}.${v.column}`),
+          })
+        : null;
+      if (domainHit) {
+        roundGate = {
+          id: PIPELINE_GATES.filter_value_domain.id,
+          error: domainHit.cause,
+        };
+        await this.triggerLogError(sqlLogId, sqlOperate, roundDetail());
+        const finalError = yield* onSqlRejected(
+          sqlFailures,
+          sqlRounds,
+          cfg.retryMaxRounds,
+          {
+            gate: PIPELINE_GATES.filter_value_domain.id,
+            sql,
+            error: domainHit.error,
+            cause: domainHit.cause,
+          },
           msgs,
         );
         if (finalError !== null) {
@@ -2240,21 +2270,6 @@ export class ChatService {
       const meaning = annotations.tableMeanings[o.tableName];
       return meaning ? { ...o, meaning } : o;
     });
-  }
-
-  /** Render the `{candidate_tables}` prompt block: recalled tables omitted
-   *  from the stuffed schema, one `- name: meaning|comment` line each. */
-  private renderCandidateTables(
-    options: ClarifyOption[],
-    stuffedIds: Set<number>,
-  ): string {
-    return options
-      .filter((o) => !stuffedIds.has(o.id))
-      .map((o) => {
-        const desc = (o.meaning ?? '').trim() || (o.comment ?? '').trim();
-        return desc ? `- ${o.tableName}: ${desc}` : `- ${o.tableName}`;
-      })
-      .join('\n');
   }
 
   /** Persist the pending-clarify state + emit the clarify frame and the
@@ -3200,39 +3215,11 @@ export class ChatService {
     const ordered = [...records].reverse();
     const out: ChatHistoryRound[] = [];
     for (const r of ordered) {
-      out.push({ role: 'user', content: this.userRoundContent(r) });
+      out.push({ role: 'user', content: userRoundContent(r) });
       const answer = r.sqlAnswer ?? r.brief ?? r.sql ?? '';
       if (answer) out.push({ role: 'assistant', content: answer });
     }
     return out;
-  }
-
-  /** The user turn = the original question + the clarify round's answer
-   *  (picked table names / supplement text), so later turns inherit the
-   *  clarification instead of re-asking. The label is prompt-side content —
-   *  zh-CN only is acceptable (the LLM reads both, the user never sees it). */
-  private userRoundContent(r: {
-    question: string;
-    clarifyAnswer: Prisma.JsonValue | null;
-  }): string {
-    const a = r.clarifyAnswer;
-    if (a == null || typeof a !== 'object' || Array.isArray(a)) {
-      return r.question;
-    }
-    const extras: string[] = [];
-    const tableNames = (a as { table_names?: unknown }).table_names;
-    if (
-      Array.isArray(tableNames) &&
-      tableNames.some((n) => typeof n === 'string')
-    ) {
-      extras.push(
-        `涉及表：${tableNames.filter((n): n is string => typeof n === 'string').join('、')}`,
-      );
-    }
-    // Every round's supplement (legacy rows: the single `text`), so later
-    // turns inherit the full clarification instead of only the last round.
-    extras.push(...clarifyAnswerTexts(a));
-    return extras.length ? `${r.question}（${extras.join('；')}）` : r.question;
   }
 
   /** INSERT a ChatLog row at the start of an LLM step — the row

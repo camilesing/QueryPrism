@@ -32,6 +32,9 @@ export interface ChatMessages {
   resultTruncated: (limit: number) => string;
   /** The intent cross-check judged the SQL as not answering the question. */
   intentCheckFailed: string;
+  /** `filter_value_domain` gate: a filter literal is outside its field's
+   *  cached value domain (`value`, `field` = `table.column`). */
+  filterValueNotInDomain: (value: string, field: string) => string;
   filterSafetyFailed: string;
   sqlExecFailed: (detail: string) => string;
   /** SQL retry loop: a regeneration round is starting. `cause` is the
@@ -83,6 +86,8 @@ const ZH_CN: ChatMessages = {
   resultTruncated: (limit) =>
     `单次查询行数已达上限（${limit} 行），结果可能不完整`,
   intentCheckFailed: '生成的 SQL 与问题意图不一致',
+  filterValueNotInDomain: (value, field) =>
+    `筛选值「${value}」不在 ${field} 的取值范围内`,
   filterSafetyFailed: '行权限 SQL 安全校验失败',
   sqlExecFailed: (detail) => `SQL 执行失败: ${detail}`,
   sqlRetry: (round, max, cause) =>
@@ -138,6 +143,8 @@ const EN: ChatMessages = {
   resultTruncated: (limit) =>
     `Row cap reached (${limit} rows); the result may be incomplete`,
   intentCheckFailed: 'Generated SQL does not match the question intent',
+  filterValueNotInDomain: (value, field) =>
+    `Filter value '${value}' is not one of the possible values of ${field}`,
   filterSafetyFailed: 'Row-permission SQL safety check failed',
   sqlExecFailed: (detail) => `SQL execution failed: ${detail}`,
   sqlRetry: (round, max, cause) =>

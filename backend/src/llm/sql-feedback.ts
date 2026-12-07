@@ -33,6 +33,7 @@ export type SqlGateId =
   | 'safety_table_whitelist'
   | 'intent_llm'
   | 'intent_declared'
+  | 'filter_value_domain'
   | 'column_permission'
   | 'row_filter_merge'
   | 'row_filter_resafety'
