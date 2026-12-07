@@ -148,7 +148,9 @@
     "retry_max_rounds": "SQL 重试最大轮数",
     "retry_max_rounds_hint": "LLM 生成的 SQL 被拒（未返回 SQL、安全校验未过、行权限合并失败或执行报错）时，把错误反馈给 LLM 重新生成，每个问题最多重试该轮数（推荐 4）；0 表示关闭。每轮都是一次完整的 LLM 调用并计入字数预算",
     "analysis_rewrite_once": "分析不一致时带反馈重写一次",
-    "analysis_rewrite_once_hint": "分析被回答一致性检查标记（某个数字不在查询结果中，或有数据却拒答）时，带着标记反馈再生成一次分析并保留重写结果。默认关闭；每次重写是一次额外的 LLM 调用并计入字数预算"
+    "analysis_rewrite_once_hint": "分析被回答一致性检查标记（某个数字不在查询结果中，或有数据却拒答）时，带着标记反馈再生成一次分析并保留重写结果。默认关闭；每次重写是一次额外的 LLM 调用并计入字数预算",
+    "domain_check_enabled": "筛选值不在字段值域时重试",
+    "domain_check_enabled_hint": "生成的 SQL 对某个维度字段（语义层缓存了完整取值列表）用 = / IN 过滤时，若取值不在其可能的值里，拒绝该 SQL 并把最接近的候选值反馈给 LLM 重新生成。纯确定性校验，不额外调用 LLM。默认关闭；语义层未缓存取值的字段不校验"
   },
   "prompt": {
     "default_password": "默认密码：{msg}",
@@ -1149,6 +1151,7 @@
       "safety_table_whitelist": "SQL 引用了已选表之外的表",
       "intent_llm": "意图交叉校验判定这条 SQL 没有回答问题",
       "intent_declared": "SQL 与模型声明的意图不一致（行数上限、时间范围或粒度）",
+      "filter_value_domain": "筛选值不在该字段的取值范围内（需开启 domain_check.enabled）",
       "column_permission": "SQL 引用了被列权限隐藏的字段",
       "row_filter_merge": "行权限过滤条件未能合并进 SQL",
       "row_filter_resafety": "合并后的 SQL 未通过安全复验",

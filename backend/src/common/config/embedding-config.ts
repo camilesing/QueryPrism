@@ -121,6 +121,11 @@ export interface EmbeddingConfig {
    *  consistency check, re-run generate_analysis ONCE with the flag as
    *  feedback and keep the rewrite. Default off. */
   analysisRewriteOnce: boolean;
+  /** `domain_check.enabled`: the SQL retry gate `filter_value_domain` — a
+   *  literal of an `=` / `IN` predicate on a dimension field with a complete
+   *  cached enum domain must be one of its values. Default off (measure the
+   *  false-positive rate first). */
+  domainCheckEnabled: boolean;
   /** IANA zone of the generate_sql "current time" line (`llm.timezone`);
    *  '' = the server's own zone. The only free-text parameter here. */
   llmTimezone: string;
@@ -157,6 +162,7 @@ const PARAMETER_KEYS: Record<keyof EmbeddingConfig, string> = {
   intentCheckComparison: 'intent.comparison',
   intentCheckGroupBy: 'intent.group_by',
   analysisRewriteOnce: 'analysis.rewrite_once',
+  domainCheckEnabled: 'domain_check.enabled',
   llmTimezone: 'llm.timezone',
 };
 
@@ -188,6 +194,7 @@ const BOOLEAN_FIELDS = new Set<keyof EmbeddingConfig>([
   'intentCheckComparison',
   'intentCheckGroupBy',
   'analysisRewriteOnce',
+  'domainCheckEnabled',
 ]);
 /** Free-text parameters, each validated by its own rule below. */
 const STRING_FIELDS = new Set<keyof EmbeddingConfig>(['llmTimezone']);
@@ -413,6 +420,7 @@ function envDefaults(): EmbeddingConfig {
     intentCheckComparison: envBool('INTENT_CHECK_COMPARISON', false),
     intentCheckGroupBy: envBool('INTENT_CHECK_GROUP_BY', false),
     analysisRewriteOnce: envBool('ANALYSIS_REWRITE_ONCE', false),
+    domainCheckEnabled: envBool('DOMAIN_CHECK_ENABLED', false),
     llmTimezone: envTimeZone('LLM_TIMEZONE'),
   };
 }

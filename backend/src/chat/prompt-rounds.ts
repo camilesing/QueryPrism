@@ -1,0 +1,73 @@
+/** Prompt-side text builders of the chat pipeline that are pure functions
+ *  of their input — lifted verbatim out of chat.service.ts (eslint
+ *  max-lines): the clarify texts a user turn is rebuilt from, the
+ *  `{candidate_tables}` block of the generate_sql prompt, and the user
+ *  turn of a clarified record's history. */
+import type { Prisma } from '@prisma/client';
+import type { TableRecallCandidate } from '../datasource/table-recall';
+
+/** Accumulated supplement texts from a stored clarify answer. Rows written by
+ *  the multi-round flow carry `texts` (one entry per answered round); legacy
+ *  rows only have the single `text`. */
+export function clarifyAnswerTexts(answer: Prisma.JsonValue | null): string[] {
+  if (answer == null || typeof answer !== 'object' || Array.isArray(answer)) {
+    return [];
+  }
+  const raw = (answer as { texts?: unknown }).texts;
+  const texts = Array.isArray(raw)
+    ? raw
+        .filter((t): t is string => typeof t === 'string' && t.trim() !== '')
+        .map((t) => t.trim())
+    : [];
+  if (texts.length > 0) return texts;
+  const text = (answer as { text?: unknown }).text;
+  return typeof text === 'string' && text.trim() ? [text.trim()] : [];
+}
+
+/** A clarify candidate plus the actor-effective table semantic, when one
+ *  exists. `comment` is kept for the deterministic gate's explicit-mention
+ *  detection (needsClarify); the UI prefers `meaning` for display. */
+export type ClarifyOption = TableRecallCandidate & { meaning?: string };
+
+/** Render the `{candidate_tables}` prompt block: recalled tables omitted
+ *  from the stuffed schema, one `- name: meaning|comment` line each. */
+export function renderCandidateTables(
+  options: ClarifyOption[],
+  stuffedIds: Set<number>,
+): string {
+  return options
+    .filter((o) => !stuffedIds.has(o.id))
+    .map((o) => {
+      const desc = (o.meaning ?? '').trim() || (o.comment ?? '').trim();
+      return desc ? `- ${o.tableName}: ${desc}` : `- ${o.tableName}`;
+    })
+    .join('\n');
+}
+
+/** The user turn = the original question + the clarify round's answer
+ *  (picked table names / supplement text), so later turns inherit the
+ *  clarification instead of re-asking. The label is prompt-side content —
+ *  zh-CN only is acceptable (the LLM reads both, the user never sees it). */
+export function userRoundContent(r: {
+  question: string;
+  clarifyAnswer: Prisma.JsonValue | null;
+}): string {
+  const a = r.clarifyAnswer;
+  if (a == null || typeof a !== 'object' || Array.isArray(a)) {
+    return r.question;
+  }
+  const extras: string[] = [];
+  const tableNames = (a as { table_names?: unknown }).table_names;
+  if (
+    Array.isArray(tableNames) &&
+    tableNames.some((n) => typeof n === 'string')
+  ) {
+    extras.push(
+      `涉及表：${tableNames.filter((n): n is string => typeof n === 'string').join('、')}`,
+    );
+  }
+  // Every round's supplement (legacy rows: the single `text`), so later
+  // turns inherit the full clarification instead of only the last round.
+  extras.push(...clarifyAnswerTexts(a));
+  return extras.length ? `${r.question}（${extras.join('；')}）` : r.question;
+}

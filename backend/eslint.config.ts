@@ -86,7 +86,9 @@ export default tseslint.config(
   },
   {
     files: ['src/chat/chat.service.ts'],
-    rules: { 'max-lines': ['error', { max: 3412 }] },
+    // 3412 → 3399 (item 17): the pure prompt builders moved to
+    // prompt-rounds.ts, which made room for the filter_value_domain gate.
+    rules: { 'max-lines': ['error', { max: 3399 }] },
   },
   {
     files: ['src/chat/chat.service.spec.ts'],

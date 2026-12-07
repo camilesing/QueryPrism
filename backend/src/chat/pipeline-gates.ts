@@ -156,6 +156,22 @@ export const PIPELINE_GATES = {
       'intentGroupBy',
     ],
   },
+  /** Filter value outside its field's domain (chat/sql-filter-domain-verify.ts):
+   *  an `=` / `IN` literal on a dimension field with a complete cached enum
+   *  domain is not one of its values. Opt-in (`domain_check.enabled`), runs
+   *  on the RAW SQL right after the declared-intent check and before the
+   *  LLM intent cross-check (deterministic, so a doomed round never pays
+   *  for the LLM call); fails open on anything it cannot inspect. */
+  filter_value_domain: {
+    id: 'filter_value_domain',
+    stage: 'intent',
+    order: 2,
+    layer: 'intent',
+    blocking: true,
+    owner: 'chat',
+    retryable: true,
+    userMessageKeys: ['filterValueNotInDomain'],
+  },
   /** Column permissions denied a referenced column — runs on the RAW
    *  generated SQL BEFORE the row-permission merge, so the injected
    *  filter columns are never misattributed to the user's query. */

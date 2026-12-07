@@ -121,7 +121,7 @@ interface SemanticEnumEntry {
 
 /** Defensive parse of the stored enumValues JSON into {value,label?} entries
  *  (malformed/legacy items are dropped instead of breaking the prompt). */
-function enumEntries(raw: unknown): SemanticEnumEntry[] {
+export function enumEntries(raw: unknown): SemanticEnumEntry[] {
   if (!Array.isArray(raw)) return [];
   const out: SemanticEnumEntry[] = [];
   for (const item of raw) {
