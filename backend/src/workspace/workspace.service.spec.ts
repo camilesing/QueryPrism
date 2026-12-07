@@ -738,6 +738,7 @@ describe('WorkspaceService.uwsOption', () => {
           { id: 42 },
         ],
       },
+      orderBy: { id: 'asc' },
       select: {
         id: true,
         account: true,

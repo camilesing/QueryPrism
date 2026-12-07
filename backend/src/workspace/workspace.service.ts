@@ -441,6 +441,11 @@ export class WorkspaceService {
           ...numFilter,
         ],
       },
+      // Deterministic tie-break: several users can match one keyword (the
+      // seeded `admin` and any later "… Admin" name), and an unordered
+      // findFirst handed back an arbitrary one — the member page then
+      // pre-selected a random user before binding. Lowest id wins.
+      orderBy: { id: 'asc' },
       select: {
         id: true,
         account: true,

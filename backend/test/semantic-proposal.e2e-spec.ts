@@ -72,9 +72,11 @@ describe('Semantic suggestions (e2e)', () => {
 
   const stamp = Date.now();
   const dbPath = `/tmp/test-proposal-e2e-${stamp}.db`;
-  // No "admin" inside the account: GET /system/workspace/uws/option resolves
-  // a keyword with an unordered findFirst, and workspace.e2e-spec.ts looks
-  // up "admin" expecting THE admin account.
+  // No "admin" inside the account (the display NAME below still carries
+  // "Admin"): GET /system/workspace/uws/option matches account / name /
+  // email with one lookup, and workspace.e2e-spec.ts looks up "admin"
+  // expecting THE admin account — the lookup tie-breaks by lowest id, so
+  // the seeded admin (uid 1) wins over this later user.
   const wsAdminAccount = `e2e-proposal-owner-${stamp}`;
   const memberAccount = `e2e-proposal-member-${stamp}`;
 
