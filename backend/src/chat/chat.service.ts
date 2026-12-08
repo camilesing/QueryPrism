@@ -61,7 +61,7 @@ import { verifyFilterFragments } from './filter-fragment-verify';
 import { verifyColumnPermissions } from './column-permission-verify';
 import {
   clarifyCandidateIds,
-  clarifyCandidates,
+  clarifyCandidateNames,
   clarifyMaxSelect,
 } from './clarify-payload';
 import {
@@ -76,11 +76,23 @@ import {
   verifySqlIntent,
 } from './sql-intent-verify';
 import { domainGateCheck } from './filter-domain-gate';
+import {
+  buildClarifyAnswer,
+  commitClarifyPause,
+  confirmedFiltersBlock,
+  expandConfirmedFilters,
+  mergeConfirmedValues,
+  readValueOptions,
+  tableClarifyPayload,
+  valueClarifyPayload,
+  type ConfirmedFilter,
+} from './clarify-pause';
 import { QuotaExceededError, QuotaService } from '../quota/quota.service';
 import { countChars, countMessageChars } from '../quota/quota-policy';
 import { RowPermissionService } from '../permission/row-permission.service';
-import type { ChatSseEvent } from './chat-sse-event';
+import type { ChatSseEvent, ClarifyPayloadBase } from './chat-sse-event';
 import {
+  appendAiMessage,
   checkAnswer,
   consistencyInfo,
   rewriteAnalysisOnce,
@@ -146,14 +158,6 @@ export type StartedChat = Chat & {
   datasource: Datasource | null;
 };
 
-function clarifyCandidateNames(
-  clarify: Prisma.JsonValue | null,
-): Map<number, string> {
-  return new Map(
-    clarifyCandidates(clarify).map((c) => [c.table_id, c.table_name]),
-  );
-}
-
 @Injectable()
 export class ChatService {
   private readonly logger = new Logger(ChatService.name);
@@ -186,7 +190,7 @@ export class ChatService {
       endLog: (logId, opts) => this.endLog(logId, opts),
       triggerLogError: (logId) => this.triggerLogError(logId),
       appendAiMessage: (preStream, content) =>
-        this.appendAiMessage(preStream, content),
+        appendAiMessage(preStream, content),
       tagLog: async (logId, report) => {
         await this.prisma.chatLog.update({
           where: { id: logId },
@@ -326,7 +330,7 @@ export class ChatService {
           }
           await this.endLog(selLogId, {
             reasoning: selReasoning,
-            messages: this.appendAiMessage(selMessages, selContent),
+            messages: appendAiMessage(selMessages, selContent),
             tokenUsage: selTokenUsage,
           });
         } catch (e) {
@@ -505,6 +509,8 @@ export class ChatService {
       skip?: boolean;
       /** Round token from the pending clarify payload (pauseForClarify). */
       round?: number;
+      /** Values pause: the picked option ids (item 18). */
+      values?: string[];
     },
     modelId?: number,
   ): AsyncGenerator<ChatSseEvent> {
@@ -542,7 +548,16 @@ export class ChatService {
       );
     }
     const text = (answer.text ?? '').trim();
-    if (!answer.skip && wanted.length === 0 && !text) {
+    // Values pause (item 18): the picked ids expand into confirmed filters,
+    // honouring only the options THIS pause offered (all-unknown = nothing picked).
+    const offered = readValueOptions(record.clarify);
+    const confirmed = expandConfirmedFilters(answer.values, offered);
+    if (
+      !answer.skip &&
+      wanted.length === 0 &&
+      !text &&
+      confirmed.length === 0
+    ) {
       throw new BadRequestException(
         chatMessages(this.profileLang()).clarifyAnswerRequired,
       );
@@ -601,16 +616,14 @@ export class ChatService {
     // per-round.
     const priorTexts = clarifyAnswerTexts(record.clarifyAnswer);
     const accumulatedTexts = text ? [...priorTexts, text] : priorTexts;
-    const persisted = {
-      table_ids: wanted.length > 0 ? wanted : undefined,
-      table_names:
-        wanted.length > 0
-          ? wanted.map((id) => namesById.get(id) ?? id)
-          : undefined,
-      text: text || undefined,
-      ...(accumulatedTexts.length > 0 ? { texts: accumulatedTexts } : {}),
-      skip: answer.skip || undefined,
-    };
+    const persisted = buildClarifyAnswer({
+      tableIds: wanted,
+      tableName: (id) => namesById.get(id) ?? id,
+      text,
+      accumulatedTexts,
+      values: mergeConfirmedValues(record.clarifyAnswer, confirmed),
+      skip: !!answer.skip,
+    });
     const status = answer.skip ? 'skipped' : 'answered';
     // Claim the pending round BEFORE any streaming: this conditional update is
     // the answer's only writer, so two concurrent resumes (double-click or a
@@ -676,6 +689,7 @@ export class ChatService {
           // Keep last round's offered pool available if the LLM asks again;
           // otherwise the second question could only offer the picked subset.
           priorCandidateIds: clarifyCandidateIds(record.clarify),
+          confirmedFilters: confirmed.length > 0 ? confirmed : undefined,
         },
       );
     } catch (e) {
@@ -1030,6 +1044,9 @@ export class ChatService {
       forcedTableIds?: number[];
       skipClarify?: boolean;
       priorCandidateIds?: number[];
+      /** Values clarify resume: the picked filters, rendered into the
+       *  generate_sql `{confirmed_filters}` block. */
+      confirmedFilters?: ConfirmedFilter[];
     },
   ): AsyncGenerator<ChatSseEvent> {
     const msgs = chatMessages(lang);
@@ -1469,6 +1486,7 @@ export class ChatService {
       metrics: metricText,
       namingRules: namingText,
       candidateTables: candidateTablesText || undefined,
+      confirmedFilters: confirmedFiltersBlock(opts?.confirmedFilters ?? []),
     });
     sqlCtx.timezone = cfg.llmTimezone;
     /** Rejected attempts of this run, oldest first — the retry prompt's
@@ -1497,7 +1515,7 @@ export class ChatService {
      *  fails — a rejected attempt stays as inspectable as a successful one. */
     const roundDetail = () => ({
       reasoning: sqlReasoning,
-      messages: this.appendAiMessage(sqlMessages, sqlContent),
+      messages: appendAiMessage(sqlMessages, sqlContent),
       tokenUsage: sqlTokenUsage,
       ...(roundGate && { gate: roundGate }),
     });
@@ -1562,7 +1580,7 @@ export class ChatService {
       if (sqlResult?.needClarify) {
         await this.endLog(sqlLogId, {
           reasoning: sqlReasoning,
-          messages: this.appendAiMessage(sqlMessages, sqlContent),
+          messages: appendAiMessage(sqlMessages, sqlContent),
           tokenUsage: sqlTokenUsage,
         });
         if (
@@ -1739,11 +1757,27 @@ export class ChatService {
           })
         : null;
       if (domainHit) {
+        // Second domain rejection in one run: the LLM did not fix the literal,
+        // so ask the user to pick the intended value (the table clarify's
+        // pause/resume contract, round token included) while the record still
+        // has a clarify round to spend; otherwise the retry goes on as usual.
         roundGate = {
           id: PIPELINE_GATES.filter_value_domain.id,
           error: domainHit.cause,
         };
         await this.triggerLogError(sqlLogId, sqlOperate, roundDetail());
+        if (
+          sqlFailures.some(
+            (f) => f.gate_id === PIPELINE_GATES.filter_value_domain.id,
+          ) &&
+          rounds < cfg.clarifyMaxRounds
+        ) {
+          yield* this.emitClarify(
+            record.id,
+            valueClarifyPayload(content, domainHit.violations),
+          );
+          return;
+        }
         const finalError = yield* onSqlRejected(
           sqlFailures,
           sqlRounds,
@@ -2129,7 +2163,7 @@ export class ChatService {
       }
       await this.endLog(chartLogId, {
         reasoning: chartReasoning,
-        messages: this.appendAiMessage(chartMessages, chartContent),
+        messages: appendAiMessage(chartMessages, chartContent),
         tokenUsage: chartTokenUsage,
       });
     } catch (e) {
@@ -2167,7 +2201,7 @@ export class ChatService {
     await this.endLog(sqlLogId, {
       reasoning: sqlReasoning,
       operate: sqlOperate,
-      messages: this.appendAiMessage(sqlMessages, sqlContent),
+      messages: appendAiMessage(sqlMessages, sqlContent),
       tokenUsage: sqlTokenUsage,
     });
     await this.finishRecord(record.id, null);
@@ -2272,17 +2306,9 @@ export class ChatService {
     });
   }
 
-  /** Persist the pending-clarify state + emit the clarify frame and the
-   *  terminal finish (the record stays finish:false + clarifyStatus:'pending'
-   *  until the user answers via /chat/record/:rid/clarify). Also increments
-   *  clarifyRound and stores the post-increment value as the payload/frame
-   *  `round` token, so the budget check and the resume claim share one
-   *  committed value even if the stream dies here. `reason` carries the LLM's
-   *  one-liner when the pause comes from the need_clarify contract (rule 2)
-   *  rather than the
-   *  deterministic gate (rule 1). `suggestedTableIds` is advisory preselection
-   *  (current schema + LLM-named tables, capped at maxSelect); the resume
-   *  endpoint still enforces the cap. */
+  /** The table pause (payload: tableClarifyPayload — candidates, cap, the
+   *  LLM's need_clarify reason, advisory preselection). The record stays
+   *  finish:false + pending until the user answers via /chat/record/:rid/clarify. */
   private async *pauseForClarify(
     recordId: number,
     question: string,
@@ -2291,37 +2317,25 @@ export class ChatService {
     reason?: string,
     suggestedTableIds?: number[],
   ): AsyncGenerator<ChatSseEvent> {
-    const basePayload = {
-      question,
-      candidates: pool.map((c) => ({
-        table_id: c.id,
-        table_name: c.tableName,
-        comment: c.comment,
-        ...(c.meaning ? { meaning: c.meaning } : {}),
-      })),
-      max_select: maxSelect,
-      ...(reason ? { reason } : {}),
-      ...(suggestedTableIds && suggestedTableIds.length > 0
-        ? { suggested_table_ids: suggestedTableIds }
-        : {}),
-    };
-    // The round token must equal the committed counter the resume claim
-    // checks. Increment + payload write share ONE transaction: a crash between
-    // them would otherwise leave a pending record whose stored token is
-    // missing. `round` is the post-increment value (one pause = one round).
-    const payload = await this.prisma.$transaction(async (tx) => {
-      const updated = await tx.chatRecord.update({
-        where: { id: recordId },
-        data: { clarifyRound: { increment: 1 } },
-        select: { clarifyRound: true },
-      });
-      const next = { ...basePayload, round: updated.clarifyRound };
-      await tx.chatRecord.update({
-        where: { id: recordId },
-        data: { clarify: next, clarifyStatus: 'pending' },
-      });
-      return next;
-    });
+    yield* this.emitClarify(
+      recordId,
+      tableClarifyPayload(question, pool, maxSelect, reason, suggestedTableIds),
+    );
+  }
+
+  /** Commit a pause (clarify-pause.ts: round increment + payload write in ONE
+   *  transaction — the token the resume claim checks is the committed counter;
+   *  one pause = one round) and emit the clarify frame + the terminal finish.
+   *  Shared by the table pause and the values pause. */
+  private async *emitClarify(
+    recordId: number,
+    basePayload: ClarifyPayloadBase,
+  ): AsyncGenerator<ChatSseEvent> {
+    const payload = await commitClarifyPause(
+      this.prisma,
+      recordId,
+      basePayload,
+    );
     yield { type: 'clarify', data: { record_id: recordId, ...payload } };
     yield { type: 'finish', data: {} };
   }
@@ -2825,7 +2839,7 @@ export class ChatService {
         }
         await this.endLog(recQLogId, {
           reasoning,
-          messages: this.appendAiMessage(preStream, content),
+          messages: appendAiMessage(preStream, content),
           tokenUsage,
         });
       } catch (e) {
@@ -3278,20 +3292,6 @@ export class ChatService {
         endedAt: new Date(),
       },
     });
-  }
-
-  /** Build the post-stream messages snapshot — the pre-stream list
-   *  (captured from the generator's first `messages` event) + an appended AI
-   *  message carrying the accumulated streamed content (the LLM's raw text
-   *  response, like end_log appending the final AIMessage).
-   *  Returns undefined when no pre-stream snapshot was captured (the column
-   *  stays null — e.g. a generator that didn't emit a messages event). */
-  private appendAiMessage(
-    preStream: SerializedMessage[] | undefined,
-    content: string,
-  ): SerializedMessage[] | undefined {
-    if (!preStream) return undefined;
-    return [...preStream, { type: 'ai', queryprism_system: false, content }];
   }
 
   /** UPDATE the started row as failed — error=true + stamp endedAt.

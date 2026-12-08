@@ -23,6 +23,7 @@
 //   - `finish` / `analysis_finish` / `predict-success` / `predict-failed` /
 //     `predict_finish` carry an empty payload `{}`.
 import type { SqlGateId, SqlRetryStage } from '../llm/sql-feedback';
+import type { ClarifyKind, ClarifyValueOption } from './clarify-pause';
 import type { ConsistencyReport } from './answer-consistency';
 export interface ChatSseEventMap {
   id: { id: number };
@@ -95,7 +96,9 @@ export interface ChatSseEventMap {
      *  round (stale card / retried request). */
     round: number;
     question: string;
-    candidates: Array<{
+    /** Absent on a `values` pause (no table is being chosen).
+     */
+    candidates?: Array<{
       table_id: number;
       table_name: string;
       comment: string;
@@ -104,6 +107,11 @@ export interface ChatSseEventMap {
     max_select: number;
     reason?: string;
     suggested_table_ids?: number[];
+    /** `values` pause (item 18): the question is which FILTER VALUE the user
+     *  meant — `candidates` is empty and `options` lists the closest values
+     *  with stable ids the resume echoes back. Absent = the table flow. */
+    kind?: ClarifyKind;
+    options?: ClarifyValueOption[];
   };
   /** `kind: 'consistency'` carries the persisted answer-consistency report
    *  (chat/answer-consistency.ts) so the client can show the banner live. */
@@ -118,3 +126,10 @@ export type ChatSseEventType = keyof ChatSseEventMap;
 export type ChatSseEvent = {
   [K in ChatSseEventType]: { type: K; data: ChatSseEventMap[K] };
 }[ChatSseEventType];
+
+/** A pause payload before the commit adds `record_id` / `round` — what
+ *  chat/clarify-pause.ts builders return and `ChatService.emitClarify` takes. */
+export type ClarifyPayloadBase = Omit<
+  Extract<ChatSseEvent, { type: 'clarify' }>['data'],
+  'record_id' | 'round'
+>;

@@ -20,6 +20,7 @@ generate_sql: |
   Recalled for this question but NOT included in the schema above. If the
   question needs one of them, name it exactly as listed here.
   {candidate_tables}
+  {confirmed_filters}
 
   ## Metric Definitions
   When a metric below matches the question, compute it EXACTLY as defined

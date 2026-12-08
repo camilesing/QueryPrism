@@ -89,6 +89,9 @@ export interface AiModelQuestion {
    *  the exact additional tables it needs (`need_clarify.tables`) instead of
    *  guessing names outside the schema. Flows into `{candidate_tables}`. */
   candidateTables?: string;
+  /** Values clarify resume: `{confirmed_filters}` — the filter conditions the
+   *  user picked, rendered by chat/clarify-pause.ts. Blank = not a resume. */
+  confirmedFilters?: string;
   /** SQL retry loop: the pre-rendered "Previous Attempts" block listing every
    *  rejected SQL + error of this run (unset on the first round). Flows into
    *  the generate_sql template's `{sql_feedback}` placeholder; rendered by

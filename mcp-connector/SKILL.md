@@ -112,6 +112,16 @@ fails with `Record #<id> is not waiting for a clarification answer` instead of s
 answering a newer question. The same record resumes, so `record_id` does not change.
 `suggested_table_ids` is advisory — `max_select` is enforced on resume.
 
+**Values pause.** When the filter value domain check rejects the generated SQL twice
+(the SQL filtered a field with a value that does not exist), the pause asks which VALUE
+the user meant instead of which table: the result carries `"kind": "values"`, no
+`candidates`, and `"options": [{ "id": "…", "table": "orders", "column": "status",
+"value": "paid" }, …]` — the closest existing values. Re-call with `clarify_values` = the
+picked option ids (from `options`) plus `clarify_record_id` / `clarify_round` as above; the
+server confirms only ids that pause offered, as filter conditions for the regenerated SQL
+(a body whose ids are all unknown is refused like an empty answer — the record stays pending).
+`clarify_skip: true` resumes without a confirmed value.
+
 ## Chart images (`return_img`)
 
 With `return_img: true`, the result gets a second content block

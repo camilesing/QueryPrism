@@ -24,6 +24,18 @@ export function clarifyAnswerTexts(answer: Prisma.JsonValue | null): string[] {
   return typeof text === 'string' && text.trim() ? [text.trim()] : [];
 }
 
+/** Confirmed filter values of a stored clarify answer — `table.column=value`,
+ *  one per picked option of every values round (item 18). */
+export function clarifyAnswerValues(answer: Prisma.JsonValue | null): string[] {
+  if (answer == null || typeof answer !== 'object' || Array.isArray(answer)) {
+    return [];
+  }
+  const raw = (answer as { values?: unknown }).values;
+  return Array.isArray(raw)
+    ? raw.filter((v): v is string => typeof v === 'string' && v.trim() !== '')
+    : [];
+}
+
 /** A clarify candidate plus the actor-effective table semantic, when one
  *  exists. `comment` is kept for the deterministic gate's explicit-mention
  *  detection (needsClarify); the UI prefers `meaning` for display. */
@@ -65,6 +77,11 @@ export function userRoundContent(r: {
     extras.push(
       `涉及表：${tableNames.filter((n): n is string => typeof n === 'string').join('、')}`,
     );
+  }
+  // Values pauses: the filter conditions the user confirmed (item 18).
+  const values = clarifyAnswerValues(a);
+  if (values.length > 0) {
+    extras.push(`已确认筛选条件：${values.join('、')}`);
   }
   // Every round's supplement (legacy rows: the single `text`), so later
   // turns inherit the full clarification instead of only the last round.

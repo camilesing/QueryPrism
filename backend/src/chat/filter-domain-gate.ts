@@ -20,6 +20,8 @@ export interface DomainGateHit {
   cause: string;
   /** LLM feedback: every violation with its closest candidate values. */
   error: string;
+  /** The violations themselves (the values pause offers their candidates). */
+  violations: DomainViolation[];
 }
 
 export async function domainGateCheck(o: {
@@ -43,5 +45,6 @@ export async function domainGateCheck(o: {
   return {
     cause: verdict.violations.map((v) => o.userText(v)).join('；'),
     error: renderDomainFeedback(verdict.violations),
+    violations: verdict.violations,
   };
 }

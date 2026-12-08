@@ -322,6 +322,7 @@ const answerClarify = async (body: {
   text?: string
   skip?: boolean
   round?: number
+  values?: string[]
 }) => {
   stopFlag.value = false
   _loading.value = true

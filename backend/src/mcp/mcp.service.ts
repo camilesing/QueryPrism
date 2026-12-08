@@ -63,6 +63,9 @@ export interface AskQuestionArgs {
   clarify_text?: string;
   /** Give up narrowing and generate with the pre-clarify behavior. */
   clarify_skip?: boolean;
+  /** Values pause (item 18): picked option ids from the needs_clarification
+   *  `options` list — the server expands only ids that pause offered. */
+  clarify_values?: string[];
 }
 
 /** Per-request auth context captured by every tool closure. */
@@ -205,6 +208,7 @@ export class McpService {
           clarify_table_ids: z.array(z.number().int().positive()).optional(),
           clarify_text: z.string().optional(),
           clarify_skip: z.boolean().optional(),
+          clarify_values: z.array(z.string().min(1)).optional(),
         },
       },
       (args) =>
@@ -220,6 +224,7 @@ export class McpService {
           clarify_table_ids: args.clarify_table_ids,
           clarify_text: args.clarify_text,
           clarify_skip: args.clarify_skip,
+          clarify_values: args.clarify_values,
         }),
     );
   }
@@ -397,6 +402,7 @@ export class McpService {
               text: args.clarify_text,
               skip: args.clarify_skip,
               round: args.clarify_round,
+              values: args.clarify_values,
             },
             modelId,
           ),
@@ -467,7 +473,14 @@ export class McpService {
             // The current schema + LLM-named candidates (advisory; max_select
             // is still enforced on resume).
             suggested_table_ids: collected.clarify.suggested_table_ids,
-            hint: 'Re-call ask_question with clarify_record_id + clarify_round (from this result) and either clarify_table_ids (ids from candidates), clarify_text, or clarify_skip=true.',
+            // `values` pause (item 18): the user picks a filter value — the
+            // options' ids go back as clarify_values (candidates is absent).
+            kind: collected.clarify.kind,
+            options: collected.clarify.options,
+            hint:
+              collected.clarify.kind === 'values'
+                ? 'Re-call ask_question with clarify_record_id + clarify_round (from this result) and clarify_values (option ids from options).'
+                : 'Re-call ask_question with clarify_record_id + clarify_round (from this result) and either clarify_table_ids (ids from candidates), clarify_text, or clarify_skip=true.',
           }),
         );
       }
