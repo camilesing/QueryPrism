@@ -1132,6 +1132,12 @@
     "clarify_values_title": "Which value did you mean?",
     "clarify_values_hint": "The generated SQL filtered on a value that does not exist. Pick the intended value to continue.",
     "clarify_answered_values": "filters: {0}",
+    "feedback_label": "Was this helpful?",
+    "feedback_up": "Helpful",
+    "feedback_down": "Not helpful",
+    "feedback_comment_placeholder": "Optional: what was wrong with the answer?",
+    "feedback_submit": "Submit",
+    "feedback_thanks": "Thanks for your feedback",
     "data_truncated": "Row cap reached — the data below may be incomplete",
     "analysis_inconsistent": "A figure in this answer does not match the query result — trust the table",
     "consistency": {

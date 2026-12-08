@@ -1,4 +1,5 @@
 {
+  "no_context_user": "请求上下文中没有已登录用户",
   "default_title": "新对话",
   "chat_not_found": "对话 #{{id}} 不存在",
   "record_not_found": "记录 #{{id}} 不存在",

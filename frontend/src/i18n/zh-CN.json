@@ -1132,6 +1132,12 @@
     "clarify_values_title": "你想用的是哪个值？",
     "clarify_values_hint": "生成的 SQL 用了不存在的筛选值，请选择想用的值后继续。",
     "clarify_answered_values": "筛选条件：{0}",
+    "feedback_label": "这个回答有帮助吗？",
+    "feedback_up": "有帮助",
+    "feedback_down": "没帮助",
+    "feedback_comment_placeholder": "可选：回答哪里不对？",
+    "feedback_submit": "提交",
+    "feedback_thanks": "感谢你的反馈",
     "data_truncated": "已达单次查询行数上限，以下数据可能不完整",
     "analysis_inconsistent": "回答中的某个数字与查询结果不一致，请以表格为准",
     "consistency": {

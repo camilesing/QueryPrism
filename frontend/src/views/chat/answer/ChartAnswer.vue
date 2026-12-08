@@ -5,6 +5,7 @@ import { computed, nextTick, onBeforeUnmount, onMounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import ChartBlock from '@/views/chat/chat-block/ChartBlock.vue'
 import ClarifyBlock from '@/views/chat/chat-block/ClarifyBlock.vue'
+import FeedbackBar from '@/views/chat/chat-block/FeedbackBar.vue'
 import JSONBig from 'json-bigint'
 
 const props = withDefaults(
@@ -428,6 +429,12 @@ defineExpose({ sendMessage, answerClarify, index: () => index.value, stop })
       type="info"
       :closable="false"
       show-icon
+    />
+    <!-- 👍 / 👎 once the answer has settled (item 19) -->
+    <FeedbackBar
+      v-if="message.record?.finish && message.record?.id && !_loading"
+      :key="message.record.id"
+      :record="message.record"
     />
     <slot></slot>
     <template #tool>

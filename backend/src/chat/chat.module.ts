@@ -9,6 +9,8 @@
 // AuthModule (one direction).
 import { Module } from '@nestjs/common';
 import { ChatController } from './chat.controller';
+import { ChatFeedbackController } from './chat-feedback.controller';
+import { ChatFeedbackService } from './chat-feedback.service';
 import { ChatService } from './chat.service';
 import { SqlSafetyService } from './sql-safety.service';
 import { DatabaseModule } from '../database/database.module';
@@ -33,8 +35,8 @@ import { QuotaModule } from '../quota/quota.module';
     SemanticModule, // MetaDataImprove M2: effective semantics in runCore
     QuotaModule, // MetaDataImprove M7: per-call LLM character budget
   ],
-  controllers: [ChatController],
-  providers: [ChatService, SqlSafetyService],
+  controllers: [ChatController, ChatFeedbackController],
+  providers: [ChatService, ChatFeedbackService, SqlSafetyService],
   exports: [ChatService],
 })
 export class ChatModule {}

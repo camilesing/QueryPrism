@@ -69,8 +69,8 @@ model Table {
   checked       Boolean    @default(true)
   // Cached embedding for table selection — populated in Phase 3.
   embedding     Json?
-  createdAt     DateTime @default(now())
-  updatedAt     DateTime @updatedAt
+  createdAt     DateTime   @default(now())
+  updatedAt     DateTime   @updatedAt
 
   fields Field[]
 
@@ -111,26 +111,26 @@ model DsRecommendedProblem {
 
 // 对话会话 (Phase 5: workspace-scoped, datasource optional for select_datasource flow)
 model Chat {
-  id           Int        @id @default(autoincrement())
-  oid          Int // 工作空间 id (无 FK)
-  datasourceId Int? // null = select_datasource picks one on first question
+  id                  Int         @id @default(autoincrement())
+  oid                 Int // 工作空间 id (无 FK)
+  datasourceId        Int? // null = select_datasource picks one on first question
   // 2026-09 review P1-2: SetNull, NOT Cascade — datasourceId is a nullable
   // "pick one later" field, so deleting a datasource must keep the chat
   // (conversation survives, field resets to null). Cascade annihilated every
   // chat of a removed datasource. (Table/DsRecommendedProblem stay Cascade —
   // those relations are required, the rows are meaningless without the DS.)
-  datasource   Datasource? @relation(fields: [datasourceId], references: [id], onDelete: SetNull)
-  engineType   String? // MySQL | PostgreSQL | SQLite (cached at select_datasource / first question)
-  createBy     Int? // 创建者 uid; null = legacy rows visible workspace-wide
-  title        String     @default("新对话")
-  brief        String? // LLM 生成的本轮简述 (drives title hint)
-  origin       Int        @default(0) // 0 = page, 1 = mcp
+  datasource          Datasource? @relation(fields: [datasourceId], references: [id], onDelete: SetNull)
+  engineType          String? // MySQL | PostgreSQL | SQLite (cached at select_datasource / first question)
+  createBy            Int? // 创建者 uid; null = legacy rows visible workspace-wide
+  title               String      @default("新对话")
+  brief               String? // LLM 生成的本轮简述 (drives title hint)
+  origin              Int         @default(0) // 0 = page, 1 = mcp
   recommendedQuestion Json? // LLM 推荐问题 (Phase 5b)
-  chatType     String? // 对话分类
-  dsType       String? // 数据源类型 (llm/db)
+  chatType            String? // 对话分类
+  dsType              String? // 数据源类型 (llm/db)
   recommendedGenerate Boolean? // 是否自动生成推荐问题
-  createdAt    DateTime   @default(now())
-  updatedAt    DateTime   @updatedAt
+  createdAt           DateTime    @default(now())
+  updatedAt           DateTime    @updatedAt
 
   records ChatRecord[]
 
@@ -141,48 +141,49 @@ model Chat {
 
 // 对话记录 (一条用户问题 → SQL → 数据 → 图表 的完整流水线产物; replaces Message)
 model ChatRecord {
-  id                 Int      @id @default(autoincrement())
-  chatId             Int
-  chat               Chat     @relation(fields: [chatId], references: [id], onDelete: Cascade)
-  oid                Int // 工作空间 id (scoping + audit; 无 FK)
-  createBy           Int? // 创建者 uid; null = legacy
-  question           String // 用户原始问题
-  sqlAnswer          String? // LLM 对 SQL 的自然语言说明 (streamed content)
-  sql                String? // 最终执行的 SQL
-  sqlExecResult      Json? // 执行结果 QueryResult { columns, rows }
-  data               Json? // 处理后数据 (reserved for transforms; legacy maps old result here)
-  chartAnswer        String? // LLM 对图表的自然语言说明 (streamed content)
-  chart              Json? // 图表配置 (ChartGenResult.config)
-  chartType          String? // table | bar | column | line | pie | ...
-  brief              String? // 本轮简述
-  extractedKeywords  String? // 3fd6fa86 (072_chat_record): LLM 从问题提取的关键词（逗号分隔）
-  expandedKeywords   String? // 3fd6fa86: 术语同义词扩展后的关键词（供分析等环节复用）
-  analysis           String? // 分析文本 (Phase 5b)
-  predict            String? // 预测思考过程 (前端 thinking 块; 区别于 predictContent 正文)
-  predictData        Json? // 预测数据 (Phase 5b)
+  id                  Int      @id @default(autoincrement())
+  chatId              Int
+  chat                Chat     @relation(fields: [chatId], references: [id], onDelete: Cascade)
+  oid                 Int // 工作空间 id (scoping + audit; 无 FK)
+  createBy            Int? // 创建者 uid; null = legacy
+  question            String // 用户原始问题
+  sqlAnswer           String? // LLM 对 SQL 的自然语言说明 (streamed content)
+  sql                 String? // 最终执行的 SQL
+  sqlExecResult       Json? // 执行结果 QueryResult { columns, rows }
+  data                Json? // 处理后数据 (reserved for transforms; legacy maps old result here)
+  chartAnswer         String? // LLM 对图表的自然语言说明 (streamed content)
+  chart               Json? // 图表配置 (ChartGenResult.config)
+  chartType           String? // table | bar | column | line | pie | ...
+  brief               String? // 本轮简述
+  extractedKeywords   String? // 3fd6fa86 (072_chat_record): LLM 从问题提取的关键词（逗号分隔）
+  expandedKeywords    String? // 3fd6fa86: 术语同义词扩展后的关键词（供分析等环节复用）
+  analysis            String? // 分析文本 (Phase 5b)
+  predict             String? // 预测思考过程 (前端 thinking 块; 区别于 predictContent 正文)
+  predictData         Json? // 预测数据 (Phase 5b)
   recommendedQuestion Json? // 推荐问题 (Phase 5b)
-  analysisRecordId   Int? // 关联分析 record (Phase 5b)
-  predictRecordId    Int? // 关联预测 record (Phase 5b)
-  regenerateRecordId Int? // 由哪条 record 重新生成而来
-  finish             Boolean  @default(false) // 流水线是否结束 (正常结束 + error 均置 true)
-  error              String? // 错误信息 (流水线中途失败)
+  analysisRecordId    Int? // 关联分析 record (Phase 5b)
+  predictRecordId     Int? // 关联预测 record (Phase 5b)
+  regenerateRecordId  Int? // 由哪条 record 重新生成而来
+  finish              Boolean  @default(false) // 流水线是否结束 (正常结束 + error 均置 true)
+  error               String? // 错误信息 (流水线中途失败)
   // 澄清轮 (MetaDataImprove M1 规则1: 无有效语义且候选表≥阈值时反问用户收敛)
-  clarify            Json? // 待澄清载荷 {record_id, round, question, candidates:[{table_id,table_name,comment}], max_select, suggested_table_ids?}；round 为轮次令牌
-  clarifyAnswer      Json? // 用户应答 {table_ids?, table_names?, text?, texts?, skip?}
-  clarifyStatus      String? // pending | answered | skipped (null = 未触发澄清)
-  clarifyRound       Int      @default(0) // 已发起的澄清轮数 (pause 时 +1; 受 clarify.max_rounds 限制)；同时充当恢复时的轮次令牌
-  analysisThinking   String? // 分析思考过程 (区别于 analysis 正文)
-  predictContent     String? // 预测正文 (Phase 5b; 区别于 predict 思考流)
-  analysisCheck      Json? // 分析正文的数字一致性报告 (answer-consistency ConsistencyReport; 只标记不改文本)
-  predictCheck       Json? // 预测正文的同一报告
-  runTime            Int      @default(0) // 执行耗时 (秒)
-  firstChat          Boolean  @default(false) // 是否首轮对话
-  duration           Int? // 总耗时 (秒)
-  totalTokens        Int? // 总 token 数
-  createdAt          DateTime @default(now())
-  updatedAt          DateTime @updatedAt
+  clarify             Json? // 待澄清载荷 {record_id, round, question, candidates:[{table_id,table_name,comment}], max_select, suggested_table_ids?}；round 为轮次令牌
+  clarifyAnswer       Json? // 用户应答 {table_ids?, table_names?, text?, texts?, skip?}
+  clarifyStatus       String? // pending | answered | skipped (null = 未触发澄清)
+  clarifyRound        Int      @default(0) // 已发起的澄清轮数 (pause 时 +1; 受 clarify.max_rounds 限制)；同时充当恢复时的轮次令牌
+  analysisThinking    String? // 分析思考过程 (区别于 analysis 正文)
+  predictContent      String? // 预测正文 (Phase 5b; 区别于 predict 思考流)
+  analysisCheck       Json? // 分析正文的数字一致性报告 (answer-consistency ConsistencyReport; 只标记不改文本)
+  predictCheck        Json? // 预测正文的同一报告
+  runTime             Int      @default(0) // 执行耗时 (秒)
+  firstChat           Boolean  @default(false) // 是否首轮对话
+  duration            Int? // 总耗时 (秒)
+  totalTokens         Int? // 总 token 数
+  createdAt           DateTime @default(now())
+  updatedAt           DateTime @updatedAt
 
-  logs ChatLog[]
+  logs     ChatLog[]
+  feedback ChatFeedback[]
 
   @@index([chatId])
   @@index([oid])
@@ -192,7 +193,7 @@ model ChatRecord {
 
 // 对话日志 (每次 LLM 调用的 messages/reasoning/tokens/耗时; for ExecutionDetails viewer)
 model ChatLog {
-  id               Int       @id @default(autoincrement())
+  id               Int        @id @default(autoincrement())
   chatRecordId     Int
   chatRecord       ChatRecord @relation(fields: [chatRecordId], references: [id], onDelete: Cascade)
   messages         Json? // 发给 LLM 的 messages 文本快照
@@ -200,12 +201,31 @@ model ChatLog {
   tokenUsage       Json? // { promptTokens, completionTokens, totalTokens }
   detail           Json? // 被拒绝的 SQL 轮次: { gate_id, stage, error }；其余步骤为 null
   operate          String? // 操作类型 — OperationEnum NAME (GENERATE_SQL/GENERATE_CHART/ANALYSIS/PREDICT_DATA/CHOOSE_DATASOURCE/GENERATE_RECOMMENDED_QUESTIONS/GENERATE_SQL_WITH_PERMISSIONS/GENERATE_SQL_RETRY), 前端 t('chat.log.'+operate_key) 查 i18n
-  localOperation   Boolean   @default(false) // true=本地非-LLM 步骤 (FILTER_TERMS/CHOOSE_TABLE/EXECUTE_SQL — QueryPrism 未实装，恒 false)
-  error            Boolean   @default(false) // true=本步骤失败 (SQL-gen/safety/exec 失败路径置 true)
-  startedAt        DateTime  @default(now())
+  localOperation   Boolean    @default(false) // true=本地非-LLM 步骤 (FILTER_TERMS/CHOOSE_TABLE/EXECUTE_SQL — QueryPrism 未实装，恒 false)
+  error            Boolean    @default(false) // true=本步骤失败 (SQL-gen/safety/exec 失败路径置 true)
+  startedAt        DateTime   @default(now())
   endedAt          DateTime?
 
   @@index([chatRecordId])
+}
+
+/// Answer feedback (item 19): one row per user per record — a 👍 (rating 1) or
+/// 👎 (rating -1, optionally with a comment). oid-scoped like the record; a
+/// re-submit replaces the earlier verdict (unique (oid, recordId, uid)). Deleting
+/// a chat cascades its records and their feedback.
+model ChatFeedback {
+  id        Int        @id @default(autoincrement())
+  oid       Int // 工作空间 id (scoping + audit; 无 FK)
+  recordId  Int
+  record    ChatRecord @relation(fields: [recordId], references: [id], onDelete: Cascade)
+  uid       Int // 投票用户
+  rating    Int // 1 = 👍, -1 = 👎
+  comment   String? // 点踩可选说明
+  createdAt DateTime   @default(now())
+  updatedAt DateTime   @updatedAt
+
+  @@unique([oid, recordId, uid])
+  @@index([oid, recordId])
 }
 
 // ============================== Phase 1: Auth + 系统地基 ==============================
@@ -277,27 +297,27 @@ model ApiKey {
 
 // 系统操作日志
 model SystemLog {
-  id             Int                  @id @default(autoincrement())
-  module         String // 操作模块 (枚举 OperationModule)
-  type           String // 操作类型 (枚举 OperationType)
-  status         String               @default("success") // success | failed (§104)
-  operatorId     Int?
-  operator       String?
-  user           User?                @relation(fields: [operatorId], references: [id], onDelete: SetNull)
-  detail         String? // operation_detail_info (备注描述)
-  resources      SystemLogsResource[]
+  id            Int                  @id @default(autoincrement())
+  module        String // 操作模块 (枚举 OperationModule)
+  type          String // 操作类型 (枚举 OperationType)
+  status        String               @default("success") // success | failed (§104)
+  operatorId    Int?
+  operator      String?
+  user          User?                @relation(fields: [operatorId], references: [id], onDelete: SetNull)
+  detail        String? // operation_detail_info (备注描述)
+  resources     SystemLogsResource[]
   // Phase 10c cycle 3 (§104): audit-read contract fields. All nullable so
   // existing rows survive (no data-loss); the write side (SystemLogInterceptor
   // + AuditService.record) populates them going forward.
-  oid            Int? // workspace id — oid_list filter + oid/oid_name response
-  ipAddress      String? // ip_address
-  userAgent      String? // user_agent
-  executionTime  Int? // execution_time (ms)
-  errorMessage   String? // error_message (shown in a drawer on failed rows)
-  requestMethod  String? // request_method
-  requestPath    String? // request_path
-  remark         String? // remark
-  createdAt      DateTime             @default(now())
+  oid           Int? // workspace id — oid_list filter + oid/oid_name response
+  ipAddress     String? // ip_address
+  userAgent     String? // user_agent
+  executionTime Int? // execution_time (ms)
+  errorMessage  String? // error_message (shown in a drawer on failed rows)
+  requestMethod String? // request_method
+  requestPath   String? // request_path
+  remark        String? // remark
+  createdAt     DateTime             @default(now())
 }
 
 // 日志资源 (操作影响的资源快照)
@@ -325,11 +345,11 @@ model SystemLogsResource {
 model SystemVariable {
   id         Int       @id @default(autoincrement())
   name       String    @unique
-  varType    String    // text|number|datetime (sys_variable); str|int|bool|json (legacy chat)
-  type       String    // system|custom (sys_variable admin); chat (legacy parameter)
-  value      Json      // array (sys_variable); scalar (legacy chat)
+  varType    String // text|number|datetime (sys_variable); str|int|bool|json (legacy chat)
+  type       String // system|custom (sys_variable admin); chat (legacy parameter)
+  value      Json // array (sys_variable); scalar (legacy chat)
   createTime DateTime? // create_time on read; null for seeded system vars
-  createBy   Int?      // creator uid; null for seeded system vars
+  createBy   Int? // creator uid; null for seeded system vars
 }
 
 // AI 模型
@@ -371,24 +391,24 @@ model AiModelWorkspaceMapping {
 // service to refuse non-empty folders). Canvas (style/component/view/mobile) stored
 // inline as Json; contentId/version reserved for future content-versioning table.
 model CoreDashboard {
-  id               Int      @id @default(autoincrement())
-  pid              Int? // 父文件夹 id (null=根); 无 FK, service 校验
-  oid              Int // 工作空间 id (scoping; 无 FK)
-  name             String
-  level            Int      @default(0) // 树深度
-  nodeType         String   @default("panel") // folder | panel
-  type             String? // 仪表盘子类型 (预留)
-  canvasStyleData  Json? // 画布样式 (背景/网格等)
-  componentData    Json? // 组件实例数组 (sq-text/sq-view/...)
-  canvasViewInfo   Json? // 各组件位置/尺寸/样式元数据
-  mobileLayout     Json? // 移动端布局覆盖
-  status           String   @default("active") // active | disabled
-  version          Int      @default(1) // canvas 版本, saveCanvas 时自增
-  contentId        Int? // 预留 (未来内容版本表)
-  createBy         Int? // 创建者 uid (Phase 10d: list_resource/ownership filter)
-  updateBy         Int? // 最后更新者 uid (Phase 10d)
-  createdAt        DateTime @default(now())
-  updatedAt        DateTime @updatedAt
+  id              Int      @id @default(autoincrement())
+  pid             Int? // 父文件夹 id (null=根); 无 FK, service 校验
+  oid             Int // 工作空间 id (scoping; 无 FK)
+  name            String
+  level           Int      @default(0) // 树深度
+  nodeType        String   @default("panel") // folder | panel
+  type            String? // 仪表盘子类型 (预留)
+  canvasStyleData Json? // 画布样式 (背景/网格等)
+  componentData   Json? // 组件实例数组 (sq-text/sq-view/...)
+  canvasViewInfo  Json? // 各组件位置/尺寸/样式元数据
+  mobileLayout    Json? // 移动端布局覆盖
+  status          String   @default("active") // active | disabled
+  version         Int      @default(1) // canvas 版本, saveCanvas 时自增
+  contentId       Int? // 预留 (未来内容版本表)
+  createBy        Int? // 创建者 uid (Phase 10d: list_resource/ownership filter)
+  updateBy        Int? // 最后更新者 uid (Phase 10d)
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
 
   @@index([oid])
   @@index([oid, pid])
@@ -435,24 +455,24 @@ model Assistant {
 // 无 embedding (chat pipeline 用 find_custom_prompts 直接查询, 非 vec0 index).
 // createTime 读取时序列化为 snake create_time.
 model CustomPrompt {
-  id                  Int      @id @default(autoincrement())
+  id                  Int       @id @default(autoincrement())
   oid                 Int // 工作空间 id (scoping; 无 FK)
   type                String // GENERATE_SQL | ANALYSIS | PREDICT_DATA
   name                String? // 提示词名称
   prompt              String? // 提示词内容 (plaintext, no AES)
-  specificDs          Boolean  @default(false) // 是否限定特定数据源
+  specificDs          Boolean   @default(false) // 是否限定特定数据源
   datasourceIds       Json? // specificDs=true 时作用的数据源 id 数组 (number[])
   advancedApplication String? // 关联高级应用 (Assistant.id) 字符串化 id; coerce on read (§105/§106)
   createTime          DateTime? @default(now()) // create_time; snake on read
-  updatedAt           DateTime @updatedAt
+  updatedAt           DateTime  @updatedAt
 
-  @@index([oid])
-  @@index([type])
   // 2026-09 review P2-4: natural-key uniqueness — re-importing the same Excel
   // row used to create duplicates; imports now upsert by (oid, type, name).
   // name is nullable: SQL unique treats NULLs as distinct, so legacy null-name
   // rows stay unrestricted (they carry no dedupe identity).
   @@unique([oid, type, name])
+  @@index([oid])
+  @@index([type])
 }
 
 // Phase 10d cycle 5 — DsRules (rule group) + DsPermission (rule item).
@@ -471,12 +491,12 @@ model CustomPrompt {
 // JSON.parse 回 tree object + permission_list array). rulesId FK onDelete Cascade
 // (删权限组自动级联删 items — 但 service 显式 deleteMany 以便审计与统计).
 model DsRules {
-  id         Int      @id @default(autoincrement())
+  id         Int       @id @default(autoincrement())
   oid        Int // 工作空间 id (scoping; mirror CustomPrompt.oid, 无 FK)
   name       String // 权限组名称
   userList   Json? // Json number[] — User.id 集合 (frontend `users` 字段); §88 JsonNull
   createTime DateTime? @default(now())
-  updatedAt  DateTime @updatedAt
+  updatedAt  DateTime  @updatedAt
 
   permissions DsPermission[] // 反查权限组下所有 rule items (rulesId FK)
 
@@ -484,9 +504,9 @@ model DsRules {
 }
 
 model DsPermission {
-  id             Int      @id @default(autoincrement())
+  id             Int       @id @default(autoincrement())
   rulesId        Int // 所属权限组 id (FK to DsRules.id)
-  rules          DsRules  @relation(fields: [rulesId], references: [id], onDelete: Cascade)
+  rules          DsRules   @relation(fields: [rulesId], references: [id], onDelete: Cascade)
   name           String? // rule 名称
   type           String // 'row' | 'column' (DB 无 check constraint, app-level)
   dsId           Int? // 关联 Datasource.id (global, 无 oid)
@@ -496,7 +516,7 @@ model DsPermission {
   expressionTree String? // Text — JSON string (row: {logic,items} tree; column: "{}"); 读时 JSON.parse → tree
   permissions    String? // Text — JSON string (column: [{field_id,field_name,field_comment,enable}]; row: "[]"); 读时 JSON.parse → permission_list
   createTime     DateTime? @default(now())
-  updatedAt      DateTime @updatedAt
+  updatedAt      DateTime  @updatedAt
 
   @@index([rulesId])
 }
@@ -677,14 +697,14 @@ model MetricDef {
 
 // append-only 版本历史（同 TableSemanticVersion）：便于审阅，运行时只用实体当前行。
 model MetricDefVersion {
-  id        Int          @id @default(autoincrement())
-  entity    MetricDef    @relation(fields: [entityId], references: [id], onDelete: Cascade)
+  id        Int       @id @default(autoincrement())
+  entity    MetricDef @relation(fields: [entityId], references: [id], onDelete: Cascade)
   entityId  Int
   version   Int
   snapshot  Json // 全量快照 {kind, code, name, aliases, description, unit, definition, enabled, source}
   changedBy Int?
   note      String?
-  createdAt DateTime     @default(now())
+  createdAt DateTime  @default(now())
 
   @@unique([entityId, version])
 }
@@ -724,14 +744,14 @@ model DataStandard {
 }
 
 model DataStandardVersion {
-  id        Int             @id @default(autoincrement())
-  entity    DataStandard    @relation(fields: [entityId], references: [id], onDelete: Cascade)
+  id        Int          @id @default(autoincrement())
+  entity    DataStandard @relation(fields: [entityId], references: [id], onDelete: Cascade)
   entityId  Int
   version   Int
   snapshot  Json
   changedBy Int?
   note      String?
-  createdAt DateTime        @default(now())
+  createdAt DateTime     @default(now())
 
   @@unique([entityId, version])
 }
@@ -745,25 +765,25 @@ model DataStandardVersion {
 // 间管理员；失效时同步失败而不是降级）。
 // 调度器按单实例设计：多实例部署会重复触发（见 metadata-sync-scheduler.service.ts）。
 model MetadataSyncSource {
-  id         Int      @id @default(autoincrement())
+  id         Int       @id @default(autoincrement())
   oid        Int // 工作空间 id（无 FK）
   name       String
   kind       String // HTTP_API | MCP
   target     String // semantic | metric | standard
   endpoint   String // http(s) URL
-  httpMethod String   @default("GET") // HTTP_API: GET | POST
+  httpMethod String    @default("GET") // HTTP_API: GET | POST
   httpBody   Json? // HTTP_API POST body（可选）
   authJson   String? // AES 加密的 {headers?, token?}
   mcpTool    String? // MCP: 工具名
   mcpArgs    Json? // MCP: 工具参数
   cron       String? // 5/6 段 cron；null = 仅手动
-  enabled    Boolean  @default(true)
+  enabled    Boolean   @default(true)
   createdBy  Int // 运行身份 uid（必须是空间管理员）
   lastRunAt  DateTime?
   lastStatus String? // success | failed | running
   lastError  String?
-  createdAt  DateTime @default(now())
-  updatedAt  DateTime @updatedAt
+  createdAt  DateTime  @default(now())
+  updatedAt  DateTime  @updatedAt
 
   runs MetadataSyncRun[]
 
@@ -817,15 +837,15 @@ model RegressionCase {
 // 一次回归运行（触发：approval 审批通过自动 | manual 管理页 | api 外部调用）。
 // 队列与防抖均为进程内单实例假设（同 metadata-sync 调度器）。
 model RegressionRun {
-  id            Int      @id @default(autoincrement())
+  id            Int       @id @default(autoincrement())
   oid           Int
   trigger       String // approval | manual | api
   triggerDetail Json? // {entityType, requestId, actorUid} / {actorUid}
   status        String // running | done
-  passed        Int      @default(0)
-  flagged       Int      @default(0)
-  errored       Int      @default(0)
-  startedAt     DateTime @default(now())
+  passed        Int       @default(0)
+  flagged       Int       @default(0)
+  errored       Int       @default(0)
+  startedAt     DateTime  @default(now())
   finishedAt    DateTime?
 
   runCases RegressionRunCase[]
@@ -837,8 +857,8 @@ model RegressionRun {
 // 不受 CHAT_LIMIT_ROWS 截断影响——这是扇出/口径检测的关键。recordId 是追溯
 // 用的裸 int（无 FK；回归 chat 在 run 结束后被清理）。
 model RegressionRunCase {
-  id       Int     @id @default(autoincrement())
-  run      RegressionRun @relation(fields: [runId], references: [id], onDelete: Cascade)
+  id       Int            @id @default(autoincrement())
+  run      RegressionRun  @relation(fields: [runId], references: [id], onDelete: Cascade)
   runId    Int
   case     RegressionCase @relation(fields: [caseId], references: [id], onDelete: Cascade)
   caseId   Int
