@@ -48,6 +48,14 @@ export interface ConsistencyReport {
   rewritten?: boolean
 }
 
+/** Answer feedback (item 19): 👍 / 👎 on a record — the two counts plus the
+ *  caller's own verdict (null when they have not voted). */
+export interface ChatFeedbackView {
+  up: number
+  down: number
+  mine: { rating: 1 | -1; comment: string | null } | null
+}
+
 export class ChatRecord {
   id?: number
   chat_id?: number
@@ -551,6 +559,20 @@ export const chatApi = {
     controller?: AbortController
   ) => {
     return request.fetchStream(`/chat/record/${record_id}/clarify`, data, controller)
+  },
+  /** Answer feedback (item 19): read the counts + own verdict, submit or
+   *  replace a 👍 / 👎 (comment optional, down votes only), withdraw it. */
+  getFeedback: (record_id: number): Promise<ChatFeedbackView> => {
+    return request.get(`/chat/record/${record_id}/feedback`)
+  },
+  submitFeedback: (
+    record_id: number,
+    data: { rating: 1 | -1; comment?: string }
+  ): Promise<ChatFeedbackView> => {
+    return request.post(`/chat/record/${record_id}/feedback`, data)
+  },
+  removeFeedback: (record_id: number): Promise<ChatFeedbackView> => {
+    return request.delete(`/chat/record/${record_id}/feedback`)
   },
   predict: (record_id: number | undefined, controller?: AbortController) => {
     return request.fetchStream(`/chat/record/${record_id}/predict`, {}, controller)

@@ -121,7 +121,7 @@ npm install
 RESTful, prefix `/api/v1`:
 - `/login`, `/user`, `/system/workspace` — auth, profile, workspace/member admin
 - `/datasource`, `/table_relation` — CRUD, test connection, sync/choose tables, Excel import, relationships, relation version history
-- `/chat` — sessions (limited to 20 recent) + `POST /chat/question` SSE (the `/regenerate`, `/analysis` and `/predict` quick commands arrive on the same route)
+- `/chat` — sessions (limited to 20 recent) + `POST /chat/question` SSE (the `/regenerate`, `/analysis` and `/predict` quick commands arrive on the same route); `/chat/record/:rid/feedback` — 👍 / 👎 on an answer (`ChatFeedbackService` / `ChatFeedbackController`, JWT, scoped like the record: oid + own records, another workspace is a 404; `GET` returns `{up, down, mine}`, `POST {rating: 1|-1, comment?}` is an idempotent upsert — one row per (oid, recordId, uid), a re-submit replaces the verdict and an up vote never keeps a comment, `DELETE` withdraws it; `ChatFeedback` cascades with its record, migration `20261208090000_chat_feedback`; the knowledge-gap triage of item 20 reads the same rows)
 - `/dashboard` — dashboard builder CRUD
 - `/system/{custom_prompt,aimodel,parameter,appearance,audit,apikey,embedded,assistant,mcp-integration}` — RAG context + admin surfaces
 - `/recommended_problem`, `/ds_permission`, `/sys_variable` — recommended questions, row permissions, system variables
