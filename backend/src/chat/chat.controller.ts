@@ -258,6 +258,7 @@ export class ChatController {
           text: dto.text,
           skip: dto.skip,
           round: dto.round,
+          values: dto.values,
         },
         dto.model_id,
       ),

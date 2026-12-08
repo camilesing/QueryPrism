@@ -38,6 +38,14 @@ export class ClarifyAnswerDto {
   @Min(1)
   round?: number;
 
+  /** Values pause: the picked option ids (clarify-pause.ts). The server
+   *  expands ONLY ids the pending pause offered into confirmed filters. */
+  @IsOptional()
+  @IsArray()
+  @ArrayNotEmpty()
+  @IsString({ each: true })
+  values?: string[];
+
   @IsOptional()
   @IsInt()
   @Min(1)

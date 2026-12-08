@@ -79,6 +79,16 @@ export function toDetailJson(report: unknown): Prisma.InputJsonValue {
   return report as Prisma.InputJsonValue;
 }
 
+/** Append the AI turn to a pre-stream messages snapshot (null when no
+ *  snapshot was captured — e.g. a generator that emitted no messages event). */
+export function appendAiMessage(
+  preStream: SerializedMessage[] | undefined,
+  content: string,
+): SerializedMessage[] | undefined {
+  if (!preStream) return undefined;
+  return [...preStream, { type: 'ai', queryprism_system: false, content }];
+}
+
 export interface SecondaryOutcome {
   reasoning: string;
   content: string;

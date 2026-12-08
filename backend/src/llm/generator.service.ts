@@ -268,6 +268,8 @@ export class GeneratorService {
       naming_rules: ctx.namingRules ?? '',
       // Clarify: recalled-but-omitted tables the LLM may ask for.
       candidate_tables: ctx.candidateTables ?? '',
+      // Values clarify resume: the user-picked filter conditions.
+      confirmed_filters: ctx.confirmedFilters ?? '',
       // SQL retry loop: the rejected attempts fed back on a retry round.
       sql_feedback: fenceUntrusted(ctx.sqlFeedback, 'sql_feedback'),
       // Rewrite-once round of generate_analysis: the consistency flag.

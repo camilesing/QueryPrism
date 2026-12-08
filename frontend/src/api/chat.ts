@@ -540,7 +540,14 @@ export const chatApi = {
    *  record over SSE, so it uses the same streaming consumption path. */
   answerClarify: (
     record_id: number | undefined,
-    data: { table_ids?: number[]; text?: string; skip?: boolean; round?: number },
+    data: {
+      table_ids?: number[]
+      text?: string
+      skip?: boolean
+      round?: number
+      /** Values pause (item 18): picked option ids of the pause's `options`. */
+      values?: string[]
+    },
     controller?: AbortController
   ) => {
     return request.fetchStream(`/chat/record/${record_id}/clarify`, data, controller)

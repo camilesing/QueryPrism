@@ -10,6 +10,7 @@
 // from `chart` content's JSON string), and error. The MCP handler fetches the
 // rows + chartType from the persisted ChatRecord via ChatService afterwards.
 import type { ChatSseEvent } from '../chat/chat-sse-event';
+import type { ClarifyKind, ClarifyValueOption } from '../chat/clarify-pause';
 
 export interface CollectedPipeline {
   recordId: number | null;
@@ -26,7 +27,9 @@ export interface CollectedPipeline {
     /** Round token committed with this pause (echoed back on resume). */
     round: number;
     question: string;
-    candidates: Array<{
+    /** Absent on a `values` pause (item 18: the user picks a filter value,
+     *  not a table). */
+    candidates?: Array<{
       table_id: number;
       table_name: string;
       comment: string;
@@ -40,6 +43,10 @@ export interface CollectedPipeline {
     /** Current schema + LLM-named tables, filtered to candidates and capped
      *  at max_select (advisory; the resume endpoint still enforces the cap). */
     suggested_table_ids?: number[];
+    /** `values` pause: `options` lists the closest filter values with stable
+     *  ids the resume echoes back as `clarify_values`. */
+    kind?: ClarifyKind;
+    options?: ClarifyValueOption[];
   } | null;
 }
 

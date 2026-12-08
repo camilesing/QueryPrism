@@ -63,6 +63,8 @@ export class AiQuestionService {
     /** MetaDataImprove clarify: recalled tables omitted from the narrowed
      *  schema (pre-rendered list) so need_clarify can name exact tables. */
     candidateTables?: string;
+    /** Values clarify resume: the user-picked filter conditions block. */
+    confirmedFilters?: string;
   }): Promise<AiModelQuestion> {
     const sampleDataEnabled = await this.sampleDataEnabled();
     const [schema, sampleData, customPromptText] = await Promise.all([
@@ -96,6 +98,7 @@ export class AiQuestionService {
       metrics: opts.metrics,
       namingRules: opts.namingRules,
       candidateTables: opts.candidateTables,
+      confirmedFilters: opts.confirmedFilters,
     };
   }
 

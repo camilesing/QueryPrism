@@ -39,6 +39,15 @@ export function clarifyCandidateIds(
   return clarifyCandidates(clarify).map((c) => c.table_id);
 }
 
+/** table_id → table_name of a stored clarify payload. */
+export function clarifyCandidateNames(
+  clarify: Prisma.JsonValue | null,
+): Map<number, string> {
+  return new Map(
+    clarifyCandidates(clarify).map((c) => [c.table_id, c.table_name]),
+  );
+}
+
 /** The advisory `max_select` stored on the pending payload; null when the
  *  payload is corrupt/legacy. The frontend renders radio-style limits, but
  *  the resume endpoint enforces the same cap server-side. */
