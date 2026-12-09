@@ -14,6 +14,7 @@ export class Pie extends BaseG2Chart {
 
   init(axis: Array<ChartAxis>, data: Array<ChartData>, formatNumberFields: Array<string>) {
     super.init(axis, data, formatNumberFields)
+    this.applyTheme()
     const { y, series } = getAxesWithFilter(this.axis)
 
     if (series.length == 0 || y.length == 0) {
@@ -25,10 +26,16 @@ export class Pie extends BaseG2Chart {
 
     console.debug({ 'render-info': { y: y, series: series, data: _data }, instance: this })
 
+    const legend = this.legendOption(true, 'bottom')
     const options: G2Spec = {
       ...this.chart.options(),
+      ...this.paddingOption(),
       type: 'interval',
-      coordinate: { type: 'theta', outerRadius: 0.8 },
+      coordinate: {
+        type: 'theta',
+        outerRadius: this.style.outerRadius ?? 0.8,
+        ...(this.style.innerRadius ? { innerRadius: this.style.innerRadius } : {}),
+      },
       transform: [{ type: 'stackY' }],
       data: _data.data,
       encode: {
@@ -43,14 +50,21 @@ export class Pie extends BaseG2Chart {
           type: 'linear',
         },
       },
-      legend: {
-        color: { position: 'bottom', layout: { justifyContent: 'center' } },
-      },
+      legend:
+        legend === false
+          ? false
+          : {
+              color: {
+                position: this.style.legend?.position ?? 'bottom',
+                layout: { justifyContent: 'center' },
+              },
+            },
       animate: { enter: { type: 'waveIn' } },
-      labels: this.showLabel
+      labels: this.labelsEnabled
         ? [
             {
               position: 'spider',
+              style: this.labelStyle(),
               text: (data: any) => {
                 const v = y[0].formatNumber ? formatNumber(data[y[0].value]) : data[y[0].value]
                 return `${data[series[0].value]}: ${v}${_data.isPercent ? '%' : ''}`

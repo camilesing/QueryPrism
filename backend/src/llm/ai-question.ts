@@ -103,6 +103,16 @@ export interface AiModelQuestion {
    *  (chat/answer-consistency.ts). Server-authored; the quoted figure is a
    *  bare number token. Consumed by the `{consistency_feedback}` placeholder. */
   consistencyFeedback?: string;
+
+  /** Chart restyle (`restyle_chart`): the fenced current-chart brief, the
+   *  editable property list, the current style JSON, the fenced sample rows,
+   *  the types the chart may switch to and the user's request. */
+  chartContext?: string;
+  styleSchema?: string;
+  currentStyle?: string;
+  chartSampleRows?: string;
+  typeOptions?: string;
+  styleRequest?: string;
 }
 
 // --- generator result types -----------------------------------------------

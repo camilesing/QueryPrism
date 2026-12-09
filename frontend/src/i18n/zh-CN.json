@@ -515,7 +515,8 @@
     "chart_selected": "已选{0}",
     "name_exists": "名称重复",
     "article_editor": "文章编辑器",
-    "sample_text": "这个是个测试"
+    "sample_text": "这个是个测试",
+    "ai_style": "AI 样式"
   },
   "qa": {
     "retrieve_error": "暂无内容",
@@ -1167,7 +1168,8 @@
       "row_filter_fragment": "行权限过滤片段在合并后的 SQL 中丢失",
       "execute_retryable": "数据库执行出错（可重试）",
       "execute_fatal": "数据库不可达或拒绝执行（不可重试）"
-    }
+    },
+    "ai_style": "AI 样式"
   },
   "about": {
     "title": "关于",
@@ -1504,5 +1506,31 @@
     "confirm_title": "提示",
     "refresh": "刷新",
     "operations": "操作"
+  },
+  "chart_style": {
+    "title": "图表样式",
+    "ai_section": "AI 调整",
+    "placeholder": "描述你想要的样式，如：蓝色系、大圆角、显示数值标签",
+    "generate": "生成",
+    "props_section": "属性",
+    "title_text": "图表标题",
+    "reset": "恢复默认",
+    "presets_section": "已保存的样式",
+    "preset_name_placeholder": "为这个样式命名",
+    "save_preset": "保存为样式",
+    "no_presets": "该图表类型还没有已保存的样式",
+    "preset_need_name": "请输入名称，并至少设置一个样式属性",
+    "preset_delete_confirm": "删除样式「{name}」？",
+    "apply_preset": "点击应用",
+    "transparent": "透明",
+    "add_color": "添加颜色",
+    "prompt": {
+      "blue": "蓝色系，沉稳一些",
+      "labels": "显示数据标签",
+      "rounded": "大圆角，半透明",
+      "dark": "深色背景，浅色文字",
+      "minimal": "极简灰阶，去掉网格线",
+      "pastel": "暖色粉彩配色"
+    }
   }
 }

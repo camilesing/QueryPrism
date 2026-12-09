@@ -2,7 +2,7 @@
 import type { ChatMessage } from '@/api/chat.ts'
 import DisplayChartBlock from '@/views/chat/component/DisplayChartBlock.vue'
 import ChartPopover from '@/views/chat/chat-block/ChartPopover.vue'
-import { computed, ref, watch } from 'vue'
+import { computed, nextTick, ref, watch } from 'vue'
 import { useClipboard } from '@vueuse/core'
 import { concat, filter, includes, map } from 'lodash-es'
 import type { ChartTypes } from '@/views/chat/component/BaseChart.ts'
@@ -28,6 +28,16 @@ import AddViewDashboard from '@/views/dashboard/common/AddViewDashboard.vue'
 import html2canvas from 'html2canvas'
 import { chatApi } from '@/api/chat'
 import { useChatConfigStore } from '@/stores/chatConfig.ts'
+import ChartStylePanel from '@/components/chart-style/ChartStylePanel.vue'
+import icon_ai from '@/assets/svg/icon_ai.svg'
+import {
+  styleTitleCss,
+  toStyleableChart,
+  withStyleOutcome,
+  type ChartStyle,
+  type ChartStyleType,
+  type StyleableChart,
+} from '@/components/chart-style/chart-style'
 
 const chatConfig = useChatConfigStore()
 const showSQLBtn = chatConfig.getShowSQL
@@ -369,6 +379,52 @@ function exportToImage() {
   exportRef.value?.hide()
 }
 
+// --- chart style (chart-style layer): AI restyle + manual edits -------------
+/** The chart as the style panel sees it. The type actually displayed wins, so
+ *  a toolbar switch is what a restyle starts from. */
+const styleableChart = computed<StyleableChart>(() =>
+  toStyleableChart(chartObject.value, chartType.value)
+)
+const stylePanelVisible = ref(false)
+const titleCss = computed(() =>
+  styleTitleCss((chartObject.value as unknown as { style?: ChartStyle } | undefined)?.style)
+)
+
+/** Replace the record's in-memory chart (the record object is shared with the
+ *  chat list and mutated in place, like the streaming code does). */
+function showStyledChart(chart: Record<string, unknown>) {
+  if (!props.message?.record) return
+  // eslint-disable-next-line vue/no-mutating-props
+  props.message.record.chart = JSON.stringify(chart)
+  // the legacy toolbar toggle follows the style's label switch
+  const labelEnabled = (chart.style as ChartStyle | undefined)?.label?.enabled
+  if (labelEnabled !== undefined) emits('update:showLabel', labelEnabled)
+  nextTick(() => reloadChart())
+}
+
+const styleRecordId = () => props.message?.record?.id ?? props.recordId
+
+/** One AI round: the server restyles AND persists the record's chart. */
+const restyleByAI = async (instruction: string) => {
+  const res = await chatApi.recordChartStyle(styleRecordId(), { instruction })
+  showStyledChart(res.chart)
+  const next = toStyleableChart(res.chart)
+  return { type: next.type, title: next.title, style: next.style }
+}
+
+/** Manual edits preview at once; the server writes them when the panel closes. */
+function onStylePreview(next: { type: ChartStyleType; title: string; style: ChartStyle }) {
+  showStyledChart(withStyleOutcome(chartObject.value, next))
+}
+async function onStylePersist(next: { type: ChartStyleType; title: string; style: ChartStyle }) {
+  const res = await chatApi.recordChartStyle(styleRecordId(), {
+    style: next.style,
+    type: next.type,
+    title: next.title,
+  })
+  showStyledChart(res.chart)
+}
+
 defineExpose({
   reloadChart,
 })
@@ -424,7 +480,7 @@ function getBaseAxis() {
     :class="{ 'full-screen': enlarge }"
   >
     <div class="header-bar flex-gap-fallback">
-      <div class="title">
+      <div class="title" :style="titleCss">
         {{ chartObject.title }}
       </div>
       <div class="buttons-bar flex-gap-fallback">
@@ -526,6 +582,15 @@ function getBaseAxis() {
           </el-tooltip>
         </div>
 
+        <div v-if="message?.record?.chart">
+          <el-tooltip effect="dark" :offset="8" :content="t('chart_style.title')" placement="top">
+            <el-button class="tool-btn" text @click="stylePanelVisible = true">
+              <el-icon size="16">
+                <icon_ai />
+              </el-icon>
+            </el-button>
+          </el-tooltip>
+        </div>
         <div v-if="message?.record?.sql && showSQLBtn">
           <el-tooltip effect="dark" :offset="8" :content="t('chat.show_sql')" placement="top">
             <el-button class="tool-btn" text @click="showSql">
@@ -644,6 +709,13 @@ function getBaseAxis() {
       </div>
     </template>
 
+    <ChartStylePanel
+      v-model="stylePanelVisible"
+      :chart="styleableChart"
+      :restyle="restyleByAI"
+      @preview="onStylePreview"
+      @persist="onStylePersist"
+    />
     <AddViewDashboard ref="addViewRef"></AddViewDashboard>
     <el-dialog
       v-if="!enlarge"

@@ -3,6 +3,7 @@ import ChartComponent from '@/views/chat/component/ChartComponent.vue'
 import type { ChatMessage } from '@/api/chat.ts'
 import { computed, nextTick, ref } from 'vue'
 import type { ChartTypes } from '@/views/chat/component/BaseChart.ts'
+import type { ChartStyle } from '@/components/chart-style/chart-style'
 import { useI18n } from 'vue-i18n'
 
 const props = withDefaults(
@@ -76,6 +77,11 @@ const series = computed(() => {
   return []
 })
 
+/** The chart's appearance (chart-style layer) — inside the chart object. */
+const chartStyle = computed(
+  () => (chartObject.value as unknown as { style?: ChartStyle | null } | undefined)?.style
+)
+
 const multiQuotaName = computed(() => {
   return chartObject.value?.axis?.['multi-quota']?.name
 })
@@ -128,6 +134,7 @@ defineExpose({
       :series="series"
       :data="data"
       :multi-quota-name="multiQuotaName"
+      :chart-style="chartStyle"
       :show-label="showLabel"
       :thousands-separator-list="thousandsSeparatorList"
     />

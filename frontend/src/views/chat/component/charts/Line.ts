@@ -16,6 +16,7 @@ export class Line extends BaseG2Chart {
 
   init(axis: Array<ChartAxis>, data: Array<ChartData>, formatNumberFields: Array<string>) {
     super.init(axis, data, formatNumberFields)
+    this.applyTheme()
 
     const axes = getAxesWithFilter(this.axis)
 
@@ -47,8 +48,13 @@ export class Line extends BaseG2Chart {
 
     console.debug({ 'render-info': { x: x, y: y, series: series, data: _data }, instance: this })
 
+    const hasSeries = series.length > 0
+    const lineStyle = this.lineStyle(hasSeries)
+    const legend = this.legendOption(hasSeries)
     const options: G2Spec = {
       ...this.chart.options(),
+      ...this.paddingOption(),
+      ...(legend !== undefined && { legend }),
       type: 'view',
       data: _data.data,
       encode: {
@@ -59,7 +65,7 @@ export class Line extends BaseG2Chart {
       axis: {
         x: {
           title: false, // x[0].name,
-          labelFontSize: 12,
+          labelFontSize: this.axisLabelFontSize(),
           labelAutoHide: {
             type: 'hide',
             keepHeader: true,
@@ -71,6 +77,8 @@ export class Line extends BaseG2Chart {
         },
         y: {
           title: false, // y[0].name,
+          labelFontSize: this.axisLabelFontSize(),
+          ...this.yAxisOption(),
           labelFormatter: (value: any) => {
             const formatted = some(axes.y, 'formatNumber') ? formatNumber(value) : value
             return String(formatted)
@@ -90,9 +98,10 @@ export class Line extends BaseG2Chart {
         {
           type: 'line',
           encode: {
-            shape: 'smooth',
+            ...(this.style.smooth === false ? {} : { shape: 'smooth' }),
           },
-          labels: this.showLabel
+          ...(Object.keys(lineStyle).length > 0 && { style: lineStyle }),
+          labels: this.labelsEnabled
             ? [
                 {
                   text: (data: any) => {
@@ -110,6 +119,7 @@ export class Line extends BaseG2Chart {
                   style: {
                     dx: -10,
                     dy: -12,
+                    ...this.labelStyle(),
                   },
                   transform: [
                     { type: 'contrastReverse' },
@@ -141,16 +151,20 @@ export class Line extends BaseG2Chart {
             }
           },
         },
-        {
-          type: 'point',
-          style: {
-            fill: 'white',
-          },
-          encode: {
-            size: 1.5,
-          },
-          tooltip: false,
-        },
+        ...(this.style.pointSize === 0
+          ? []
+          : [
+              {
+                type: 'point',
+                style: {
+                  fill: 'white',
+                },
+                encode: {
+                  size: this.style.pointSize ?? 1.5,
+                },
+                tooltip: false,
+              },
+            ]),
       ],
     } as G2Spec
 

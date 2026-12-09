@@ -1,0 +1,10 @@
+{
+  "unsupported_type": "This chart type cannot be restyled",
+  "restyle_failed": "The model returned no usable style — rephrase the request and try again",
+  "quota_exceeded": "The daily LLM character budget is spent — no style was generated",
+  "nothing_to_do": "Send either an instruction or a style to apply",
+  "type_switch_invalid": "The chart type can only switch inside its family (bar / column / line)",
+  "preset_not_found": "Style preset not found",
+  "preset_read_only": "Only the creator or a workspace admin can change this preset",
+  "preset_style_empty": "The preset carries no usable style property"
+}

@@ -8,6 +8,7 @@ import { DatabaseModule } from './database/database.module';
 import { DatasourceModule } from './datasource/datasource.module';
 import { ChatModule } from './chat/chat.module';
 import { DashboardModule } from './dashboard/dashboard.module';
+import { ChartStyleModule } from './chart/chart-style.module';
 import { AuthModule } from './auth/auth.module';
 import { AuditModule } from './audit/audit.module';
 import { UserModule } from './user/user.module';
@@ -78,6 +79,9 @@ import configuration from './common/config/configuration';
     LlmModule,
     // Phase 6 — Dashboard builder (resource tree + canvas CRUD).
     DashboardModule,
+    // Chart style layer: the stateless AI restyle endpoint + saved style
+    // presets (ChatModule reuses ChartStyleService for its record route).
+    ChartStyleModule,
     // Phase 7 — MCP server (Streamable HTTP transport + tools) + the
     // g2-ssr chart→PNG client. Mounted statelessly at /api/v1/mcp;
     // authenticated with per-integration Bearer tokens.

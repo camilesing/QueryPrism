@@ -1,0 +1,177 @@
+import {
+  BadRequestException,
+  ForbiddenException,
+  NotFoundException,
+} from '@nestjs/common';
+import { RequestContext } from '../common/context/request-context';
+import { ChatRecordStyleService } from './chat-record-style.service';
+import { ChartStyleService } from '../chart/chart-style.service';
+import { normalizeChartStyle } from '../chart/chart-style';
+
+const USER = { id: 7, account: 'ada', oid: 3, language: 'en' };
+const CHART = {
+  type: 'column',
+  title: '月度销量',
+  axis: {
+    x: { name: '月', value: 'month' },
+    y: [{ name: '销量', value: 'sales' }],
+  },
+  style: { radius: 8 },
+};
+
+function make(record: unknown = {}) {
+  const prisma = {
+    chatRecord: {
+      findFirst: jest.fn().mockResolvedValue({
+        id: 100,
+        chart: CHART,
+        chartType: 'column',
+        sqlExecResult: {
+          columns: ['month', 'sales', 'note'],
+          rows: [
+            ['2026-01', 12, 'secret'],
+            ['2026-02', 8, 'x'],
+          ],
+        },
+        ...record,
+      }),
+      update: jest.fn().mockResolvedValue({}),
+    },
+  };
+  const chartStyle = {
+    restyle: jest.fn().mockResolvedValue({
+      type: 'line',
+      title: '月度销量',
+      style: { lineWidth: 3 },
+    }),
+    // the real (pure) outcome folding — no model, no prisma needed
+    applyOutcome: ChartStyleService.prototype.applyOutcome,
+    validateStyle: (style: unknown, type: string) =>
+      normalizeChartStyle(style, type as never),
+  };
+  return {
+    prisma,
+    chartStyle,
+    service: new ChatRecordStyleService(prisma as never, chartStyle as never),
+  };
+}
+
+describe('ChatRecordStyleService', () => {
+  let spy: jest.SpyInstance;
+  afterEach(() => spy.mockRestore());
+
+  it("restyles through ChartStyleService with the record's own rows and persists the chart", async () => {
+    spy = jest.spyOn(RequestContext, 'getUser').mockReturnValue(USER);
+    const { service, prisma, chartStyle } = make();
+    const out = await service.submit(100, {
+      instruction: ' 换成折线 ',
+      model_id: 2,
+    });
+    expect(prisma.chatRecord.findFirst).toHaveBeenCalledWith({
+      where: { id: 100, oid: 3, OR: [{ createBy: 7 }, { createBy: null }] },
+      select: { id: true, chart: true, chartType: true, sqlExecResult: true },
+    });
+    expect(chartStyle.restyle).toHaveBeenCalledWith(
+      {
+        type: 'column',
+        title: '月度销量',
+        style: { radius: 8 },
+        fields: { x: 'month', y: ['sales'], series: undefined },
+        // the column-aligned result rows become field-keyed objects
+        rows: [
+          { month: '2026-01', sales: 12, note: 'secret' },
+          { month: '2026-02', sales: 8, note: 'x' },
+        ],
+        instruction: ' 换成折线 ',
+      },
+      2,
+    );
+    expect(prisma.chatRecord.update).toHaveBeenCalledWith({
+      where: { id: 100 },
+      data: {
+        chart: { ...CHART, type: 'line', style: { lineWidth: 3 } },
+        chartType: 'line',
+      },
+    });
+    expect(out).toEqual({
+      chart: { ...CHART, type: 'line', style: { lineWidth: 3 } },
+    });
+  });
+
+  it('applies a known style as a replacement and switches the type inside the family', async () => {
+    spy = jest.spyOn(RequestContext, 'getUser').mockReturnValue(USER);
+    const { service, prisma, chartStyle } = make();
+    await service.submit(100, {
+      style: { palette: ['#2563eb'] },
+      type: 'bar',
+      title: ' 新标题 ',
+    });
+    expect(chartStyle.restyle).not.toHaveBeenCalled();
+    expect(prisma.chatRecord.update).toHaveBeenCalledWith({
+      where: { id: 100 },
+      data: {
+        // radius (not in the new style) is gone: apply replaces the style
+        chart: {
+          ...CHART,
+          type: 'bar',
+          title: '新标题',
+          style: { palette: ['#2563EB'] },
+        },
+        chartType: 'bar',
+      },
+    });
+    await expect(service.submit(100, { type: 'pie' })).rejects.toBeInstanceOf(
+      BadRequestException,
+    );
+    // only a title: the current style is kept
+    await service.submit(100, { title: '只改标题' });
+    expect(prisma.chatRecord.update).toHaveBeenLastCalledWith({
+      where: { id: 100 },
+      data: {
+        chart: { ...CHART, title: '只改标题' },
+        chartType: 'column',
+      },
+    });
+  });
+
+  it('refuses a body that carries both an instruction and a style, or neither', async () => {
+    spy = jest.spyOn(RequestContext, 'getUser').mockReturnValue(USER);
+    const { service, prisma } = make();
+    await expect(
+      service.submit(100, { instruction: 'x', style: { radius: 1 } }),
+    ).rejects.toBeInstanceOf(BadRequestException);
+    await expect(service.submit(100, {})).rejects.toBeInstanceOf(
+      BadRequestException,
+    );
+    expect(prisma.chatRecord.update).not.toHaveBeenCalled();
+  });
+
+  it('a record of another workspace or user is a 404 that writes nothing', async () => {
+    spy = jest.spyOn(RequestContext, 'getUser').mockReturnValue(USER);
+    const { service, prisma } = make();
+    prisma.chatRecord.findFirst.mockResolvedValue(null);
+    await expect(
+      service.submit(100, { instruction: 'x' }),
+    ).rejects.toBeInstanceOf(NotFoundException);
+    expect(prisma.chatRecord.update).not.toHaveBeenCalled();
+    spy.mockReturnValue(undefined);
+    await expect(
+      service.submit(100, { instruction: 'x' }),
+    ).rejects.toBeInstanceOf(ForbiddenException);
+  });
+
+  it('rebuilds a legacy field-mapping chart before restyling it', async () => {
+    spy = jest.spyOn(RequestContext, 'getUser').mockReturnValue(USER);
+    const { service, chartStyle } = make({
+      chart: { xField: 'month', yField: 'sales' },
+    });
+    await service.submit(100, { instruction: 'blue' });
+    expect(chartStyle.restyle).toHaveBeenCalledWith(
+      expect.objectContaining({
+        type: 'column',
+        fields: { x: 'month', y: ['sales'], series: undefined },
+      }),
+      undefined,
+    );
+  });
+});

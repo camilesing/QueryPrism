@@ -11,6 +11,9 @@ import { Module } from '@nestjs/common';
 import { ChatController } from './chat.controller';
 import { ChatFeedbackController } from './chat-feedback.controller';
 import { ChatFeedbackService } from './chat-feedback.service';
+import { ChatRecordStyleController } from './chat-record-style.controller';
+import { ChatRecordStyleService } from './chat-record-style.service';
+import { ChartStyleModule } from '../chart/chart-style.module';
 import { ChatService } from './chat.service';
 import { SqlSafetyService } from './sql-safety.service';
 import { DatabaseModule } from '../database/database.module';
@@ -34,9 +37,19 @@ import { QuotaModule } from '../quota/quota.module';
     PermissionModule,
     SemanticModule, // MetaDataImprove M2: effective semantics in runCore
     QuotaModule, // MetaDataImprove M7: per-call LLM character budget
+    ChartStyleModule, // chart restyle of a record (ChartStyleService)
   ],
-  controllers: [ChatController, ChatFeedbackController],
-  providers: [ChatService, ChatFeedbackService, SqlSafetyService],
+  controllers: [
+    ChatController,
+    ChatFeedbackController,
+    ChatRecordStyleController,
+  ],
+  providers: [
+    ChatService,
+    ChatFeedbackService,
+    ChatRecordStyleService,
+    SqlSafetyService,
+  ],
   exports: [ChatService],
 })
 export class ChatModule {}
