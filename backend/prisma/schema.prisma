@@ -949,3 +949,36 @@ model ChartStylePreset {
 
   @@index([oid, chartType])
 }
+
+// ============================== Dashboard embed links =============================
+
+// An iframe link to ONE dashboard (frontend /#/embed/dashboard/:token). The
+// public unguessable `token` identifies it; `passwordHash` (bcrypt, null = no
+// password) and `expiresAt` (null = never) are the basic access control;
+// `status` revokes it. `domain` is an optional comma-separated whitelist of
+// parent-page origins allowed to embed it (empty = any origin; enforced by a
+// postMessage handshake in the embed page). The dashboard's queries run as
+// `runAsUid` (the admin who created the link) under `oid`; `sessionVersion`
+// is bumped on every credential / reach change so issued sessions die.
+// oid / dashboardId carry no FK (the workspace-table convention) —
+// DashboardService.remove deletes the links of a dashboard in the same
+// transaction.
+model DashboardEmbed {
+  id             Int       @id @default(autoincrement())
+  oid            Int // 工作空间 id (scoping; 无 FK)
+  dashboardId    Int // CoreDashboard.id (leaf; 无 FK)
+  name           String    @db.VarChar(64)
+  token          String    @unique @db.VarChar(64) // 公开链接 id (32 base64url chars)
+  passwordHash   String? // bcrypt; null = 无密码
+  domain         String? // 允许嵌入的父页面 origin 白名单 (逗号/分号分隔)
+  expiresAt      DateTime? // null = 永不过期
+  status         String    @default("active") @db.VarChar(16) // active | disabled
+  runAsUid       Int // 数据查询以谁的身份执行 (创建链接的管理员)
+  sessionVersion Int       @default(0)
+  createBy       Int
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+
+  @@index([oid])
+  @@index([oid, dashboardId])
+}

@@ -8,11 +8,23 @@ import { DatasourceModule } from '../datasource/datasource.module';
 import { AuthModule } from '../auth/auth.module';
 import { DashboardController } from './dashboard.controller';
 import { DashboardService } from './dashboard.service';
+import {
+  DashboardEmbedController,
+  DashboardEmbedPublicController,
+} from './dashboard-embed.controller';
+import { DashboardEmbedService } from './dashboard-embed.service';
+import { EmbedTokenGuard } from './dashboard-embed-token.guard';
 
 @Module({
   imports: [DatabaseModule, AuthModule, DatasourceModule],
-  controllers: [DashboardController],
-  providers: [DashboardService],
+  // DashboardEmbedService + EmbedTokenGuard: the iframe embed links of a
+  // dashboard (admin CRUD + the public info/session/content surface).
+  controllers: [
+    DashboardController,
+    DashboardEmbedController,
+    DashboardEmbedPublicController,
+  ],
+  providers: [DashboardService, DashboardEmbedService, EmbedTokenGuard],
   exports: [DashboardService],
 })
 export class DashboardModule {}
