@@ -290,6 +290,14 @@ export const routes = [
     name: 'embeddedCommon',
     component: EmbeddedCommon,
   },
+  // Public iframe page of a dashboard embed link (no login; its own fetch
+  // client). Loaded lazily — it is not part of the admin bundle.
+  {
+    path: '/embed/dashboard/:token',
+    name: 'dashboard-embed',
+    component: () => import('@/views/embed/DashboardEmbed.vue'),
+    meta: { title: 'dashboard', icon: 'dashboard' },
+  },
   {
     path: '/assistantTest',
     name: 'assistantTest',

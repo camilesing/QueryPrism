@@ -11,6 +11,7 @@ An intelligent data-visualization chatbot — connect your databases, ask questi
 - 📊 **Auto charting** — chart type is chosen by the LLM and rendered automatically
 - 📝 **Chat history** — keeps the 20 most recent conversations
 - 🔄 **Chart regeneration** — regenerate a chart with a different chart type
+- 🖼️ **Dashboard embed links** — publish a dashboard into any page through an iframe URL with basic access control: optional password, expiry, revocation and a parent-origin allow-list
 - 🎨 **AI chart styling** — restyle any chart or dashboard view in natural language (palette, data labels, radius, legend, …) or by hand from a whitelisted property panel, and save the look as a reusable workspace style
 - 🧭 **Semantic layer governance** — curated table/field meanings, metric calibers and data standards in 3 scopes with approval flow, external sync and API ingestion
 - 🧪 **Semantic suggestions** — a workspace admin profiles a table's sampled rows (unique count, numeric / date / boolean ratios, null rate) and gets candidate field roles, enum domains and atomic metrics with a reason and a confidence; nothing is written until accepted, and acceptance goes through the normal governance path (`/set/semantic` → Suggestions)
@@ -178,6 +179,14 @@ The full resource list is in the [API design notes](AGENTS.md#api-design).
 - `GET /api/v1/chart/style/schema?chart_type=line` - The whitelisted style properties of a chart type
 - `GET /api/v1/chart/style/presets?chart_type=` · `POST` · `PUT` · `DELETE /:id` - The workspace's saved styles
 - `POST /api/v1/chat/record/:rid/chart-style` - Restyle (`instruction`) or re-style (`style` / `type` / `title`) the chart of one chat record; the server persists it
+
+### Dashboard embed links (`/api/v1/dashboard/embed`, `/api/v1/embed/dashboard`)
+
+- `POST /api/v1/dashboard/embed/list` - `({ dashboard_id })` the embed links of a dashboard (workspace admins)
+- `POST /api/v1/dashboard/embed` · `PUT` · `DELETE /:id` - create / update / revoke a link: `{ dashboard_id, name, password?, expires_at?, domain? }`
+- `GET /api/v1/embed/dashboard/:token` - public: `{ state, name, has_password }`
+- `POST /api/v1/embed/dashboard/:token/session` - public: `{ password? }` → `{ access_token, expires_at }`
+- `GET /api/v1/embed/dashboard/:token/content` - the dashboard, header `X-QUERYPRISM-EMBED-TOKEN`; the iframe page is `<frontend>/#/embed/dashboard/<token>`
 
 ### MCP Server (`/api/v1/mcp`)
 

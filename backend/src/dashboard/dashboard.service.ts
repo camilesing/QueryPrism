@@ -233,6 +233,24 @@ export class DashboardService {
     return view as unknown as Prisma.JsonValue;
   }
 
+  /** Embedded read (DashboardEmbedService.content): the caller authorized
+   *  an embed link of this oid, so there is no ownership check — the request
+   *  context carries the link's run-as identity, under which
+   *  injectCanvasData re-runs the stored SQL. Creator names are not looked
+   *  up: the embed page shows the dashboard, not its owner. */
+  async loadEmbedded(id: number, oid: number): Promise<CoreDashboard> {
+    const row = await this.prisma.coreDashboard.findFirst({
+      where: { id, oid },
+    });
+    if (!row) {
+      throw new NotFoundException(tr('dashboard.dashboard_not_found', { id }));
+    }
+    return {
+      ...row,
+      canvasViewInfo: await this.injectCanvasData(row.canvasViewInfo),
+    };
+  }
+
   // --- create (create_resource + create_canvas) --------------------------
 
   /** create_resource: create folder (no canvas). Sets createBy = uid.
@@ -370,7 +388,14 @@ export class DashboardService {
         throw new BadRequestException(tr('dashboard.delete_children_first'));
       }
     }
-    await this.prisma.coreDashboard.delete({ where: { id } });
+    // the dashboard and its embed links go in ONE transaction — a public
+    // link must never outlive (or be orphaned by) its dashboard
+    await this.prisma.$transaction([
+      this.prisma.dashboardEmbed.deleteMany({
+        where: { dashboardId: id, oid },
+      }),
+      this.prisma.coreDashboard.delete({ where: { id } }),
+    ]);
     return { success: true };
   }
 

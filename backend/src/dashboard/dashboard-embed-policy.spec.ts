@@ -1,0 +1,145 @@
+import {
+  EMBED_SESSION_TTL_MS,
+  EMBED_TOKEN_BYTES,
+  PasswordAttemptLimiter,
+  embedSigningSecret,
+  embedState,
+  isOriginAllowed,
+  newEmbedToken,
+  normalizeOrigin,
+  parseOrigins,
+  sessionExpiry,
+  stripEmbedViewInfo,
+  tokensMatch,
+} from './dashboard-embed-policy';
+
+describe('dashboard-embed-policy', () => {
+  const now = new Date('2026-12-10T00:00:00Z');
+
+  it('reads the state of a link (missing / disabled / expired / active)', () => {
+    expect(embedState(null, now)).toBe('missing');
+    expect(embedState({ status: 'disabled', expiresAt: null }, now)).toBe(
+      'disabled',
+    );
+    // expiry is inclusive at the instant itself
+    expect(
+      embedState({ status: 'active', expiresAt: new Date(now.getTime()) }, now),
+    ).toBe('expired');
+    expect(
+      embedState(
+        { status: 'active', expiresAt: new Date(now.getTime() + 1000) },
+        now,
+      ),
+    ).toBe('active');
+    expect(embedState({ status: 'active', expiresAt: null }, now)).toBe(
+      'active',
+    );
+  });
+
+  it('mints unguessable URL-safe tokens and derives a separate signing secret', () => {
+    const a = newEmbedToken();
+    const b = newEmbedToken();
+    expect(a).toHaveLength(Math.ceil((EMBED_TOKEN_BYTES * 4) / 3));
+    expect(a).toMatch(/^[A-Za-z0-9_-]+$/);
+    expect(a).not.toBe(b);
+    const s1 = embedSigningSecret('jwt-secret');
+    expect(s1).toBe(embedSigningSecret('jwt-secret'));
+    expect(s1).toHaveLength(64);
+    expect(s1).not.toBe('jwt-secret');
+    expect(embedSigningSecret('other')).not.toBe(s1);
+  });
+
+  it('caps a session at the TTL and at the link expiry', () => {
+    expect(sessionExpiry(null, now).getTime()).toBe(
+      now.getTime() + EMBED_SESSION_TTL_MS,
+    );
+    const soon = new Date(now.getTime() + 60_000);
+    expect(sessionExpiry(soon, now)).toEqual(soon);
+    const later = new Date(now.getTime() + EMBED_SESSION_TTL_MS * 2);
+    expect(sessionExpiry(later, now).getTime()).toBe(
+      now.getTime() + EMBED_SESSION_TTL_MS,
+    );
+  });
+
+  it('compares path tokens without leaking by timing or length', () => {
+    expect(tokensMatch('abc', 'abc')).toBe(true);
+    expect(tokensMatch('abc', 'abd')).toBe(false);
+    expect(tokensMatch('abc', 'ab')).toBe(false);
+  });
+
+  it('accepts only real http(s) origins and parses the stored whitelist', () => {
+    expect(normalizeOrigin('https://Example.com:8443')).toBe(
+      'https://example.com:8443',
+    );
+    expect(normalizeOrigin('http://localhost:5173/')).toBe(
+      'http://localhost:5173',
+    );
+    expect(normalizeOrigin('https://example.com')).toBe('https://example.com');
+    expect(normalizeOrigin('https://example.com/path')).toBeNull();
+    expect(normalizeOrigin('https://example.com/?x=1')).toBeNull();
+    expect(normalizeOrigin('https://u:p@example.com')).toBeNull();
+    expect(normalizeOrigin('javascript:alert(1)')).toBeNull();
+    expect(normalizeOrigin('example.com')).toBeNull();
+    expect(normalizeOrigin('file:///tmp')).toBeNull();
+    expect(parseOrigins(' https://a.com ; http://b.com:8080,, bad')).toEqual([
+      'https://a.com',
+      'http://b.com:8080',
+    ]);
+    expect(parseOrigins(null)).toEqual([]);
+    expect(parseOrigins('   ')).toEqual([]);
+    expect(isOriginAllowed(['https://a.com'], 'https://a.com')).toBe(true);
+    expect(isOriginAllowed(['https://a.com'], 'https://A.com/')).toBe(false);
+  });
+
+  it('strips the stored SQL / datasource of every component from the view info', () => {
+    const view = {
+      c1: {
+        id: 'c1',
+        sql: 'SELECT secret FROM t',
+        datasource: 3,
+        sourceId: 1,
+        chart: { type: 'line' },
+        data: { data: [{ a: 1 }] },
+      },
+      c2: { id: 'c2', title: 'text' },
+    };
+    expect(stripEmbedViewInfo(view)).toEqual({
+      c1: { id: 'c1', chart: { type: 'line' }, data: { data: [{ a: 1 }] } },
+      c2: { id: 'c2', title: 'text' },
+    });
+    expect(stripEmbedViewInfo(null)).toBeNull();
+    expect(stripEmbedViewInfo([1])).toEqual([1]);
+  });
+
+  it('locks a link after the configured wrong attempts, then forgets', () => {
+    const limiter = new PasswordAttemptLimiter({
+      maxAttempts: 3,
+      windowMs: 1000,
+      lockMs: 500,
+    });
+    const t0 = 1_000_000;
+    limiter.recordFailure('k', t0);
+    limiter.recordFailure('k', t0 + 10);
+    expect(limiter.isLocked('k', t0 + 20)).toBe(false);
+    limiter.recordFailure('k', t0 + 20);
+    expect(limiter.isLocked('k', t0 + 30)).toBe(true);
+    // a locked key ignores further failures; another key is independent
+    limiter.recordFailure('k', t0 + 40);
+    expect(limiter.isLocked('other', t0 + 40)).toBe(false);
+    // the lock expires
+    expect(limiter.isLocked('k', t0 + 600)).toBe(false);
+    // failures older than the window do not add up to a lock
+    const slow = new PasswordAttemptLimiter({
+      maxAttempts: 2,
+      windowMs: 100,
+      lockMs: 500,
+    });
+    slow.recordFailure('s', t0);
+    slow.recordFailure('s', t0 + 500);
+    expect(slow.isLocked('s', t0 + 501)).toBe(false);
+    slow.recordFailure('s', t0 + 502);
+    expect(slow.isLocked('s', t0 + 503)).toBe(true);
+    slow.reset('s');
+    expect(slow.isLocked('s', t0 + 504)).toBe(false);
+  });
+});

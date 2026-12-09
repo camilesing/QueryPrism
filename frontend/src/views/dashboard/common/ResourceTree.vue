@@ -24,11 +24,17 @@ import HandleMore from '@/views/dashboard/common/HandleMore.vue'
 import { useI18n } from 'vue-i18n'
 import treeSort from '@/views/dashboard/utils/treeSortUtils.ts'
 import { useCache } from '@/utils/useCache.ts'
+import EmbedDashboardDialog from '@/views/dashboard/common/EmbedDashboardDialog.vue'
+import { useUserStore } from '@/stores/user.ts'
 const { wsCache } = useCache()
 
 const { t } = useI18n()
 const dashboardStore = dashboardStoreWithOut()
 const resourceGroupOptRef = ref(null)
+const embedDialogRef = ref<{
+  open: (target: { id: number; name: string }) => Promise<void>
+} | null>(null)
+const userStore = useUserStore()
 
 defineProps({
   curCanvasType: {
@@ -85,6 +91,22 @@ const state = reactive({
 })
 
 const { handleDrop, handleDragStart } = treeDraggableChart(state, 'resourceTree', 'dashboard')
+
+/** The embed-link entry is a workspace-admin action on a dashboard (a leaf). */
+const menuListFor = (data: SQTreeNode) => {
+  if (data.node_type !== 'leaf' || !(userStore.isAdmin || userStore.isSpaceAdmin)) {
+    return state.menuList
+  }
+  const embed = {
+    label: t('dashboard.embed_links'),
+    command: 'embed',
+    svgName: icon_dashboard,
+  }
+  const index = state.menuList.findIndex((m) => m.command === 'delete')
+  return index < 0
+    ? [...state.menuList, embed]
+    : [...state.menuList.slice(0, index), embed, ...state.menuList.slice(index)]
+}
 
 const routerDashboardId = router.currentRoute.value.query.dashboardId
 if (routerDashboardId) {
@@ -242,6 +264,8 @@ const operation = (opt: string, data: SQTreeNode) => {
     resourceGroupOptRef.value?.optInit({ opt: 'rename', id: data.id, name: data.name })
   } else if (opt === 'edit') {
     resourceEdit(data.id)
+  } else if (opt === 'embed') {
+    embedDialogRef.value?.open({ id: Number(data.id), name: data.name })
   }
 }
 
@@ -438,7 +462,7 @@ defineExpose({
                 <Icon><icon_add_outlined class="svg-icon" /></Icon>
               </el-icon>
               <HandleMore
-                :menu-list="state.menuList"
+                :menu-list="menuListFor(data)"
                 :icon-name="icon_more_outlined"
                 placement="bottom-end"
                 @handle-command="(opt: string) => operation(opt, data)"
@@ -449,6 +473,7 @@ defineExpose({
       </el-tree>
     </el-scrollbar>
     <ResourceGroupOpt ref="resourceGroupOptRef" @finish="baseInfoChangeFinish"></ResourceGroupOpt>
+    <EmbedDashboardDialog ref="embedDialogRef" />
   </div>
 </template>
 <style lang="less" scoped>

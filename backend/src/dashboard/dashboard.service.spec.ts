@@ -42,6 +42,10 @@ type MockPrisma = {
   user: {
     findUnique: jest.Mock;
   };
+  dashboardEmbed: {
+    deleteMany: jest.Mock;
+  };
+  $transaction: jest.Mock;
 };
 
 function makeService(prisma: MockPrisma) {
@@ -106,6 +110,11 @@ function makePrisma(): MockPrisma {
     user: {
       findUnique: jest.fn(),
     },
+    dashboardEmbed: {
+      deleteMany: jest.fn().mockResolvedValue({ count: 0 }),
+    },
+    // the array form: every statement is a Prisma promise — resolve them all
+    $transaction: jest.fn((ops: Array<Promise<unknown>>) => Promise.all(ops)),
   };
 }
 
@@ -800,6 +809,54 @@ describe('DashboardService', () => {
       expect(prisma.coreDashboard.delete).toHaveBeenCalledWith({
         where: { id: 40 },
       });
+    });
+
+    it('deletes the embed links of the dashboard in the same transaction', async () => {
+      prisma.coreDashboard.findFirst.mockResolvedValue(
+        dash({ id: 5, createBy: 1 }),
+      );
+      prisma.coreDashboard.count.mockResolvedValue(0);
+      prisma.coreDashboard.delete.mockResolvedValue(dash({ id: 5 }));
+      const svc = makeService(prisma);
+      await withUser(1, () => svc.remove(5));
+      expect(prisma.dashboardEmbed.deleteMany).toHaveBeenCalledWith({
+        where: { dashboardId: 5, oid: 1 },
+      });
+      expect(prisma.$transaction).toHaveBeenCalledTimes(1);
+      // the dashboard delete rides in the SAME transaction
+      expect(prisma.$transaction.mock.calls[0][0]).toHaveLength(2);
+    });
+
+    it('loadEmbedded reads by oid without an ownership check and refreshes the chart data', async () => {
+      prisma.coreDashboard.findFirst.mockResolvedValue(
+        dash({
+          id: 6,
+          oid: 2,
+          createBy: 9, // not the caller
+          canvasViewInfo: { c1: { datasource: 4, sql: 'SELECT 1' } },
+        }),
+      );
+      const execSql = jest
+        .fn()
+        .mockResolvedValue({ columns: ['a'], rows: [[1]] });
+      const svc = new DashboardService(
+        prisma as unknown as never,
+        { execSql } as never,
+      );
+      const row = await withUser(2, () => svc.loadEmbedded(6, 2), 3);
+      expect(prisma.coreDashboard.findFirst).toHaveBeenCalledWith({
+        where: { id: 6, oid: 2 },
+      });
+      expect(execSql).toHaveBeenCalledWith(4, 'SELECT 1');
+      expect(
+        (row.canvasViewInfo as Record<string, Record<string, unknown>>).c1
+          .status,
+      ).toBe('success');
+      // a dashboard of another workspace does not exist for the embed
+      prisma.coreDashboard.findFirst.mockResolvedValue(null);
+      await expect(
+        withUser(2, () => svc.loadEmbedded(6, 2), 3),
+      ).rejects.toMatchObject({ status: 404 });
     });
 
     it('surfaces an orphan (deleted parent) as a root node', async () => {

@@ -1,5 +1,14 @@
 {
   "dashboard_not_found": "Dashboard #{{id}} not found",
   "delete_children_first": "Delete the child nodes first",
-  "parent_not_found": "Parent node #{{id}} not found"
+  "parent_not_found": "Parent node #{{id}} not found",
+  "embed_not_found": "This link does not exist or was disabled",
+  "embed_expired": "This link has expired",
+  "embed_password_required": "This link is protected by a password",
+  "embed_password_wrong": "Wrong password",
+  "embed_password_short": "The password must be at least 4 characters",
+  "embed_too_many_attempts": "Too many wrong attempts — try again in a few minutes",
+  "embed_run_as_unavailable": "The owner of this link is no longer available in this workspace",
+  "embed_domain_invalid": "Allowed origins must look like https://example.com (no path), separated by commas",
+  "embed_expires_past": "The expiry time must be in the future"
 }

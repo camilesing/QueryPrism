@@ -10,6 +10,9 @@ const userStore = useUserStore()
 const { wsCache } = useCache()
 const whiteList = ['/login', '/admin-login']
 const assistantWhiteList = ['/assistant', '/embeddedPage', '/embeddedCommon', '/401']
+// The public dashboard embed page carries its link token in the path, so it is
+// matched by prefix instead of an exact path.
+const embedWhiteList = ['/embed/dashboard']
 
 const wsAdminRouterList = ['/ds/index', '/app-integration/embedded', '/app-integration/mcp']
 export const watchRouter = (router: Router) => {
@@ -25,7 +28,10 @@ export const watchRouter = (router: Router) => {
       next(to?.query?.redirect || '/')
       return
     }
-    if (assistantWhiteList.includes(to.path)) {
+    if (
+      assistantWhiteList.includes(to.path) ||
+      embedWhiteList.some((prefix) => to.path === prefix || to.path.startsWith(prefix + '/'))
+    ) {
       next()
       return
     }
