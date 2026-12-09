@@ -1,0 +1,10 @@
+{
+  "unsupported_type": "该图表类型不支持调整样式",
+  "restyle_failed": "模型没有返回可用的样式，请换一种说法重试",
+  "quota_exceeded": "今日 LLM 字符预算已用完，未生成样式",
+  "nothing_to_do": "请提供样式指令或要应用的样式",
+  "type_switch_invalid": "图表类型只能在同一族内切换（柱状图 / 条形图 / 折线图）",
+  "preset_not_found": "样式预设不存在",
+  "preset_read_only": "仅创建者或空间管理员可以修改该预设",
+  "preset_style_empty": "预设不包含任何可用的样式属性"
+}

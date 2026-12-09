@@ -4,7 +4,7 @@ import { toRefs, type PropType, computed } from 'vue'
 import ResizeHandle from '@/views/dashboard/canvas/ResizeHandle.vue'
 import DragHandle from '@/views/dashboard/canvas/DragHandle.vue'
 import ComponentBar from '@/views/dashboard/canvas/ComponentBar.vue'
-const emits = defineEmits(['enlargeView'])
+const emits = defineEmits(['enlargeView', 'styleView'])
 // Props
 const props = defineProps({
   configItem: {
@@ -81,6 +81,7 @@ const dragDandleValue = computed(() => props.canEdit && !props.configItem.editin
       :show-position="'canvas'"
       :canvas-id="canvasId"
       @enlarge-view="() => emits('enlargeView')"
+      @style-view="() => emits('styleView')"
     ></component-bar>
     <template v-if="dragDandleValue">
       <drag-handle></drag-handle>

@@ -11,6 +11,7 @@ An intelligent data-visualization chatbot — connect your databases, ask questi
 - 📊 **Auto charting** — chart type is chosen by the LLM and rendered automatically
 - 📝 **Chat history** — keeps the 20 most recent conversations
 - 🔄 **Chart regeneration** — regenerate a chart with a different chart type
+- 🎨 **AI chart styling** — restyle any chart or dashboard view in natural language (palette, data labels, radius, legend, …) or by hand from a whitelisted property panel, and save the look as a reusable workspace style
 - 🧭 **Semantic layer governance** — curated table/field meanings, metric calibers and data standards in 3 scopes with approval flow, external sync and API ingestion
 - 🧪 **Semantic suggestions** — a workspace admin profiles a table's sampled rows (unique count, numeric / date / boolean ratios, null rate) and gets candidate field roles, enum domains and atomic metrics with a reason and a confidence; nothing is written until accepted, and acceptance goes through the normal governance path (`/set/semantic` → Suggestions)
 - 🧠 **20+ LLM providers** — native LangChain integrations (OpenAI, Zhipu GLM, Claude, Grok, Gemini, DeepSeek, Kimi, Qwen/Tongyi, Ollama, Groq, Mistral, …) plus any OpenAI-compatible endpoint
@@ -170,6 +171,13 @@ The full resource list is in the [API design notes](AGENTS.md#api-design).
 - `GET /api/v1/chat/:id` - Get chat session details
 - `DELETE /api/v1/chat/:id` - Delete a chat session
 - `POST /api/v1/chat/question` - Send a question; SQL and the chart stream back as SSE
+
+### Chart style (`/api/v1/chart/style`)
+
+- `POST /api/v1/chart/style/restyle` - One LLM round: `{ chart, instruction, rows? }` → `{ type, title, style }` (nothing persisted; quota-charged)
+- `GET /api/v1/chart/style/schema?chart_type=line` - The whitelisted style properties of a chart type
+- `GET /api/v1/chart/style/presets?chart_type=` · `POST` · `PUT` · `DELETE /:id` - The workspace's saved styles
+- `POST /api/v1/chat/record/:rid/chart-style` - Restyle (`instruction`) or re-style (`style` / `type` / `title`) the chart of one chat record; the server persists it
 
 ### MCP Server (`/api/v1/mcp`)
 

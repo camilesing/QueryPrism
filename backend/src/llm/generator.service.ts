@@ -18,6 +18,13 @@ import { PromptService } from './prompt.service';
 import { fenceUntrusted } from './prompt-fence';
 import { extractNestedJson } from './extract-json';
 import { parseSqlIntent } from './sql-intent';
+import {
+  mergeChartStyle,
+  normalizeChartStyle,
+  restyleTypeOptions,
+  type ChartStyleType,
+  type RestyleOutcome,
+} from '../chart/chart-style';
 import type {
   AiModelQuestion,
   ChartGenResult,
@@ -118,6 +125,24 @@ export class GeneratorService {
       parseFilterResult,
       modelId,
       'permissions_system',
+    );
+  }
+
+  /** Chart restyle (chart/chart-style): asks the model which whitelisted
+   *  style properties to change on an existing chart. Free text — the caller
+   *  runs `parseRestyleResult`, which needs the CURRENT chart to merge the
+   *  patch into. Uses its own `restyle_chart_system` system prompt; no
+   *  history is injected. */
+  async *restyleChart(
+    ctx: AiModelQuestion,
+    modelId?: number,
+  ): AsyncGenerator<LlmGenEvent> {
+    yield* this.run(
+      'restyle_chart',
+      ctx,
+      (text) => ({ text }),
+      modelId,
+      'restyle_chart_system',
     );
   }
 
@@ -274,6 +299,14 @@ export class GeneratorService {
       sql_feedback: fenceUntrusted(ctx.sqlFeedback, 'sql_feedback'),
       // Rewrite-once round of generate_analysis: the consistency flag.
       consistency_feedback: ctx.consistencyFeedback ?? '',
+      // Chart restyle: fenced chart brief + sample rows, the editable
+      // property list, the current style, the switchable types, the request.
+      chart_context: ctx.chartContext ?? '',
+      chart_sample_rows: ctx.chartSampleRows ?? '',
+      style_schema: ctx.styleSchema ?? '',
+      current_style: ctx.currentStyle ?? '',
+      type_options: ctx.typeOptions ?? '',
+      style_request: ctx.styleRequest ?? '',
     };
     return map;
   }
@@ -475,6 +508,40 @@ export function parseIntentCheckResult(text: string): IntentCheckResult | null {
     reason: typeof o.reason === 'string' ? o.reason.trim() : '',
     error: false,
   };
+}
+
+/** Parse the restyle_chart JSON against the CURRENT chart. `type` is only
+ *  honored inside the same family (bar / column / line), `title` when it is a
+ *  non-empty string, and `style` is merged as a patch (a null value restores
+ *  a property's default; invalid values are ignored). Returns null when the
+ *  answer is unparseable or changes nothing — the caller treats both as a
+ *  failed restyle. */
+export function parseRestyleResult(
+  text: string,
+  current: RestyleOutcome,
+): RestyleOutcome | null {
+  const j = extractNestedJson(text);
+  if (!j || typeof j !== 'object' || Array.isArray(j)) return null;
+  const o = j as Record<string, unknown>;
+  let type: ChartStyleType = current.type;
+  if (typeof o.type === 'string') {
+    const next = o.type.trim().toLowerCase() as ChartStyleType;
+    if (restyleTypeOptions(current.type).includes(next)) type = next;
+  }
+  const title =
+    typeof o.title === 'string' && o.title.trim()
+      ? o.title.trim().slice(0, 200)
+      : current.title;
+  const base = normalizeChartStyle(current.style, current.type);
+  const style =
+    o.style === undefined
+      ? normalizeChartStyle(current.style, type)
+      : mergeChartStyle(current.style, o.style ?? {}, type);
+  const changed =
+    type !== current.type ||
+    title !== current.title ||
+    JSON.stringify(style) !== JSON.stringify(base);
+  return changed ? { type, title, style } : null;
 }
 
 function parseFilterResult(text: string): FilterGenResult | null {

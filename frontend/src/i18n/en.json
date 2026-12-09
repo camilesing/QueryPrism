@@ -515,7 +515,8 @@
     "chart_selected": "Selected {0}",
     "name_exists": "Name already exists",
     "article_editor": "Article editor",
-    "sample_text": "Sample text"
+    "sample_text": "Sample text",
+    "ai_style": "AI style"
   },
   "qa": {
     "retrieve_error": "No content available",
@@ -1167,7 +1168,8 @@
       "row_filter_fragment": "A row-permission filter disappeared from the merged SQL",
       "execute_retryable": "The database rejected the SQL (retryable)",
       "execute_fatal": "The database is unreachable or refused the query (not retryable)"
-    }
+    },
+    "ai_style": "AI style"
   },
   "about": {
     "title": "About",
@@ -1504,5 +1506,31 @@
     "confirm_title": "Confirm",
     "refresh": "Refresh",
     "operations": "Operations"
+  },
+  "chart_style": {
+    "title": "Chart style",
+    "ai_section": "Adjust with AI",
+    "placeholder": "Describe the look you want, e.g. a blue palette, rounded bars, show data labels",
+    "generate": "Generate",
+    "props_section": "Properties",
+    "title_text": "Chart title",
+    "reset": "Reset to default",
+    "presets_section": "Saved styles",
+    "preset_name_placeholder": "Name this style",
+    "save_preset": "Save as style",
+    "no_presets": "No saved style for this chart type yet",
+    "preset_need_name": "Enter a name and set at least one style property",
+    "preset_delete_confirm": "Delete the style \"{name}\"?",
+    "apply_preset": "Click to apply",
+    "transparent": "Transparent",
+    "add_color": "Add color",
+    "prompt": {
+      "blue": "Blue palette with a calm look",
+      "labels": "Show data labels",
+      "rounded": "Large rounded corners, soft opacity",
+      "dark": "Dark background with light text",
+      "minimal": "Minimal grey, no grid lines",
+      "pastel": "Warm pastel palette"
+    }
   }
 }

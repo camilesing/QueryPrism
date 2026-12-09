@@ -1,3 +1,5 @@
+import type { ChartStyle } from '@/components/chart-style/chart-style.ts'
+
 export interface ChartAxis {
   name: string
   value: string
@@ -20,6 +22,10 @@ export abstract class BaseChart {
   data: Array<ChartData> = []
   showLabel: boolean = false
   formatNumberFields: Array<string> = []
+  /** Declarative appearance overrides (chart-style layer); {} = renderer
+   *  defaults. Set by ChartComponent before init() from the chart object's
+   *  `style` member. */
+  style: ChartStyle = {}
 
   constructor(id: string, name: string) {
     this.id = id

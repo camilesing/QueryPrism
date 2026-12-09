@@ -929,3 +929,23 @@ model QueryCacheEntry {
   @@unique([oid, datasourceId, sqlHash])
   @@index([oid, expiresAt])
 }
+
+// ============================== Chart style presets =============================
+
+// A named ChartStyle saved per workspace and chart type, so an AI-restyled
+// look can be re-applied to later charts (frontend StylePanel). Readable by
+// every workspace member; writable by its creator, a workspace admin or uid 1.
+// `style` is the normalized chart/chart-style.ts object (only the keys that
+// apply to chartType). oid 无 FK, mirror CoreDashboard.oid 约定.
+model ChartStylePreset {
+  id        Int      @id @default(autoincrement())
+  oid       Int // 工作空间 id (scoping; 无 FK)
+  name      String   @db.VarChar(64)
+  chartType String   @db.VarChar(16) // bar | column | line | pie | table
+  style     Json
+  createBy  Int
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([oid, chartType])
+}

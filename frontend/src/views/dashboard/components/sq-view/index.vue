@@ -28,6 +28,18 @@ import ICON_BAR from '@/assets/svg/chart/icon_bar_outlined.svg'
 import ICON_LINE from '@/assets/svg/chart/icon_chart-line.svg'
 import ICON_PIE from '@/assets/svg/chart/icon_pie_outlined.svg'
 import type { ChartTypes } from '@/views/chat/component/BaseChart.ts'
+import ChartStylePanel from '@/components/chart-style/ChartStylePanel.vue'
+import { chartStyleApi } from '@/api/chart-style'
+import {
+  resolveChartStyle,
+  styleTitleCss,
+  toRestyleChart,
+  toStyleableChart,
+  withStyleOutcome,
+  type ChartStyle,
+  type ChartStyleType,
+  type StyleableChart,
+} from '@/components/chart-style/chart-style'
 const { t } = useI18n()
 const chartRef = ref(null)
 const currentChartType = ref<ChartTypes | undefined>(undefined)
@@ -116,16 +128,55 @@ onMounted(() => {
     props.viewInfo.chart['sourceType'] ?? props.viewInfo.chart.type
 })
 
+// --- chart style (chart-style layer) --------------------------------------
+const stylePanelVisible = ref(false)
+const styleableChart = computed<StyleableChart>(() =>
+  toStyleableChart(props.viewInfo?.chart, chartType.value)
+)
+const titleCss = computed(() =>
+  styleTitleCss((props.viewInfo.chart as { style?: ChartStyle } | undefined)?.style)
+)
+const openStylePanel = () => {
+  stylePanelVisible.value = true
+}
+
+/** The view's chart is the dashboard's own data: the new style lands in its
+ *  `chart.style` and is saved with the dashboard (nothing is persisted here). */
+function applyStyled(next: { type: ChartStyleType; title: string; style: ChartStyle }) {
+  if (!props.viewInfo) return
+  // eslint-disable-next-line vue/no-mutating-props
+  props.viewInfo.chart = withStyleOutcome(props.viewInfo.chart, next)
+  currentChartType.value = next.type
+  nextTick(() => renderChart())
+}
+
+/** One stateless AI round (POST /chart/style/restyle). */
+const restyleByAI = async (instruction: string) => {
+  const outcome = await chartStyleApi.restyle({
+    chart: toRestyleChart(styleableChart.value),
+    instruction,
+    rows: (props.viewInfo?.data?.data ?? []).slice(0, 50),
+  })
+  const next = {
+    type: outcome.type as ChartStyleType,
+    title: outcome.title,
+    style: resolveChartStyle(outcome.style, outcome.type as ChartStyleType),
+  }
+  applyStyled(next)
+  return next
+}
+
 defineExpose({
   renderChart,
   enlargeView,
+  openStylePanel,
 })
 </script>
 
 <template>
   <div class="chart-base-container">
     <div class="header-bar flex-gap-fallback">
-      <div class="title">
+      <div class="title" :style="titleCss">
         {{ viewInfo.chart.title }}
       </div>
       <div v-if="showPosition === 'multiplexing'" class="buttons-bar flex-gap-fallback">
@@ -170,6 +221,7 @@ defineExpose({
         :series="viewInfo.chart?.series"
         :data="viewInfo.data?.data"
         :multi-quota-name="viewInfo.chart?.multiQuotaName"
+        :chart-style="viewInfo.chart?.style"
       />
     </div>
     <el-dialog
@@ -197,6 +249,12 @@ defineExpose({
       </div>
       <SqViewDisplay :view-info="viewInfo" :outer-id="'enlarge-' + viewInfo.id" />
     </el-dialog>
+    <ChartStylePanel
+      v-model="stylePanelVisible"
+      :chart="styleableChart"
+      :restyle="restyleByAI"
+      @preview="applyStyled"
+    />
   </div>
 </template>
 

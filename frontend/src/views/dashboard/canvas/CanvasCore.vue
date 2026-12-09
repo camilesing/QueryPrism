@@ -1232,6 +1232,11 @@ const enlargeView = (itemId: string) => {
   refTabInstance.enlargeView()
 }
 
+/** Open the chart style panel (chart-style layer) of one view component. */
+const styleView = (itemId: string) => {
+  currentInstance.refs['shape_component_' + itemId]?.[0]?.openStylePanel?.()
+}
+
 defineExpose({
   getRenderState,
   init,
@@ -1278,6 +1283,7 @@ defineExpose({
         :canvas-id="canvasId"
         :style="nowItemStyle(item)"
         @enlarge-view="() => enlargeView(item.id)"
+        @style-view="() => styleView(item.id)"
       >
         <component
           :is="findComponent(item.component)"

@@ -2,6 +2,11 @@
 import { computed, nextTick, onMounted, onUnmounted, watch } from 'vue'
 import { getChartInstance } from '@/views/chat/component/index.ts'
 import type { BaseChart, ChartAxis, ChartData } from '@/views/chat/component/BaseChart.ts'
+import {
+  resolveChartStyle,
+  type ChartStyle,
+  type ChartStyleType,
+} from '@/components/chart-style/chart-style.ts'
 import { useEmitt } from '@/utils/useEmitt.ts'
 import { filter, includes } from 'lodash-es'
 
@@ -17,6 +22,8 @@ const params = withDefaults(
     multiQuotaName?: string | undefined
     showLabel?: boolean
     thousandsSeparatorList?: Array<string>
+    /** Appearance overrides (chart-style layer) — the chart object's `style`. */
+    chartStyle?: ChartStyle | null
   }>(),
   {
     data: () => [],
@@ -27,6 +34,7 @@ const params = withDefaults(
     multiQuotaName: undefined,
     showLabel: false,
     thousandsSeparatorList: () => [],
+    chartStyle: null,
   }
 )
 
@@ -85,13 +93,14 @@ function renderChart() {
   chartInstance = getChartInstance(params.type, chartId.value)
   if (chartInstance) {
     chartInstance.showLabel = params.showLabel
+    chartInstance.style = resolveChartStyle(params.chartStyle, params.type as ChartStyleType)
     chartInstance.init(axis.value, params.data, params.thousandsSeparatorList)
     chartInstance.render()
   }
 }
 
 watch(
-  () => [params.showLabel, params.thousandsSeparatorList],
+  () => [params.showLabel, params.thousandsSeparatorList, params.chartStyle],
   () => {
     renderChart()
   },

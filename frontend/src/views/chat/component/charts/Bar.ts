@@ -16,6 +16,7 @@ export class Bar extends BaseG2Chart {
 
   init(axis: Array<ChartAxis>, data: Array<ChartData>, formatNumberFields: Array<string>) {
     super.init(axis, data, formatNumberFields)
+    this.applyTheme()
 
     const axes = getAxesWithFilter(this.axis)
 
@@ -47,8 +48,12 @@ export class Bar extends BaseG2Chart {
 
     console.debug({ 'render-info': { x: x, y: y, series: series, data: _data }, instance: this })
 
+    const hasSeries = series.length > 0
+    const legend = this.legendOption(hasSeries)
     const options: G2Spec = {
       ...this.chart.options(),
+      ...this.paddingOption(),
+      ...(legend !== undefined && { legend }),
       type: 'interval',
       data: _data.data,
       coordinate: { transform: [{ type: 'transpose' }] },
@@ -58,27 +63,28 @@ export class Bar extends BaseG2Chart {
         color: series.length > 0 ? series[0].value : undefined,
       },
       style: {
+        ...this.barStyle(hasSeries),
         radiusTopLeft: (d: ChartData) => {
           if (d[y[0].value] && d[y[0].value] > 0) {
-            return 4
+            return this.barRadius()
           }
           return 0
         },
         radiusTopRight: (d: ChartData) => {
           if (d[y[0].value] && d[y[0].value] > 0) {
-            return 4
+            return this.barRadius()
           }
           return 0
         },
         radiusBottomLeft: (d: ChartData) => {
           if (d[y[0].value] && d[y[0].value] < 0) {
-            return 4
+            return this.barRadius()
           }
           return 0
         },
         radiusBottomRight: (d: ChartData) => {
           if (d[y[0].value] && d[y[0].value] < 0) {
-            return 4
+            return this.barRadius()
           }
           return 0
         },
@@ -86,7 +92,7 @@ export class Bar extends BaseG2Chart {
       axis: {
         x: {
           title: false, // x[0].name,
-          labelFontSize: 12,
+          labelFontSize: this.axisLabelFontSize(),
           labelAutoHide: {
             type: 'hide',
             keepHeader: true,
@@ -98,7 +104,8 @@ export class Bar extends BaseG2Chart {
         },
         y: {
           title: false, // y[0].name,
-          labelFontSize: 12,
+          labelFontSize: this.axisLabelFontSize(),
+          ...this.yAxisOption(),
           labelAutoHide: {
             type: 'hide',
             keepHeader: true,
@@ -146,9 +153,10 @@ export class Bar extends BaseG2Chart {
           }
         }
       },
-      labels: this.showLabel
+      labels: this.labelsEnabled
         ? [
             {
+              style: this.labelStyle(),
               text: (data: any) => {
                 const value = data[y[0].value]
                 let isFormat = y[0].formatNumber
@@ -178,7 +186,7 @@ export class Bar extends BaseG2Chart {
     } as G2Spec
 
     if (series.length > 0) {
-      options.transform = [{ type: 'stackY' }]
+      options.transform = this.barTransform()
     }
 
     this.chart.options(options)

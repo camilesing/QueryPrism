@@ -11,6 +11,7 @@
 - 📊 自动图表 - 根据查询结果自动选择并生成图表
 - 📝 对话历史 - 保存最近20条对话记录
 - 🔄 图表重生成 - 支持重新生成不同类型的图表
+- 🎨 AI 图表样式 - 用自然语言或白名单属性面板调整任意图表 / 仪表板视图的样式（配色、数据标签、圆角、图例等），并可保存为工作空间内复用的样式
 - 🧭 语义层治理 - 表/字段业务含义、指标口径与数据标准,三层级作用域 + 审批流,支持外部同步与 API 录入
 - 🧪 语义建议 - 工作空间管理员可对表的采样行做字段画像（唯一值数、数值/日期/布尔占比、空值率），得到候选字段角色、枚举值域与原子指标（含理由与置信度）；接受前不落库，接受时按既有治理路径写入（`/set/semantic` → 建议）
 - 🧠 20+ 大模型接入 - LangChain 原生集成(OpenAI、智谱GLM、Claude、Grok、Gemini、DeepSeek、Kimi、通义千问、Ollama、Groq、Mistral 等),另支持任意 OpenAI 兼容端点
@@ -166,6 +167,13 @@ npm run preview
 - `GET /api/v1/chat/:id` - 获取单个聊天会话详情
 - `DELETE /api/v1/chat/:id` - 删除聊天会话
 - `POST /api/v1/chat/question` - 发送问题；SQL 与图表以 SSE 流式返回
+
+### 图表样式（`/api/v1/chart/style`）
+
+- `POST /api/v1/chart/style/restyle` - 一次 LLM 调用：`{ chart, instruction, rows? }` → `{ type, title, style }`（不落库；计入 LLM 字数预算）
+- `GET /api/v1/chart/style/schema?chart_type=line` - 某图表类型的白名单样式属性
+- `GET /api/v1/chart/style/presets?chart_type=` · `POST` · `PUT` · `DELETE /:id` - 工作空间已保存的样式
+- `POST /api/v1/chat/record/:rid/chart-style` - 重设（`instruction`）或应用（`style` / `type` / `title`）某条对话记录的图表样式，由服务端落库
 
 ### MCP 服务（`/api/v1/mcp`）
 

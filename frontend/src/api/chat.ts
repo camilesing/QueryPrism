@@ -574,6 +574,20 @@ export const chatApi = {
   removeFeedback: (record_id: number): Promise<ChatFeedbackView> => {
     return request.delete(`/chat/record/${record_id}/feedback`)
   },
+  /** Restyle (instruction → one LLM round) or re-style (style / type / title)
+   *  the chart of a record; the server persists it and returns the chart. */
+  recordChartStyle: (
+    record_id: number | undefined,
+    data: {
+      instruction?: string
+      style?: object
+      type?: string
+      title?: string
+      model_id?: number
+    }
+  ): Promise<{ chart: Record<string, unknown> }> => {
+    return request.post(`/chat/record/${record_id}/chart-style`, data)
+  },
   predict: (record_id: number | undefined, controller?: AbortController) => {
     return request.fetchStream(`/chat/record/${record_id}/predict`, {}, controller)
   },

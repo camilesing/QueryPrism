@@ -88,7 +88,7 @@ import {
   type ConfirmedFilter,
 } from './clarify-pause';
 import { QuotaExceededError, QuotaService } from '../quota/quota.service';
-import { countChars, countMessageChars } from '../quota/quota-policy';
+import { chargeLlmGenerator } from '../quota/charge-generator';
 import { RowPermissionService } from '../permission/row-permission.service';
 import type { ChatSseEvent, ClarifyPayloadBase } from './chat-sse-event';
 import {
@@ -2241,45 +2241,19 @@ export class ChatService {
   }
 
   /** Charge one generator call against the subject's daily LLM character
-   *  budget. `GeneratorService.run` emits `messages` BEFORE starting the
-   *  provider stream, so the prompt is reserved before the LLM is called: an
-   *  over-budget prompt throws QuotaExceededError and the provider never runs.
-   *  Output `content` is added in `finally`; reasoning/thinking is NOT counted.
-   *  A client disconnect closes the stream early, so a generated-but-not-
-   *  consumed tail may go uncharged — acceptable for a cost guard. */
+   *  budget — the shared implementation lives in quota/charge-generator.ts
+   *  (ChartStyleService.restyle charges its round the same way). */
   private async *withQuotaCharge(
     gen: AsyncGenerator<LlmGenEvent>,
   ): AsyncGenerator<LlmGenEvent> {
-    const subject = this.quota.currentSubject();
-    if (!subject) {
-      yield* gen;
-      return;
-    }
-    const oid = this.currentOid();
-    let reserved = false;
-    let outputChars = 0;
-    try {
-      for await (const ev of gen) {
-        if (ev.type === 'messages' && !reserved) {
-          reserved = true;
-          const chars = countMessageChars(ev.messages);
-          if (chars > 0) await this.quota.reserveChars(oid, subject, chars);
-        } else if (ev.type === 'content') {
-          outputChars += countChars(ev.delta);
-        }
-        yield ev;
-      }
-    } finally {
-      if (outputChars > 0) {
-        try {
-          await this.quota.chargeChars(oid, subject, outputChars);
-        } catch (e) {
-          this.logger.warn(
-            `quota output charge failed: ${e instanceof Error ? e.message : String(e)}`,
-          );
-        }
-      }
-    }
+    yield* chargeLlmGenerator(
+      {
+        quota: this.quota,
+        oid: () => this.currentOid(),
+        warn: (m) => this.logger.warn(m),
+      },
+      gen,
+    );
   }
 
   /** Attach the actor-effective table meaning to clarify candidates. Reuses
