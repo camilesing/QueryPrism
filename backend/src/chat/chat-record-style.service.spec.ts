@@ -49,10 +49,29 @@ function make(record: unknown = {}) {
     validateStyle: (style: unknown, type: string) =>
       normalizeChartStyle(style, type as never),
   };
+  const themes = {
+    usableTheme: jest.fn().mockResolvedValue({
+      id: 5,
+      theme: {
+        colors: {
+          background: '#F7F2EB',
+          text: '#081F5C',
+          data: ['#334EAC', '#7096D1'],
+        },
+        shape: { barRadius: 6 },
+        chart: { labels: true },
+      },
+    }),
+  };
   return {
     prisma,
     chartStyle,
-    service: new ChatRecordStyleService(prisma as never, chartStyle as never),
+    themes,
+    service: new ChatRecordStyleService(
+      prisma as never,
+      chartStyle as never,
+      themes as never,
+    ),
   };
 }
 
@@ -132,6 +151,45 @@ describe('ChatRecordStyleService', () => {
         chartType: 'column',
       },
     });
+  });
+
+  it('applies a saved theme resolved for the chart type, scoped to the workspace', async () => {
+    spy = jest.spyOn(RequestContext, 'getUser').mockReturnValue(USER);
+    const { service, prisma, themes } = make();
+    await service.submit(100, { theme_id: 5 });
+    expect(themes.usableTheme).toHaveBeenCalledWith(5, 3);
+    expect(prisma.chatRecord.update).toHaveBeenCalledWith({
+      where: { id: 100 },
+      data: {
+        // the saved theme (already normalized by StyleThemeService) mapped
+        // onto a column chart; the old radius 8 is replaced, not merged
+        chart: {
+          ...CHART,
+          style: {
+            palette: ['#334EAC', '#7096D1'],
+            background: '#F7F2EB',
+            label: { enabled: true, color: '#081F5C' },
+            axis: { labelColor: '#081F5C' },
+            title: { color: '#081F5C' },
+            radius: 6,
+          },
+        },
+        chartType: 'column',
+      },
+    });
+    themes.usableTheme.mockRejectedValue(new NotFoundException());
+    await expect(service.submit(100, { theme_id: 5 })).rejects.toBeInstanceOf(
+      NotFoundException,
+    );
+  });
+
+  it('refuses a theme together with a style', async () => {
+    spy = jest.spyOn(RequestContext, 'getUser').mockReturnValue(USER);
+    const { service, prisma } = make();
+    await expect(
+      service.submit(100, { theme_id: 5, style: { radius: 1 } }),
+    ).rejects.toBeInstanceOf(BadRequestException);
+    expect(prisma.chatRecord.update).not.toHaveBeenCalled();
   });
 
   it('refuses a body that carries both an instruction and a style, or neither', async () => {

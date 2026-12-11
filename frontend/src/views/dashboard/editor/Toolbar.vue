@@ -15,10 +15,67 @@ import icon_arrow_left_outlined from '@/assets/svg/icon_arrow-left_outlined.svg'
 import { saveDashboardResource } from '@/views/dashboard/utils/canvasUtils.ts'
 import ChatChartSelection from '@/views/dashboard/editor/ChatChartSelection.vue'
 import icon_pc_outlined from '@/assets/svg/icon_pc_outlined.svg'
+import { styleThemeApi, type StyleThemeRow } from '@/api/style-theme'
+import {
+  isChartStyleType,
+  resolveChartStyle,
+  type ChartStyleType,
+} from '@/components/chart-style/chart-style'
+
+// --- themes: one saved design-token theme for the whole canvas ----------------
+const themes = ref<StyleThemeRow[]>([])
+const themesLoaded = ref(false)
+
+/** The saved themes, loaded on the first open of the menu. */
+const openThemeMenu = async () => {
+  if (themesLoaded.value) return
+  try {
+    themes.value = (await styleThemeApi.list()) ?? []
+  } catch {
+    themes.value = []
+  }
+  themesLoaded.value = true
+}
+
+/** Apply a theme to every view (the chart style the server resolved for its
+ *  type) and to the canvas background; rides on the dashboard's Save and is
+ *  one undo step. */
+const applyTheme = (row: StyleThemeRow) => {
+  let count = 0
+  // the store declares the canvas arrays loosely ([] → never[]); the
+  // canvas item shape is the one CanvasCore renders
+  const items = componentData.value as unknown as Array<{ id: number; component: string }>
+  const viewInfo = canvasViewInfo.value as Record<string, { chart?: Record<string, unknown> }>
+  for (const item of items) {
+    if (item.component !== 'SQView') continue
+    const chart = viewInfo[item.id]?.chart
+    if (!chart) continue
+    const type: ChartStyleType = isChartStyleType(chart.type)
+      ? chart.type
+      : isChartStyleType(chart.sourceType)
+        ? chart.sourceType
+        : 'table'
+    const style = row.resolved_styles?.[type]
+    if (!style) continue
+    chart.style = resolveChartStyle(style, type)
+    count++
+  }
+  canvasStyleData.value = {
+    ...canvasStyleData.value,
+    background: row.theme.dashboard?.background ?? row.theme.colors.background,
+    theme: { id: row.id, name: row.name },
+  }
+  snapshotStore.recordSnapshot()
+  ElMessage({
+    type: 'success',
+    message: t('dashboard.theme_applied', { name: row.name, count }),
+  })
+}
 const fullScreeRef = ref(null)
 const { t } = useI18n()
 const dashboardStore = dashboardStoreWithOut()
-const { dashboardInfo, fullscreenFlag } = storeToRefs(dashboardStore)
+const { dashboardInfo, fullscreenFlag, componentData, canvasViewInfo, canvasStyleData } =
+  storeToRefs(dashboardStore)
 
 const snapshotStore = snapshotStoreWithOut()
 const { snapshotIndex } = storeToRefs(snapshotStore)
@@ -225,6 +282,37 @@ const previewInner = () => {
       </component-button-label>
     </div>
     <div class="right-toolbar">
+      <el-dropdown
+        class="theme-dropdown"
+        trigger="click"
+        popper-class="theme-dropdown-popper"
+        @visible-change="(v: boolean) => v && openThemeMenu()"
+        @command="(row: StyleThemeRow) => applyTheme(row)"
+      >
+        <el-button secondary>
+          {{ t('dashboard.apply_theme') }}
+        </el-button>
+        <template #dropdown>
+          <el-dropdown-menu>
+            <div v-if="!themes.length" class="theme-dropdown-empty">
+              {{ t('dashboard.no_themes') }}
+            </div>
+            <el-dropdown-item v-for="row in themes" :key="row.id" :command="row">
+              <span class="theme-dropdown-swatches">
+                <i
+                  v-for="(c, i) in [row.theme.colors.background, ...row.theme.colors.data].slice(
+                    0,
+                    4
+                  )"
+                  :key="i"
+                  :style="{ background: c }"
+                />
+              </span>
+              {{ row.name }}
+            </el-dropdown-item>
+          </el-dropdown-menu>
+        </template>
+      </el-dropdown>
       <el-button secondary @click="previewInner">
         <template #icon>
           <icon name="icon_pc_outlined">
@@ -327,6 +415,37 @@ const previewInner = () => {
     display: flex;
     position: absolute;
     right: 12px;
+    align-items: center;
+    gap: 8px;
+
+    .theme-dropdown {
+      margin-right: 8px;
+    }
+  }
+}
+
+.theme-dropdown-popper {
+  .theme-dropdown-empty {
+    padding: 8px 16px;
+    max-width: 260px;
+    font-size: 12px;
+    line-height: 18px;
+    color: #8f959e;
+  }
+  .el-dropdown-item {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .theme-dropdown-swatches {
+    display: inline-flex;
+    i {
+      width: 14px;
+      height: 14px;
+      border-radius: 3px;
+      margin-right: 3px;
+      border: 1px solid rgba(31, 35, 41, 0.12);
+    }
   }
 }
 

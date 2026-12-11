@@ -950,6 +950,31 @@ model ChartStylePreset {
   @@index([oid, chartType])
 }
 
+// ============================== Style themes (design tokens) ==============================
+//
+// A workspace-scoped design-token theme (chart/style-theme.ts) produced by the
+// style_theme LLM round — grounded by the administrator's enabled Agent Skills
+// (skill/) — or hand-edited. `theme` is the normalized StyleTheme object;
+// `prompt` keeps the instruction that produced it (null = hand-edited) so it can
+// be regenerated or refined; `skills` lists the skill names whose style guides
+// were in the prompt. ONE theme resolves to a ChartStyle per chart type
+// (themeToChartStyle), so a single pick restyles a chat record or every view of
+// a dashboard. Readable by every workspace member; writable by its creator, a
+// workspace admin or uid 1. oid 无 FK, mirror ChartStylePreset.oid.
+model StyleTheme {
+  id        Int      @id @default(autoincrement())
+  oid       Int // 工作空间 id (scoping; 无 FK)
+  name      String   @db.VarChar(64)
+  theme     Json
+  prompt    String?  @db.VarChar(500) // the instruction that produced it
+  skills    Json? // skill names whose style guides informed the round (string[])
+  createBy  Int
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([oid])
+}
+
 // ============================== Dashboard embed links =============================
 
 // An iframe link to ONE dashboard (frontend /#/embed/dashboard/:token). The

@@ -1,4 +1,4 @@
-// GeneratorService — the seven NL2SQL-pipeline generators
+// GeneratorService — the NL2SQL-pipeline generators
 // (generate_sql / generate_chart / generate_analysis / generate_predict /
 // generate_guess_question / select_datasource / generate_filter; a dynamic
 // generator is intentionally not included). Each is an async
@@ -143,6 +143,23 @@ export class GeneratorService {
       (text) => ({ text }),
       modelId,
       'restyle_chart_system',
+    );
+  }
+
+  /** Style theme (chart/style-theme): asks the model for a design-token
+   *  theme from a natural-language request, grounded by the enabled Agent
+   *  Skills' design guides. Free text — the caller runs `parseStyleThemeResult`.
+   *  Uses its own `style_theme_system` system prompt; no history is injected. */
+  async *generateStyleTheme(
+    ctx: AiModelQuestion,
+    modelId?: number,
+  ): AsyncGenerator<LlmGenEvent> {
+    yield* this.run(
+      'style_theme',
+      ctx,
+      (text) => ({ text }),
+      modelId,
+      'style_theme_system',
     );
   }
 
@@ -307,6 +324,11 @@ export class GeneratorService {
       current_style: ctx.currentStyle ?? '',
       type_options: ctx.typeOptions ?? '',
       style_request: ctx.styleRequest ?? '',
+      // Style theme: the (already fenced) skill design guides, the editable
+      // token list, the theme to refine, the request.
+      style_guides: ctx.styleGuides ?? '',
+      theme_schema: ctx.themeSchema ?? '',
+      current_theme: fenceUntrusted(ctx.currentTheme, 'current_theme'),
     };
     return map;
   }

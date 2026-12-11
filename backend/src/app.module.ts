@@ -32,6 +32,7 @@ import { CustomPromptModule } from './custom-prompt/custom-prompt.module';
 import { PermissionModule } from './permission/permission.module';
 import { RecommendedProblemModule } from './recommended-problem/recommended-problem.module';
 import { AppearanceModule } from './appearance/appearance.module';
+import { SkillModule } from './skill/skill.module';
 import { ImportExportModule } from './common/import-export/import-export.module';
 import { TransformInterceptor } from './common/interceptors/transform.interceptor';
 import { HttpExceptionFilter } from './common/filters/http-exception.filter';
@@ -82,6 +83,8 @@ import configuration from './common/config/configuration';
     // Chart style layer: the stateless AI restyle endpoint + saved style
     // presets (ChatModule reuses ChartStyleService for its record route).
     ChartStyleModule,
+    // Agent Skill registry (admin page + design references for themes).
+    SkillModule,
     // Phase 7 — MCP server (Streamable HTTP transport + tools) + the
     // g2-ssr chart→PNG client. Mounted statelessly at /api/v1/mcp;
     // authenticated with per-integration Bearer tokens.

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref, nextTick, toRefs, type PropType, onMounted, getCurrentInstance } from 'vue'
+import { ref, nextTick, toRefs, computed, type PropType, onMounted, getCurrentInstance } from 'vue'
 import _ from 'lodash'
 import { dashboardStoreWithOut } from '@/stores/dashboard/dashboard'
 import { type CanvasCoord, type CanvasItem } from '@/utils/canvas.ts'
@@ -1237,6 +1237,13 @@ const styleView = (itemId: string) => {
   currentInstance.refs['shape_component_' + itemId]?.[0]?.openStylePanel?.()
 }
 
+/** The canvas background a saved theme set (canvasStyleData.background: a
+ *  CSS color or transparent); nothing when the dashboard carries none. */
+const canvasThemeStyle = computed(() => {
+  const bg = props.canvasStyleData?.background
+  return typeof bg === 'string' && bg ? { background: bg } : {}
+})
+
 defineExpose({
   getRenderState,
   init,
@@ -1259,6 +1266,7 @@ defineExpose({
   <div
     ref="containerRef"
     class="dragAndResize"
+    :style="canvasThemeStyle"
     @click="containerClick"
     @mousedown="containerMouseDown($event)"
     @mouseup="endMove()"

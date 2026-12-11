@@ -27,10 +27,14 @@ import {
   normalizeChartStyle,
   restyleTypeOptions,
   styleFamilyOf,
+  type ChartStyle,
   type ChartStyleType,
   type RestyleOutcome,
 } from '../chart/chart-style';
+import type { StyleTheme } from '../chart/style-theme';
 import { ChartStyleService } from '../chart/chart-style.service';
+import { StyleThemeService } from '../chart/style-theme.service';
+import { themeToChartStyle } from '../chart/style-theme';
 
 type RecordRow = Pick<
   ChatRecord,
@@ -42,22 +46,28 @@ export class ChatRecordStyleService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly chartStyle: ChartStyleService,
+    private readonly themes: StyleThemeService,
   ) {}
 
   /** `instruction` → one LLM restyle round; `style` / `type` / `title` →
-   *  apply a known style (a manual edit or a saved preset). Exactly one of
-   *  the two. Returns the updated chart object. */
+   *  apply a known style (a manual edit or a saved preset); `theme_id` → apply
+   *  a saved theme resolved for the record's chart type (exclusive with
+   *  `style`). Exactly one of restyle / apply. Returns the updated chart. */
   async submit(
     rid: number,
     dto: ChartRecordStyleDto,
   ): Promise<{ chart: Record<string, unknown> }> {
+    if (dto.theme_id !== undefined && dto.style !== undefined) {
+      throw new BadRequestException(tr('style-theme.theme_and_style'));
+    }
     const record = await this.ownedRecord(rid);
     const current = this.currentChart(record);
     const wantsRestyle = dto.instruction !== undefined;
     const wantsApply =
       dto.style !== undefined ||
       dto.type !== undefined ||
-      dto.title !== undefined;
+      dto.title !== undefined ||
+      dto.theme_id !== undefined;
     if (wantsRestyle === wantsApply) {
       throw new BadRequestException(tr('chart-style.nothing_to_do'));
     }
@@ -76,14 +86,21 @@ export class ChatRecordStyleService {
       );
     } else {
       const type = this.switchType(current.type, dto.type);
-      outcome = {
-        type,
-        title: dto.title?.trim() || current.title,
-        style:
+      let style: ChartStyle;
+      if (dto.theme_id !== undefined) {
+        const user = RequestContext.getUser();
+        const theme = await this.themes.usableTheme(
+          dto.theme_id,
+          user?.oid ?? 0,
+        );
+        style = themeToChartStyle(theme.theme as unknown as StyleTheme, type);
+      } else {
+        style =
           dto.style === undefined
             ? normalizeChartStyle(current.style, type)
-            : this.chartStyle.validateStyle(dto.style, type),
-      };
+            : this.chartStyle.validateStyle(dto.style, type);
+      }
+      outcome = { type, title: dto.title?.trim() || current.title, style };
     }
     const result = this.chartStyle.applyOutcome(current.chart, outcome);
     await this.prisma.chatRecord.update({

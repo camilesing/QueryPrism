@@ -1,0 +1,9 @@
+{
+  "unusable": "The model did not return a usable theme; try another wording",
+  "quota_exceeded": "Today's LLM character budget is spent; no theme was generated",
+  "base_invalid": "The base theme to adjust is not usable",
+  "theme_invalid": "The theme is missing its required tokens (background, text and data colors)",
+  "not_found": "Style theme not found",
+  "read_only": "Only the creator or a workspace admin can change this theme",
+  "theme_and_style": "Send either a theme or a style, not both"
+}

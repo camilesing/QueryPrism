@@ -162,6 +162,7 @@ describe('configuration', () => {
         excel: { uploadDir: 'uploads/excel', storeSchema: 'excel_store' },
         importError: { dir: 'uploads/import-errors' },
         appearance: { uploadDir: 'uploads/appearance' },
+        skill: { roots: '', styleGuideChars: 16000 },
       });
     });
   });
@@ -199,6 +200,8 @@ describe('configuration', () => {
         EXCEL_STORE_SCHEMA: 'excel_other',
         IMPORT_ERROR_DIR: '/srv/import-errors',
         APPEARANCE_UPLOAD_DIR: '/srv/appearance',
+        SKILL_ROOTS: '/srv/skills/lieflat,/srv/skills/visactor',
+        SKILL_STYLE_GUIDE_CHARS: '8000',
       });
       expect(cfg).toEqual({
         port: 4000,
@@ -233,6 +236,10 @@ describe('configuration', () => {
         excel: { uploadDir: '/srv/excel', storeSchema: 'excel_other' },
         importError: { dir: '/srv/import-errors' },
         appearance: { uploadDir: '/srv/appearance' },
+        skill: {
+          roots: '/srv/skills/lieflat,/srv/skills/visactor',
+          styleGuideChars: 8000,
+        },
       });
     });
 

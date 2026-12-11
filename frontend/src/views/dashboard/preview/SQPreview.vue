@@ -67,7 +67,11 @@ const baseHeight = ref(0)
 const baseMarginLeft = ref(0)
 const baseMarginTop = ref(0)
 const canvasStyle = computed(() => {
-  return { background: '#f5f6f7' }
+  // a theme applied in the editor set canvasStyleData.background
+  const bg = props.canvasStyleData?.background
+  return {
+    background: typeof bg === 'string' && bg ? bg : '#f5f6f7',
+  }
 })
 
 const restore = () => {}

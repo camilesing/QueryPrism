@@ -24,6 +24,7 @@ import Prompt from '@/views/system/prompt/index.vue'
 import Audit from '@/views/system/audit/index.vue'
 import Appearance from '@/views/system/appearance/index.vue'
 import Parameter from '@/views/system/parameter/index.vue'
+import Skill from '@/views/system/skill/index.vue'
 import Permission from '@/views/system/permission/index.vue'
 import User from '@/views/system/user/User.vue'
 import Workspace from '@/views/system/workspace/index.vue'
@@ -263,6 +264,12 @@ export const routes = [
             name: 'quota',
             component: Quota,
             meta: { title: 'quota.menu_title' },
+          },
+          {
+            path: 'skill',
+            name: 'skill',
+            component: Skill,
+            meta: { title: 'system.skill_settings' },
           },
         ],
       },

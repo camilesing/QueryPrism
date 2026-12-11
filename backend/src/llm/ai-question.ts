@@ -113,6 +113,14 @@ export interface AiModelQuestion {
   chartSampleRows?: string;
   typeOptions?: string;
   styleRequest?: string;
+
+  /** Style theme (`style_theme`): the fenced design references distilled
+   *  from the administrator's enabled Agent Skills (SkillRegistry.styleGuides),
+   *  '' when none is enabled; the editable token list; the JSON of the theme
+   *  to refine ('' = a fresh theme); the request reuses `styleRequest`. */
+  styleGuides?: string;
+  themeSchema?: string;
+  currentTheme?: string;
 }
 
 // --- generator result types -----------------------------------------------

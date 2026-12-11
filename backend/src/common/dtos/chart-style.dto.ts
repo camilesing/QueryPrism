@@ -75,9 +75,10 @@ export class UpdateChartStylePresetDto {
 
 /** Body for `POST /chat/record/:rid/chart-style`: `instruction` asks the
  *  model for a restyle (one quota-charged LLM round); `style` / `type` /
- *  `title` apply a known style instead (a manual edit or a saved preset).
- *  The server owns the record: it normalizes, persists and returns the
- *  updated chart object. */
+ *  `title` apply a known style instead (a manual edit or a saved preset), and
+ *  `theme_id` applies a saved design-token theme (resolved for the record's
+ *  chart type; exclusive with `style`). The server owns the record: it
+ *  normalizes, persists and returns the updated chart object. */
 export class ChartRecordStyleDto {
   @IsOptional()
   @IsString()
@@ -96,6 +97,10 @@ export class ChartRecordStyleDto {
   @IsString()
   @Length(1, 200)
   title?: string;
+
+  @IsOptional()
+  @IsInt()
+  theme_id?: number;
 
   @IsOptional()
   @IsInt()

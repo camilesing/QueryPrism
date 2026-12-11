@@ -21,6 +21,7 @@ export enum OperationModule {
   METADATA_SYNC = 'metadata_sync',
   REGRESSION = 'regression',
   QUOTA = 'quota',
+  SKILL = 'skill',
 }
 
 export enum OperationType {

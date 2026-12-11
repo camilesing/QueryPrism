@@ -158,6 +158,21 @@ export function configuration() {
     appearance: {
       uploadDir: process.env.APPEARANCE_UPLOAD_DIR ?? 'uploads/appearance',
     },
+
+    // Agent Skills (the SKILL.md format) the style_theme prompt may draw its
+    // design references from. SKILL_ROOTS lists the directories scanned for
+    // SKILL.md (comma / semicolon separated; a bare skill directory and a
+    // monorepo nesting both work). Which discovered skills are actually used
+    // is the admin's choice (SystemVariable skill.enabled); an empty
+    // SKILL_ROOTS simply means none are available.
+    skill: {
+      roots: process.env.SKILL_ROOTS ?? '',
+      // Total characters of style-guide text one theme round may carry.
+      styleGuideChars: parseInt(
+        process.env.SKILL_STYLE_GUIDE_CHARS ?? '16000',
+        10,
+      ),
+    },
   };
 }
 

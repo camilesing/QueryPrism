@@ -1,0 +1,9 @@
+{
+  "unusable": "模型没有返回可用的主题，请换一种说法重试",
+  "quota_exceeded": "今日 LLM 字符预算已用完，未生成主题",
+  "base_invalid": "要调整的基础主题不可用",
+  "theme_invalid": "主题缺少必需的令牌（背景色、文字色、数据色）",
+  "not_found": "样式主题不存在",
+  "read_only": "仅创建者或空间管理员可以修改该主题",
+  "theme_and_style": "主题和样式只能二选一"
+}
