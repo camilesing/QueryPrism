@@ -1,4 +1,8 @@
-import { clarifyAnswerValues, userRoundContent } from './prompt-rounds';
+import {
+  clarifyAnswerTablePicks,
+  clarifyAnswerValues,
+  userRoundContent,
+} from './prompt-rounds';
 
 describe('prompt-rounds · values clarify (item 18)', () => {
   it('clarifyAnswerValues reads the picked values of every round', () => {
@@ -8,6 +12,26 @@ describe('prompt-rounds · values clarify (item 18)', () => {
     expect(clarifyAnswerValues({ text: 'x' })).toEqual([]);
     expect(clarifyAnswerValues(null)).toEqual([]);
     expect(clarifyAnswerValues(['users.name=alice'])).toEqual([]);
+  });
+
+  it('clarifyAnswerTablePicks reads the table picks of a stored answer', () => {
+    expect(
+      clarifyAnswerTablePicks({
+        table_ids: [1, 2],
+        table_names: ['users', 'orders'],
+      }),
+    ).toEqual(
+      new Map([
+        [1, 'users'],
+        [2, 'orders'],
+      ]),
+    );
+    // no names: the id's own text; malformed entries are dropped
+    expect(clarifyAnswerTablePicks({ table_ids: [1, 'x', 2.5] })).toEqual(
+      new Map([[1, '1']]),
+    );
+    expect(clarifyAnswerTablePicks({ text: 'x' })).toEqual(new Map());
+    expect(clarifyAnswerTablePicks(null)).toEqual(new Map());
   });
 
   it('userRoundContent lists the confirmed filters after the table names', () => {

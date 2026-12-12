@@ -30,6 +30,9 @@ function makeController(over: Partial<Record<keyof SkillRegistry, any>> = {}) {
       name === 'demo' ? '## Skill: demo\nLuminance carries data.' : '',
     ),
     guideCharBudget: () => 16000,
+    // the CONFIGURED roots — unlike the skills' own `root`, a directory that
+    // holds no skill is still listed
+    roots: jest.fn(() => ['/srv/skills', '/srv/empty']),
     get: jest.fn((name: string) => (name === 'demo' ? meta() : undefined)),
     rescan: jest.fn(),
     ...over,
@@ -44,7 +47,7 @@ describe('SkillController', () => {
   it('lists skills with enabled flags, roots, missing roots and the budget', async () => {
     const { ctl } = makeController();
     const out = await ctl.list();
-    expect(out.roots).toEqual(['/srv/skills']);
+    expect(out.roots).toEqual(['/srv/skills', '/srv/empty']);
     expect(out.missing_roots).toEqual(['/srv/missing']);
     expect(out.guide_chars).toBe(16000);
     expect(out.skills).toHaveLength(1);
@@ -63,6 +66,17 @@ describe('SkillController', () => {
         other: 0,
       },
     });
+  });
+
+  it('lists the configured roots minus the missing ones, whatever they hold', async () => {
+    const { ctl } = makeController({
+      snapshot: () => ({ skills: [], missingRoots: ['/srv/gone'] }),
+      roots: () => ['/srv/empty', '/srv/gone'],
+    });
+    const out = await ctl.list();
+    expect(out.skills).toEqual([]);
+    expect(out.roots).toEqual(['/srv/empty']);
+    expect(out.missing_roots).toEqual(['/srv/gone']);
   });
 
   it('rescans before listing', async () => {

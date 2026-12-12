@@ -114,8 +114,14 @@ export function parseOrigins(domain: string | null | undefined): string[] {
 
 /** The canvas view info without what only the server needs: the stored SQL
  *  and the datasource id behind every component never reach the embed page
- *  (the page draws the refreshed rows the server already inlined). */
-export function stripEmbedViewInfo(viewInfo: unknown): unknown {
+ *  (the page draws the refreshed rows the server already inlined), and a
+ *  failed component reports `failedMessage` instead of the raw execution
+ *  error — driver text can quote SQL fragments, table and role names, and the
+ *  embed viewer may be anonymous. */
+export function stripEmbedViewInfo(
+  viewInfo: unknown,
+  failedMessage = '',
+): unknown {
   if (!viewInfo || typeof viewInfo !== 'object' || Array.isArray(viewInfo)) {
     return viewInfo;
   }
@@ -124,14 +130,17 @@ export function stripEmbedViewInfo(viewInfo: unknown): unknown {
   for (const [key, value] of Object.entries(
     viewInfo as Record<string, unknown>,
   )) {
-    out[key] =
-      value && typeof value === 'object' && !Array.isArray(value)
-        ? Object.fromEntries(
-            Object.entries(value as Record<string, unknown>).filter(
-              ([k]) => !HIDDEN.has(k),
-            ),
-          )
-        : value;
+    if (!value || typeof value !== 'object' || Array.isArray(value)) {
+      out[key] = value;
+      continue;
+    }
+    const component = Object.fromEntries(
+      Object.entries(value as Record<string, unknown>).filter(
+        ([k]) => !HIDDEN.has(k),
+      ),
+    );
+    if (component.status === 'failed') component.message = failedMessage;
+    out[key] = component;
   }
   return out;
 }

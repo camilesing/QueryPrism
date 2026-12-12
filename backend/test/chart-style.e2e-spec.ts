@@ -325,6 +325,28 @@ describe('Chart style (e2e)', () => {
       .set(TOKEN_HEADER, outsiderToken)
       .send({ style: { radius: 1 } });
     expect(outsider.status).toBe(404);
+
+    // an explicitly empty title CLEARS it (so a chart without a title stays
+    // stylable — the panel always sends the title it shows); an absent one
+    // keeps it and a too-long one is still refused
+    const cleared = await request(app.getHttpServer())
+      .post(`/api/v1/chat/record/${rid}/chart-style`)
+      .set(TOKEN_HEADER, adminToken)
+      .send({ title: '' });
+    expect(cleared.status).toBe(200);
+    const storedCleared = await prisma.chatRecord.findUnique({
+      where: { id: rid },
+    });
+    expect(JSON.parse(JSON.stringify(storedCleared?.chart))).toEqual({
+      ...CHART,
+      title: '',
+      style: { palette: ['#FF0000'] },
+    });
+    const tooLong = await request(app.getHttpServer())
+      .post(`/api/v1/chat/record/${rid}/chart-style`)
+      .set(TOKEN_HEADER, adminToken)
+      .send({ title: 'x'.repeat(201) });
+    expect(tooLong.status).toBe(400);
   });
 
   it('restyles a record: the rows come from the record, the chart read back carries the style', async () => {

@@ -98,7 +98,12 @@ export class DashboardEmbedService {
   async create(dto: CreateDashboardEmbedDto): Promise<DashboardEmbed> {
     const actor = this.actor();
     await this.leafDashboard(dto.dashboard_id, actor.oid);
+    // the same trimmed minimum as update(): a whitespace-only or too-short
+    // password is refused instead of silently publishing an open link
     const password = dto.password?.trim() ?? '';
+    if (dto.password !== undefined && password.length < 4) {
+      throw new BadRequestException(tr('dashboard.embed_password_short'));
+    }
     return this.prisma.dashboardEmbed.create({
       data: {
         oid: actor.oid,
@@ -236,7 +241,12 @@ export class DashboardEmbedService {
       name: row.name,
       canvas_style_data: JSON.stringify(row.canvasStyleData ?? {}),
       component_data: JSON.stringify(row.componentData ?? []),
-      canvas_view_info: JSON.stringify(stripEmbedViewInfo(row.canvasViewInfo)),
+      canvas_view_info: JSON.stringify(
+        stripEmbedViewInfo(
+          row.canvasViewInfo,
+          tr('dashboard.embed_component_failed'),
+        ),
+      ),
       expires_at: link.expiresAt ? link.expiresAt.getTime() : null,
       allowed_origins: parseOrigins(link.domain),
     };

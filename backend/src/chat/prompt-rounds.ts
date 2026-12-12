@@ -36,6 +36,27 @@ export function clarifyAnswerValues(answer: Prisma.JsonValue | null): string[] {
     : [];
 }
 
+/** Table picks of a stored clarify answer — table id → table name. The two
+ *  lists are written together (buildClarifyAnswer); a row without names maps
+ *  an id to its own text, a malformed entry is dropped. */
+export function clarifyAnswerTablePicks(
+  answer: Prisma.JsonValue | null,
+): Map<number, string> {
+  const out = new Map<number, string>();
+  if (answer == null || typeof answer !== 'object' || Array.isArray(answer)) {
+    return out;
+  }
+  const ids = (answer as { table_ids?: unknown }).table_ids;
+  if (!Array.isArray(ids)) return out;
+  const names = (answer as { table_names?: unknown }).table_names;
+  ids.forEach((id, i) => {
+    if (typeof id !== 'number' || !Number.isInteger(id)) return;
+    const name: unknown = Array.isArray(names) ? names[i] : undefined;
+    out.set(id, typeof name === 'string' && name !== '' ? name : String(id));
+  });
+  return out;
+}
+
 /** A clarify candidate plus the actor-effective table semantic, when one
  *  exists. `comment` is kept for the deterministic gate's explicit-mention
  *  detection (needsClarify); the UI prefers `meaning` for display. */

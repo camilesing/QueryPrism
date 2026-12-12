@@ -10,5 +10,6 @@
   "embed_too_many_attempts": "错误次数过多，请稍后再试",
   "embed_run_as_unavailable": "链接的创建者已不在该工作空间，链接不可用",
   "embed_domain_invalid": "允许嵌入的来源须形如 https://example.com（不含路径），多个用逗号分隔",
-  "embed_expires_past": "过期时间必须晚于当前时间"
+  "embed_expires_past": "过期时间必须晚于当前时间",
+  "embed_component_failed": "该组件的数据加载失败"
 }

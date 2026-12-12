@@ -111,6 +111,26 @@ describe('dashboard-embed-policy', () => {
     expect(stripEmbedViewInfo([1])).toEqual([1]);
   });
 
+  it("replaces a failed component's raw execution error on the public surface", () => {
+    const view = {
+      c1: {
+        chart: { type: 'line' },
+        status: 'failed',
+        // driver text: SQL fragments, table and role names
+        message: 'relation "secret_t" does not exist (role qp_ro)',
+      },
+      c2: { status: 'success', message: '' },
+    };
+    expect(stripEmbedViewInfo(view, 'unavailable')).toEqual({
+      c1: { chart: { type: 'line' }, status: 'failed', message: 'unavailable' },
+      c2: { status: 'success', message: '' },
+    });
+    // without a replacement text the message is still blanked
+    expect(stripEmbedViewInfo(view)).toMatchObject({
+      c1: { status: 'failed', message: '' },
+    });
+  });
+
   it('locks a link after the configured wrong attempts, then forgets', () => {
     const limiter = new PasswordAttemptLimiter({
       maxAttempts: 3,

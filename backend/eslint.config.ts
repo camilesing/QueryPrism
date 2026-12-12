@@ -88,8 +88,9 @@ export default tseslint.config(
     files: ['src/chat/chat.service.ts'],
     // 3412 → 3399 (item 17): the pure prompt builders moved to
     // prompt-rounds.ts. 3399 → 3373: withQuotaCharge now delegates to the
-    // shared quota/charge-generator.ts.
-    rules: { 'max-lines': ['error', { max: 3373 }] },
+    // shared quota/charge-generator.ts. 3373 → 3369: a clarify resume's
+    // forced-table resolution moved to clarify-resume.ts.
+    rules: { 'max-lines': ['error', { max: 3369 }] },
   },
   {
     files: ['src/chat/chat.service.spec.ts'],

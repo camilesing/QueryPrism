@@ -50,9 +50,11 @@ export class ChatRecordStyleService {
   ) {}
 
   /** `instruction` → one LLM restyle round; `style` / `type` / `title` →
-   *  apply a known style (a manual edit or a saved preset); `theme_id` → apply
-   *  a saved theme resolved for the record's chart type (exclusive with
-   *  `style`). Exactly one of restyle / apply. Returns the updated chart. */
+   *  apply a known style (a manual edit or a saved preset; a sent `title`
+   *  replaces the current one — an empty one clears it — an absent one keeps
+   *  it); `theme_id` → apply a saved theme resolved for the record's chart
+   *  type (exclusive with `style`). Exactly one of restyle / apply. Returns
+   *  the updated chart. */
   async submit(
     rid: number,
     dto: ChartRecordStyleDto,
@@ -100,7 +102,12 @@ export class ChatRecordStyleService {
             ? normalizeChartStyle(current.style, type)
             : this.chartStyle.validateStyle(dto.style, type);
       }
-      outcome = { type, title: dto.title?.trim() || current.title, style };
+      // a SENT title replaces the current one — an empty one clears it
+      outcome = {
+        type,
+        title: dto.title === undefined ? current.title : dto.title.trim(),
+        style,
+      };
     }
     const result = this.chartStyle.applyOutcome(current.chart, outcome);
     await this.prisma.chatRecord.update({

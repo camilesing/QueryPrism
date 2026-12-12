@@ -248,6 +248,10 @@ async function consumeChatStream(
                 ...(Array.isArray(data.suggested_table_ids)
                   ? { suggested_table_ids: data.suggested_table_ids }
                   : {}),
+                // values pause: `kind` + `options` must ride along, or
+                // ClarifyBlock draws an empty TABLE card until the next reload
+                ...(data.kind ? { kind: data.kind } : {}),
+                ...(Array.isArray(data.options) ? { options: data.options } : {}),
               }
               currentRecord.clarify_status = 'pending'
               break

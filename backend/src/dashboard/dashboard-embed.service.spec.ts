@@ -153,6 +153,22 @@ describe('DashboardEmbedService (management)', () => {
     expect(other.prisma.dashboardEmbed.create).not.toHaveBeenCalled();
   });
 
+  it('refuses a password that is too short once trimmed, instead of publishing an open link', async () => {
+    spy = as();
+    const { service, prisma } = make();
+    // passes the DTO\'s MinLength(4), but trims to three characters
+    await expect(
+      service.create({ dashboard_id: 9, name: 'x', password: ' a b ' }),
+    ).rejects.toMatchObject({ status: 400 });
+    await expect(
+      service.create({ dashboard_id: 9, name: 'x', password: '    ' }),
+    ).rejects.toMatchObject({ status: 400 });
+    expect(prisma.dashboardEmbed.create).not.toHaveBeenCalled();
+    // an absent password is still a valid open link
+    const open = await service.create({ dashboard_id: 9, name: 'x' });
+    expect(open.passwordHash).toBeNull();
+  });
+
   it('update: credential / reach changes re-version the link, a rename does not', async () => {
     spy = as();
     const { service, prisma } = make();

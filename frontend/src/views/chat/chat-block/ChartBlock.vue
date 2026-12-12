@@ -31,6 +31,7 @@ import { useChatConfigStore } from '@/stores/chatConfig.ts'
 import ChartStylePanel from '@/components/chart-style/ChartStylePanel.vue'
 import icon_ai from '@/assets/svg/icon_ai.svg'
 import {
+  setStyleValue,
   styleTitleCss,
   toStyleableChart,
   withStyleOutcome,
@@ -386,9 +387,9 @@ const styleableChart = computed<StyleableChart>(() =>
   toStyleableChart(chartObject.value, chartType.value)
 )
 const stylePanelVisible = ref(false)
-const titleCss = computed(() =>
-  styleTitleCss((chartObject.value as unknown as { style?: ChartStyle } | undefined)?.style)
-)
+// the RESOLVED style (whitelisted, clamped for the displayed type), never the
+// raw object: a hand-edited or old chart must not reach the DOM as CSS
+const titleCss = computed(() => styleTitleCss(styleableChart.value.style))
 
 /** Replace the record's in-memory chart (the record object is shared with the
  *  chat list and mutated in place, like the streaming code does). */
@@ -404,8 +405,15 @@ function showStyledChart(chart: Record<string, unknown>) {
 
 const styleRecordId = () => props.message?.record?.id ?? props.recordId
 
-/** One AI round: the server restyles AND persists the record's chart. */
-const restyleByAI = async (instruction: string) => {
+/** One AI round: the server restyles AND persists the record's chart. Manual
+ *  edits that were only PREVIEWED are persisted first — the server restyles
+ *  the stored chart, so without this the round would start from (and keep)
+ *  the look from before those edits. */
+const restyleByAI = async (
+  instruction: string,
+  pending?: { type: ChartStyleType; title: string; style: ChartStyle }
+) => {
+  if (pending) await onStylePersist(pending)
   const res = await chatApi.recordChartStyle(styleRecordId(), { instruction })
   showStyledChart(res.chart)
   const next = toStyleableChart(res.chart)
@@ -438,12 +446,28 @@ watch(
   }
 )
 
+/** A style that sets `label.enabled` owns the switch (the renderer lets the
+ *  style win over this toolbar toggle), so the toggle is written INTO the style
+ *  — persisted like a panel edit; showStyledChart then syncs the toolbar.
+ *  False when no style owns it: the legacy in-memory toggle applies. */
+function syncLabelSwitch(enabled: boolean): boolean {
+  const chart = styleableChart.value
+  if (chart.style.label?.enabled === undefined) return false
+  // the global request handler surfaces a failed write
+  onStylePersist({
+    type: chart.type,
+    title: chart.title,
+    style: setStyleValue(chart.style, 'label.enabled', enabled),
+  }).catch(() => undefined)
+  return true
+}
+
 const _showLabel = computed({
   get() {
     return props.showLabel
   },
   set(v) {
-    emits('update:showLabel', v)
+    if (!syncLabelSwitch(v)) emits('update:showLabel', v)
   },
 })
 

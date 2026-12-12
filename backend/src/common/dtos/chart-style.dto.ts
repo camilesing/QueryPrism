@@ -7,6 +7,7 @@ import {
   IsOptional,
   IsString,
   Length,
+  MaxLength,
 } from 'class-validator';
 // The chart-type vocabulary, repeated here because common/ must not import a
 // business module (eslint no-restricted-imports). The service validates the
@@ -93,9 +94,12 @@ export class ChartRecordStyleDto {
   @IsIn(CHART_STYLE_TYPES)
   type?: (typeof CHART_STYLE_TYPES)[number];
 
+  // A title that is SENT replaces the current one, even an empty one (the
+  // panel's title input can clear it); an absent title keeps it. 400s only
+  // on a too-long value, so a chart without a title stays stylable.
   @IsOptional()
   @IsString()
-  @Length(1, 200)
+  @MaxLength(200)
   title?: string;
 
   @IsOptional()

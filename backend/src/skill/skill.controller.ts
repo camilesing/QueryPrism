@@ -3,8 +3,9 @@
 //
 // `@Controller('system/skills')`; class-level `@UseGuards(JwtAuthGuard,
 // AdminGuard)` — the roots are server paths, so this is uid-1 territory.
-//   1. GET  /system/skills            → SkillListPayload (roots, missing
-//                                      roots, every skill + enabled flag)
+//   1. GET  /system/skills            → SkillListPayload (configured roots,
+//                                      missing roots, every skill + enabled
+//                                      flag)
 //   2. POST /system/skills/rescan     → SkillListPayload (walk the roots again)
 //   3. PUT  /system/skills/:name      body ToggleSkillDto → { skill, enabled }
 //   4. GET  /system/skills/:name      → { skill, resources, brief } — the
@@ -118,6 +119,7 @@ export class SkillController {
       enabled,
       this.registry.guideCharBudget(),
       (name) => this.registry.briefOf(name),
+      this.registry.roots(),
     );
   }
 

@@ -173,6 +173,8 @@ function adaptorChartInfoList(chatInfo: ChatInfo) {
           recordeInfo['chart'] = {
             type: chartBaseInfo?.type,
             title: chartBaseInfo?.title,
+            // the chart-style layer: the record's look travels with its chart
+            ...(chartBaseInfo?.style ? { style: chartBaseInfo.style } : {}),
             columns: chartBaseInfo?.columns,
             xAxis: axis?.x ? [axis?.x] : [],
             yAxis: yAxis,

@@ -51,7 +51,13 @@ import {
 const props = defineProps<{
   modelValue: boolean
   chart: StyleableChart
-  restyle: (instruction: string) => Promise<RestyleOutcome>
+  /** One AI round on this chart. `pending` is the draft's unsaved manual
+   *  edits (previewed only): the parent persists them BEFORE the round, so the
+   *  model restyles — and keeps — what the user is looking at. */
+  restyle: (
+    instruction: string,
+    pending?: { type: ChartStyleType; title: string; style: ChartStyle }
+  ) => Promise<RestyleOutcome>
 }>()
 
 const emit = defineEmits(['update:modelValue', 'preview', 'persist'])
@@ -108,7 +114,10 @@ async function generate(text?: string) {
   if (!prompt || generating.value) return
   generating.value = true
   try {
-    const outcome = await props.restyle(prompt)
+    // manual edits so far were only previewed: hand them over, the parent
+    // persists them before the round (a dashboard view already restyles its
+    // in-memory chart and simply ignores them)
+    const outcome = await props.restyle(prompt, dirty ? snapshot() : undefined)
     draft.type = outcome.type as ChartStyleType
     draft.title = outcome.title
     draft.style = resolveChartStyle(outcome.style, outcome.type)

@@ -133,9 +133,9 @@ const stylePanelVisible = ref(false)
 const styleableChart = computed<StyleableChart>(() =>
   toStyleableChart(props.viewInfo?.chart, chartType.value)
 )
-const titleCss = computed(() =>
-  styleTitleCss((props.viewInfo.chart as { style?: ChartStyle } | undefined)?.style)
-)
+// the RESOLVED style (whitelisted, clamped for the displayed type), never the
+// raw object: a hand-edited view must not reach the DOM as CSS
+const titleCss = computed(() => styleTitleCss(styleableChart.value.style))
 const openStylePanel = () => {
   stylePanelVisible.value = true
 }

@@ -153,6 +153,26 @@ describe('ChatRecordStyleService', () => {
     });
   });
 
+  it('a sent title replaces the current one — an empty one clears it', async () => {
+    spy = jest.spyOn(RequestContext, 'getUser').mockReturnValue(USER);
+    const { service, prisma } = make();
+    await service.submit(100, { title: '  ' });
+    expect(prisma.chatRecord.update).toHaveBeenLastCalledWith({
+      where: { id: 100 },
+      data: { chart: { ...CHART, title: '' }, chartType: 'column' },
+    });
+    // an absent title keeps the current one — also when it is empty
+    const bare = make({ chart: { ...CHART, title: '' } });
+    await bare.service.submit(100, { style: { radius: 2 } });
+    expect(bare.prisma.chatRecord.update).toHaveBeenLastCalledWith({
+      where: { id: 100 },
+      data: {
+        chart: { ...CHART, title: '', style: { radius: 2 } },
+        chartType: 'column',
+      },
+    });
+  });
+
   it('applies a saved theme resolved for the chart type, scoped to the workspace', async () => {
     spy = jest.spyOn(RequestContext, 'getUser').mockReturnValue(USER);
     const { service, prisma, themes } = make();

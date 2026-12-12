@@ -16,6 +16,7 @@ import { PrismaService } from './../src/database/prisma.service';
 import { DatasourceService } from './../src/datasource/datasource.service';
 import { GeneratorService } from './../src/llm/generator.service';
 import type { LlmGenEvent } from './../src/llm/generator.service';
+import { AiQuestionService } from './../src/llm/ai-question.service';
 import { encodeOptionId } from './../src/chat/clarify-pause';
 
 const TOKEN_HEADER = 'X-QUERYPRISM-TOKEN';
@@ -80,9 +81,13 @@ describe('Chat SSE values clarify (e2e)', () => {
   // The ctx the fake generate_sql LAST received.
   let sqlCtx: { sqlFeedback?: string; confirmedFilters?: string } | undefined;
   let semanticRowId: number;
+  /** When true, the NEXT fake generate_sql call answers need_clarify (a
+   *  table pause) instead of a SQL round. */
+  let needClarifyFirst: boolean;
 
   beforeEach(async () => {
     sqlScript = [];
+    needClarifyFirst = false;
     const moduleFixture: TestingModule = await Test.createTestingModule({
       imports: [AppModule],
     })
@@ -97,6 +102,23 @@ describe('Chat SSE values clarify (e2e)', () => {
           confirmedFilters?: string;
         }) => {
           sqlCtx = ctx;
+          if (needClarifyFirst) {
+            needClarifyFirst = false;
+            return asyncFrom<LlmGenEvent>([
+              {
+                type: 'result',
+                data: {
+                  success: false,
+                  needClarify: true,
+                  reason: 'need the users table',
+                  sql: '',
+                  tables: ['users'],
+                  chartType: '',
+                  brief: '',
+                },
+              },
+            ]);
+          }
           const sql = sqlScript[0] ?? GOOD_SQL;
           sqlScript.shift();
           return asyncFrom<LlmGenEvent>([
@@ -204,8 +226,25 @@ describe('Chat SSE values clarify (e2e)', () => {
     await prisma.systemVariable.deleteMany({
       where: { name: 'domain_check.enabled' },
     });
+    await clearParameters();
     await app.close();
   });
+
+  /** Opt single tests into another clarify setting (the parameters are global). */
+  async function setParameter(
+    name: 'clarify.enabled' | 'clarify.max_rounds',
+    value: string,
+  ): Promise<void> {
+    await prisma.systemVariable.create({
+      data: { type: 'parameter', varType: 'str', name, value },
+    });
+  }
+
+  async function clearParameters(): Promise<void> {
+    await prisma.systemVariable.deleteMany({
+      where: { name: { in: ['clarify.enabled', 'clarify.max_rounds'] } },
+    });
+  }
 
   /** Ask one question; the caller runs `cleanup()` when done with the record
    *  — deleting the chat cascades its log rows. */
@@ -237,7 +276,12 @@ describe('Chat SSE values clarify (e2e)', () => {
 
   async function resume(
     recordId: number,
-    body: { values?: string[]; round?: number },
+    body: {
+      values?: string[];
+      table_ids?: number[];
+      skip?: boolean;
+      round?: number;
+    },
   ): Promise<{ status: number; text: string; frames: SseFrame[] }> {
     const res = await request(app.getHttpServer())
       .post(`/api/v1/chat/record/${recordId}/clarify`)
@@ -389,6 +433,109 @@ describe('Chat SSE values clarify (e2e)', () => {
       expect(rec.clarifyStatus).toBe('pending');
       expect(rec.clarifyAnswer).toBeNull();
     } finally {
+      await cleanup();
+    }
+  });
+
+  it('does not pause while clarify is disabled: the second rejection retries as usual', async () => {
+    await setParameter('clarify.enabled', 'false');
+    sqlScript = [BAD_SQL, BAD_SQL, GOOD_SQL];
+    const { frames, recordId, cleanup } = await ask('查询名叫 alicia 的用户');
+    try {
+      // clarify is switched off for this deployment: no card, ever — the
+      // gate keeps retrying and the third round (the good SQL) runs
+      expect(frames.some((f) => f.type === 'clarify')).toBe(false);
+      expect(frames.filter((f) => f.type === 'sql-retry')).toHaveLength(2);
+      const sqlFrames = frames.filter((f) => f.type === 'sql');
+      expect(sqlFrames[sqlFrames.length - 1]?.content).toBe(GOOD_SQL);
+      const rec = await record(recordId);
+      expect(rec.clarifyStatus).toBeNull();
+      expect(rec.finish).toBe(true);
+      expect(rec.error).toBeNull();
+    } finally {
+      await cleanup();
+    }
+  });
+
+  it('does not pause after the user skipped the table question', async () => {
+    await setParameter('clarify.max_rounds', '2');
+    // round 1: the LLM asks for tables; the user skips. Rounds 2 and 3 of
+    // the resumed run: two domain rejections, then the good SQL.
+    needClarifyFirst = true;
+    sqlScript = [BAD_SQL, BAD_SQL, GOOD_SQL];
+    const { frames, recordId, cleanup } = await ask('查询名叫 alicia 的用户');
+    try {
+      const tablePause = frames.find((f) => f.type === 'clarify');
+      expect(tablePause?.round).toBe(1);
+      const { status, frames: resumed } = await resume(recordId, {
+        skip: true,
+        round: 1,
+      });
+      expect(status).toBe(200);
+      // "just generate" closes the gate for the record: no second card
+      expect(resumed.some((f) => f.type === 'clarify')).toBe(false);
+      expect(resumed.filter((f) => f.type === 'sql-retry')).toHaveLength(2);
+      const sqlFrames = resumed.filter((f) => f.type === 'sql');
+      expect(sqlFrames[sqlFrames.length - 1]?.content).toBe(GOOD_SQL);
+      const rec = await record(recordId);
+      expect(rec.clarifyRound).toBe(1);
+      expect(rec.clarifyStatus).toBe('skipped');
+      expect(rec.finish).toBe(true);
+    } finally {
+      await cleanup();
+    }
+  });
+
+  it('a values pause after a table pause keeps the earlier table picks', async () => {
+    await setParameter('clarify.max_rounds', '2');
+    const buildSqlContext = jest.spyOn(
+      app.get(AiQuestionService),
+      'buildSqlContext',
+    );
+    // round 1: table pause; the resumed run (narrowed to users) is rejected
+    // twice → values pause (round 2); the picked value runs the good SQL.
+    needClarifyFirst = true;
+    sqlScript = [BAD_SQL, BAD_SQL, GOOD_SQL];
+    const { frames, recordId, cleanup } = await ask('查询名叫 alicia 的用户');
+    try {
+      const tablePause = frames.find((f) => f.type === 'clarify');
+      expect(tablePause?.round).toBe(1);
+      const narrowed = await resume(recordId, { table_ids: [1], round: 1 });
+      expect(narrowed.status).toBe(200);
+      const valuesPause = narrowed.frames.find((f) => f.type === 'clarify');
+      expect(valuesPause?.kind).toBe('values');
+      expect(valuesPause?.round).toBe(2);
+      const options = valuesPause?.options as ValueOption[];
+      const alice = options.find((o) => o.value === 'alice') as ValueOption;
+
+      const calls = (): unknown[] | undefined => {
+        const last =
+          buildSqlContext.mock.calls[buildSqlContext.mock.calls.length - 1];
+        return (last?.[0] as { tableIds?: number[] } | undefined)?.tableIds;
+      };
+      const picked = await resume(recordId, {
+        values: [alice.id],
+        round: 2,
+      });
+      expect(picked.status).toBe(200);
+      expect(picked.frames.some((f) => f.type === 'error')).toBe(false);
+      const sqlFrames = picked.frames.filter((f) => f.type === 'sql');
+      expect(sqlFrames[sqlFrames.length - 1]?.content).toBe(GOOD_SQL);
+
+      // the value answer is forced onto the tables the user picked in
+      // round 1 (the values payload lists values, not candidates)…
+      expect(calls()).toEqual([1]);
+      // …and the stored answer keeps both for the history label
+      const rec = await record(recordId);
+      expect(rec.clarifyStatus).toBe('answered');
+      expect(rec.finish).toBe(true);
+      expect(rec.clarifyAnswer).toMatchObject({
+        table_ids: [1],
+        table_names: ['users'],
+        values: ['users.name=alice'],
+      });
+    } finally {
+      buildSqlContext.mockRestore();
       await cleanup();
     }
   });

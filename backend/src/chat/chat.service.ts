@@ -70,6 +70,7 @@ import {
   renderCandidateTables,
   userRoundContent,
 } from './prompt-rounds';
+import { resolveResumeTables } from './clarify-resume';
 import {
   intentCheckFlags,
   intentCheckMessages,
@@ -583,20 +584,17 @@ export class ChatService {
       );
     }
     // The pause payload is a snapshot: a table may have been unselected or
-    // removed by a sync in the meantime. Reject the stale pick BEFORE claiming
-    // so the record stays pending and the user can re-answer the card.
-    if (wanted.length > 0) {
-      if (chat.datasourceId == null) {
-        throw new BadRequestException(msgs.datasourceRequired);
-      }
-      const current = await this.datasourceService.findOne(chat.datasourceId);
-      const checkedIds = new Set(
-        current.tables.filter((t) => t.checked).map((t) => t.id),
-      );
-      if (wanted.some((id) => !checkedIds.has(id))) {
-        throw new BadRequestException(msgs.clarifyTablesInvalid);
-      }
-    }
+    // removed by a sync in the meantime. Resolve the forced subset — and
+    // refuse a stale pick — BEFORE claiming, so the record stays pending and
+    // the user can re-answer the card (clarify-resume.ts).
+    const resumed = await resolveResumeTables({
+      wanted,
+      valuesPause: offered !== undefined,
+      priorAnswer: record.clarifyAnswer,
+      datasourceId: chat.datasourceId,
+      findOne: (id) => this.datasourceService.findOne(id),
+      messages: msgs,
+    });
     // A resume is a second full NL2SQL run (keyword extraction, generate_sql,
     // chart/filter calls), so its generator calls charge the character budget
     // like fresh ones; this entry check only fails fast when it is spent.
@@ -613,12 +611,12 @@ export class ChatService {
     }
     // Replay every round's supplement (legacy rows: the single `text`) so a
     // later round never loses what the user said earlier. Table picks stay
-    // per-round.
+    // per-round — except across a values pause, which carries them.
     const priorTexts = clarifyAnswerTexts(record.clarifyAnswer);
     const accumulatedTexts = text ? [...priorTexts, text] : priorTexts;
     const persisted = buildClarifyAnswer({
-      tableIds: wanted,
-      tableName: (id) => namesById.get(id) ?? id,
+      tableIds: resumed.ids,
+      tableName: (id) => namesById.get(id) ?? resumed.carried.get(id) ?? id,
       text,
       accumulatedTexts,
       values: mergeConfirmedValues(record.clarifyAnswer, confirmed),
@@ -684,7 +682,7 @@ export class ChatService {
         lang,
         modelId,
         {
-          forcedTableIds: wanted.length > 0 ? wanted : undefined,
+          forcedTableIds: resumed.ids.length > 0 ? resumed.ids : undefined,
           skipClarify: answer.skip || undefined,
           // Keep last round's offered pool available if the LLM asks again;
           // otherwise the second question could only offer the picked subset.
@@ -1759,18 +1757,16 @@ export class ChatService {
       if (domainHit) {
         // Second domain rejection in one run: the LLM did not fix the literal,
         // so ask the user to pick the intended value (the table clarify's
-        // pause/resume contract, round token included) while the record still
-        // has a clarify round to spend; otherwise the retry goes on as usual.
-        roundGate = {
-          id: PIPELINE_GATES.filter_value_domain.id,
-          error: domainHit.cause,
-        };
+        // pause/resume contract) while a pause is allowed — the same switches
+        // as every other pause; otherwise the retry goes on as usual.
+        const domainGate = PIPELINE_GATES.filter_value_domain.id;
+        roundGate = { id: domainGate, error: domainHit.cause };
         await this.triggerLogError(sqlLogId, sqlOperate, roundDetail());
         if (
-          sqlFailures.some(
-            (f) => f.gate_id === PIPELINE_GATES.filter_value_domain.id,
-          ) &&
-          rounds < cfg.clarifyMaxRounds
+          cfg.clarifyEnabled &&
+          !opts?.skipClarify &&
+          rounds < cfg.clarifyMaxRounds &&
+          sqlFailures.some((f) => f.gate_id === domainGate)
         ) {
           yield* this.emitClarify(
             record.id,
@@ -1783,7 +1779,7 @@ export class ChatService {
           sqlRounds,
           cfg.retryMaxRounds,
           {
-            gate: PIPELINE_GATES.filter_value_domain.id,
+            gate: domainGate,
             sql,
             error: domainHit.error,
             cause: domainHit.cause,
