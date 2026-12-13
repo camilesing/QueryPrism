@@ -11,6 +11,7 @@ import {
   type ThemeWarning,
 } from '@/api/style-theme'
 import {
+  PALETTE_RECOMMENDED,
   emptyStyle,
   getStyleValue,
   propsForType,
@@ -273,6 +274,14 @@ async function removeTheme(row: StyleThemeRow) {
 // --- manual editors --------------------------------------------------------
 
 const editors = computed<ChartStyleProp[]>(() => propsForType(draft.type))
+/** The draft palette is shorter than a grouped chart's common series count:
+ *  the renderer derives the extra slots by lightness (expandPalette) — say
+ *  so, the editor itself caps at PALETTE_RECOMMENDED swatches. */
+const paletteShort = computed(
+  () =>
+    (draft.style.palette?.length ?? 0) > 0 &&
+    (draft.style.palette?.length ?? 0) < PALETTE_RECOMMENDED
+)
 const word = (w: { zh: string; en: string }) =>
   String(locale.value).toLowerCase().startsWith('zh') ? w.zh : w.en
 const tokenEditors = computed(() =>
@@ -582,20 +591,29 @@ function onClosed() {
             <el-input v-model="draft.title" maxlength="200" @change="touch" />
           </el-form-item>
           <el-form-item v-for="prop in editors" :key="prop.path" :label="word(prop.label)">
-            <div v-if="prop.type === 'palette'" class="palette-editor">
-              <div v-for="(color, i) in draft.style.palette ?? []" :key="i" class="palette-swatch">
-                <el-color-picker
-                  :model-value="color"
-                  @update:model-value="(v: string) => setPalette(i, v)"
-                />
-                <el-icon class="swatch-delete" @click="setPalette(i, null)">
-                  <icon_delete />
-                </el-icon>
+            <template v-if="prop.type === 'palette'">
+              <div class="palette-editor">
+                <div
+                  v-for="(color, i) in draft.style.palette ?? []"
+                  :key="i"
+                  class="palette-swatch"
+                >
+                  <el-color-picker
+                    :model-value="color"
+                    @update:model-value="(v: string) => setPalette(i, v)"
+                  />
+                  <el-icon class="swatch-delete" @click="setPalette(i, null)">
+                    <icon_delete />
+                  </el-icon>
+                </div>
+                <el-button v-if="(draft.style.palette?.length ?? 0) < 6" text @click="addColor">
+                  {{ t('chart_style.add_color') }}
+                </el-button>
               </div>
-              <el-button v-if="(draft.style.palette?.length ?? 0) < 6" text @click="addColor">
-                {{ t('chart_style.add_color') }}
-              </el-button>
-            </div>
+              <div v-if="paletteShort" class="palette-hint">
+                {{ t('chart_style.palette_extended', { n: PALETTE_RECOMMENDED }) }}
+              </div>
+            </template>
             <div v-else-if="prop.type === 'background'" class="background-editor">
               <el-switch
                 :model-value="getStyleValue(draft.style, prop.path) === 'transparent'"
@@ -780,6 +798,12 @@ function onClosed() {
         margin-left: 2px;
       }
     }
+  }
+  .palette-hint {
+    flex-basis: 100%;
+    font-size: 12px;
+    line-height: 18px;
+    color: #8f959e;
   }
   .background-editor {
     display: flex;

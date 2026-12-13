@@ -350,11 +350,90 @@ export function resolveChartStyle(raw: unknown, type: ChartStyleType): ChartStyl
   return out
 }
 
-/** The style palette cycled to the 10 slots G2's categorical scale reads, so
- *  more categories than colors keep a deterministic order. */
-export function expandPalette(palette?: string[]): string[] | undefined {
+/** The slots G2's categorical scale reads (theme key `category10`). */
+export const PALETTE_SLOTS = 10
+/** A palette shorter than this gets the panel's "extra series are derived"
+ *  hint — the common series count of a grouped chart. */
+export const PALETTE_RECOMMENDED = 6
+
+type Hsl = [hue: number, saturation: number, lightness: number]
+
+/** `#rgb` / `#rrggbb` / `#rrggbbaa` → HSL (0–360 / 0–100 / 0–100), alpha
+ *  ignored; null for anything else (a CSS name cannot be re-shaded). */
+export function hexToHsl(color: string): Hsl | null {
+  let hex = color
+  const short = /^#([0-9a-f]{3})$/i.exec(hex)
+  if (short) hex = '#' + [...short[1]].map((ch) => ch + ch).join('')
+  const m = /^#([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})(?:[0-9a-f]{2})?$/i.exec(hex)
+  if (!m) return null
+  const [r, g, b] = [
+    Number.parseInt(m[1], 16) / 255,
+    Number.parseInt(m[2], 16) / 255,
+    Number.parseInt(m[3], 16) / 255,
+  ]
+  const max = Math.max(r, g, b)
+  const min = Math.min(r, g, b)
+  const l = (max + min) / 2
+  if (max === min) return [0, 0, l * 100]
+  const d = max - min
+  const s = l > 0.5 ? d / (2 - max - min) : d / (max + min)
+  const h =
+    max === r ? (g - b) / d + (g < b ? 6 : 0) : max === g ? (b - r) / d + 2 : (r - g) / d + 4
+  return [h * 60, s * 100, l * 100]
+}
+
+export function hslToHex(h: number, s: number, l: number): string {
+  const sat = s / 100
+  const light = l / 100
+  const to255 = (v: number): string =>
+    Math.round(Math.min(1, Math.max(0, v)) * 255)
+      .toString(16)
+      .padStart(2, '0')
+  if (sat === 0) return '#' + to255(light).repeat(3)
+  const q = light < 0.5 ? light * (1 + sat) : light + sat - light * sat
+  const p = 2 * light - q
+  const hue = (t: number): number => {
+    if (t < 0) t += 1
+    if (t > 1) t -= 1
+    if (t < 1 / 6) return p + (q - p) * 6 * t
+    if (t < 1 / 2) return q
+    if (t < 2 / 3) return p + (q - p) * (2 / 3 - t) * 6
+    return p
+  }
+  const base = h / 360
+  return '#' + to255(hue(base + 1 / 3)) + to255(hue(base)) + to255(hue(base - 1 / 3))
+}
+
+/** `base` re-shaded for the `ring`-th pass over a palette: lightness
+ *  stepped up / down alternately (±18 %, then ±30 %) and the hue drifted 15°
+ *  per pass, so a slot beyond the palette's own colors never repeats one of
+ *  them (and never washes out to near-black / near-white). A color that is
+ *  not a hex value is returned as is. */
+export function deriveColor(base: string, ring: number): string {
+  const hsl = hexToHsl(base)
+  if (!hsl || ring <= 0) return base
+  const delta = 12 * Math.min(2, Math.ceil(ring / 2)) + 6
+  const [h, s, l] = hsl
+  const lightness = Math.min(92, Math.max(8, l + (ring % 2 === 1 ? delta : -delta)))
+  // a near-gray base has no hue to drift: a faint tint keeps its derived
+  // colors apart instead of collapsing onto the same gray
+  const saturation = s < 5 ? 14 : s
+  return hslToHex((h + 15 * (ring - 1)) % 360, saturation, lightness)
+}
+
+/** The style palette spread over the slots G2's categorical scale reads —
+ *  the palette's own colors first, then DERIVED ones (deriveColor) instead
+ *  of the first colors again: with N colors, series 1 and N+1 used to share
+ *  one color and read as one category in the legend. Known limitation: a
+ *  CSS-named color cannot be re-shaded and cycles as before. */
+export function expandPalette(
+  palette?: string[],
+  slots: number = PALETTE_SLOTS
+): string[] | undefined {
   if (!palette || palette.length === 0) return undefined
-  return Array.from({ length: 10 }, (_, i) => palette[i % palette.length])
+  return Array.from({ length: Math.max(slots, palette.length) }, (_, i) =>
+    deriveColor(palette[i % palette.length], Math.floor(i / palette.length))
+  )
 }
 
 /** CSS for the HTML chart title (visible / font size / color). */

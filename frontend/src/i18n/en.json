@@ -1529,6 +1529,7 @@
     "apply_preset": "Click to apply",
     "transparent": "Transparent",
     "add_color": "Add color",
+    "palette_extended": "Fewer than {n} data colors: series beyond {n} get lightness-derived colors",
     "theme_section": "Theme · AI design",
     "theme_placeholder": "Describe the overall look, e.g. celadon blue, annual-report feel, airy, show values",
     "theme_generate": "Generate theme",

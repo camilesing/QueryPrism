@@ -1529,6 +1529,7 @@
     "apply_preset": "点击应用",
     "transparent": "透明",
     "add_color": "添加颜色",
+    "palette_extended": "数据色少于 {n} 个：系列多于 {n} 个时，超出的系列将按明度自动派生扩展色",
     "theme_section": "主题 · AI 设计",
     "theme_placeholder": "描述整体风格，如：青瓷蓝、年报感、留白多、显示数值",
     "theme_generate": "生成主题",
