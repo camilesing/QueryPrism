@@ -1537,6 +1537,10 @@
     "theme_current": "当前主题",
     "theme_unnamed": "未命名主题",
     "theme_tokens": "主题令牌",
+    "theme_follow": "跟随主题",
+    "theme_independent": "独立样式",
+    "theme_follow_hint": "切换图表类型时沿用主题为该类型解析的样式",
+    "theme_independent_hint": "保留当前样式：单图重绘或切换类型后不再套用主题",
     "theme_from_skills": "参考设计规范：{skills}",
     "theme_warn": {
       "text_low_contrast": "文字对比度不足（低于 4.5:1）",

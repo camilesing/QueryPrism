@@ -48,6 +48,14 @@ import {
  * The `restyle` prop performs the one-chart AI round; the parent persists that
  * result itself (a record inside the same call) and the panel only drafts it.
  * A theme is applied like a manual edit: previewed at once, persisted on close.
+ *
+ * Theme vs. draft (`followTheme`, the panel's explicit switch): a theme is
+ * resolved for every chart type, so a type switch COULD re-apply it — but the
+ * only type switch inside the panel is the one-chart restyle, whose result
+ * must not be overwritten the moment it changes the type. The draft's SOURCE
+ * decides: adopting a theme turns "follow theme" on (the type switch re-applies
+ * the theme's style), a restyle / preset / reset turns it off (the draft is an
+ * independent style and survives a type switch); manual tweaks keep the mode.
  */
 const props = defineProps<{
   modelValue: boolean
@@ -96,6 +104,7 @@ watch(
     instruction.value = ''
     draftTheme.value = null
     resolvedStyles.value = {}
+    followTheme.value = false
   }
 )
 
@@ -122,6 +131,9 @@ async function generate(text?: string) {
     draft.type = outcome.type as ChartStyleType
     draft.title = outcome.title
     draft.style = resolveChartStyle(outcome.style, outcome.type)
+    // an explicit, independent style: a theme draft must not overwrite it
+    // when the type switch below reaches the watcher (flushed after this)
+    followTheme.value = false
     // the parent already applied + persisted this result inside restyle()
     dirty = false
     instruction.value = ''
@@ -137,6 +149,10 @@ async function generate(text?: string) {
 
 /** The theme draft: null until a theme is generated / applied. */
 const draftTheme = ref<ThemeTokens | null>(null)
+/** Whether the draft style tracks the theme (see the header): ON — a type
+ *  switch re-applies the theme's style for the new type; OFF — the draft is an
+ *  independent style. Set by the draft's source; the user can flip it. */
+const followTheme = ref(false)
 const themeName = ref('')
 const themeWarnings = ref<ThemeWarning[]>([])
 const themeSkills = ref<string[]>([])
@@ -147,10 +163,18 @@ const savedThemes = ref<StyleThemeRow[]>([])
 const saveName = ref('')
 const THEME_PROMPTS = ['celadon', 'mono', 'morandi', 'dark', 'mbb']
 
+/** The user's choice: following re-applies the theme's style for the draft's
+ *  type at once (previewed, persisted on close); independent keeps the draft. */
+function setFollowTheme(follow: boolean) {
+  followTheme.value = follow
+  if (follow && resolvedStyles.value?.[draft.type]) applyResolvedFor(draft.type)
+}
+
 /** Adopt a theme outcome: tokens, name, advisory contrast codes, and the
- *  chart style it resolves to for the draft's type. */
+ *  chart style it resolves to for the draft's type — the draft follows it. */
 function adoptTheme(outcome: ThemeOutcome, keepName = false) {
   draftTheme.value = outcome.theme
+  followTheme.value = true
   if (!keepName || !themeName.value) themeName.value = outcome.name ?? ''
   themeWarnings.value = outcome.warnings ?? []
   themeSkills.value = outcome.skills ?? []
@@ -326,6 +350,7 @@ function addColor() {
 
 function resetStyle() {
   draft.style = {}
+  followTheme.value = false
   touch()
 }
 
@@ -348,8 +373,8 @@ watch(
     if (open) {
       loadPresets()
       loadThemes()
-      // a theme follows a type switch: it was resolved for every type
-      if (draftTheme.value && resolvedStyles.value?.[draft.type]) {
+      // a theme follows a type switch only while the draft tracks it
+      if (followTheme.value && resolvedStyles.value?.[draft.type]) {
         applyResolvedFor(draft.type)
       }
     }
@@ -374,6 +399,7 @@ async function savePreset() {
 
 function applyPreset(preset: ChartStylePreset) {
   draft.style = resolveChartStyle(preset.style, draft.type)
+  followTheme.value = false
   touch()
 }
 
@@ -471,6 +497,29 @@ function onClosed() {
             <el-tag v-for="w in themeWarnings" :key="w" type="warning" size="small">
               {{ t('chart_style.theme_warn.' + w) }}
             </el-tag>
+          </div>
+          <div class="theme-follow">
+            <el-radio-group
+              :model-value="followTheme ? 'follow' : 'independent'"
+              size="small"
+              @update:model-value="
+                (v: string | number | boolean | undefined) => setFollowTheme(v === 'follow')
+              "
+            >
+              <el-radio-button value="follow">{{ t('chart_style.theme_follow') }}</el-radio-button>
+              <el-radio-button value="independent">
+                {{ t('chart_style.theme_independent') }}
+              </el-radio-button>
+            </el-radio-group>
+            <div class="theme-follow-hint">
+              {{
+                t(
+                  followTheme
+                    ? 'chart_style.theme_follow_hint'
+                    : 'chart_style.theme_independent_hint'
+                )
+              }}
+            </div>
           </div>
           <el-collapse class="theme-tokens">
             <el-collapse-item :title="t('chart_style.theme_tokens')" name="tokens">
@@ -759,6 +808,15 @@ function onClosed() {
       flex-wrap: wrap;
       gap: 6px;
       margin-top: 8px;
+    }
+    .theme-follow {
+      margin-top: 10px;
+      .theme-follow-hint {
+        margin-top: 4px;
+        font-size: 12px;
+        line-height: 18px;
+        color: #8f959e;
+      }
     }
     .theme-tokens {
       margin: 4px 0 8px;

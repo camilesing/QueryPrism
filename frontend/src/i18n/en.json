@@ -1537,6 +1537,10 @@
     "theme_current": "Current theme",
     "theme_unnamed": "Untitled theme",
     "theme_tokens": "Theme tokens",
+    "theme_follow": "Follow theme",
+    "theme_independent": "Independent style",
+    "theme_follow_hint": "A type switch re-applies the theme's style for the new type",
+    "theme_independent_hint": "Keep the current style: a restyle or type switch no longer applies the theme",
     "theme_from_skills": "Design guides: {skills}",
     "theme_warn": {
       "text_low_contrast": "Text contrast below 4.5:1",
