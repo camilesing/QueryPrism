@@ -2,7 +2,11 @@ import * as bcrypt from 'bcryptjs';
 import { JwtService } from '@nestjs/jwt';
 import { RequestContext } from '../common/context/request-context';
 import { DashboardEmbedService } from './dashboard-embed.service';
-import { EMBED_PURPOSE, embedSigningSecret } from './dashboard-embed-policy';
+import {
+  EMBED_CONTENT_MAX_REQUESTS,
+  EMBED_PURPOSE,
+  embedSigningSecret,
+} from './dashboard-embed-policy';
 
 const ADMIN = { id: 7, account: 'ada', oid: 3, language: 'en', weight: 1 };
 const JWT_SECRET = 'unit-jwt-secret';
@@ -355,5 +359,32 @@ describe('DashboardEmbedService (public link surface)', () => {
       dead.service.content(link({ status: 'disabled' }), TOKEN),
     ).rejects.toMatchObject({ status: 404 });
     expect(dead.dashboard.loadEmbedded).not.toHaveBeenCalled();
+  });
+
+  it('content is rate-limited per link: the budget a minute, then 429 without touching the dashboard', async () => {
+    spy = as();
+    const { service, dashboard } = make();
+    for (let i = 0; i < EMBED_CONTENT_MAX_REQUESTS; i++) {
+      await service.content(link(), TOKEN);
+    }
+    expect(dashboard.loadEmbedded).toHaveBeenCalledTimes(
+      EMBED_CONTENT_MAX_REQUESTS,
+    );
+    await expect(service.content(link(), TOKEN)).rejects.toMatchObject({
+      status: 429,
+    });
+    expect(dashboard.loadEmbedded).toHaveBeenCalledTimes(
+      EMBED_CONTENT_MAX_REQUESTS,
+    );
+    // the budget is per link, not per process: another link still reads
+    const otherToken = 'U'.repeat(32);
+    const other = await service.content(
+      link({ id: 12, token: otherToken }),
+      otherToken,
+    );
+    expect(other.id).toBe(9);
+    expect(dashboard.loadEmbedded).toHaveBeenCalledTimes(
+      EMBED_CONTENT_MAX_REQUESTS + 1,
+    );
   });
 });

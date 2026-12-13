@@ -1,7 +1,7 @@
 // dashboard-embed-policy — the pure rules of a dashboard embed link (an
 // iframe URL to ONE dashboard): the link state, the parent-origin whitelist,
-// the session lifetime, the token / signing secrets and the password attempt
-// limiter. No Nest / Prisma — unit-testable.
+// the session lifetime, the token / signing secrets, the password attempt
+// limiter and the content rate limiter. No Nest / Prisma — unit-testable.
 //
 // Security model (the "basic auth" of an embed link):
 //   - token: the public id in the URL — unguessable (24 random bytes);
@@ -16,7 +16,7 @@
 //     login JWT by the embed guard; every request re-reads the link row
 //     (disabled / expired / sessionVersion bumped → the session is dead).
 //
-// Known limitations: the attempt limiter is in-process (per instance); a
+// Known limitations: both limiters are in-process (per instance); a
 // link without a password is readable by anyone holding the URL; the origin
 // handshake stops third-party pages from re-embedding the link, not a host
 // that proxies both the page and the API.
@@ -31,6 +31,11 @@ export const EMBED_PURPOSE = 'dashboard_embed';
 
 /** Most parent origins one link may whitelist. */
 export const EMBED_ORIGINS_MAX = 10;
+/** Content reads one link may serve per window. The embed page loads once
+ *  (no auto-refresh), so this is far above a viewer's traffic and far below
+ *  a crawler's. */
+export const EMBED_CONTENT_MAX_REQUESTS = 60;
+export const EMBED_CONTENT_WINDOW_MS = 60_000;
 
 export type EmbedLinkState = 'missing' | 'disabled' | 'expired' | 'active';
 
@@ -196,5 +201,46 @@ export class PasswordAttemptLimiter {
 
   get size(): number {
     return this.failures.size + this.lockedAt.size;
+  }
+}
+
+/** In-memory sliding-window throttle of content reads, per LINK (not per
+ *  session: a link without a password mints a session to anyone, so a
+ *  per-session budget would reset with every new session). Every content
+ *  read re-runs the dashboard's stored SQL, so this is what keeps an
+ *  anonymous URL from driving the business database. Known limitation: one
+ *  process — behind several instances each one counts for itself. */
+export class ContentRateLimiter {
+  private readonly hits = new Map<string, number[]>();
+
+  constructor(
+    private readonly opts = {
+      maxRequests: EMBED_CONTENT_MAX_REQUESTS,
+      windowMs: EMBED_CONTENT_WINDOW_MS,
+    },
+  ) {}
+
+  /** Count one read; false (and not counted) once the key spent its budget
+   *  in the window. Keys whose every hit left the window are forgotten, so
+   *  the map stays bounded by the links read in the last window. */
+  allow(key: string, now: number = Date.now()): boolean {
+    for (const [k, ats] of this.hits) {
+      if (ats.every((at) => now - at >= this.opts.windowMs))
+        this.hits.delete(k);
+    }
+    const recent = (this.hits.get(key) ?? []).filter(
+      (at) => now - at < this.opts.windowMs,
+    );
+    if (recent.length >= this.opts.maxRequests) {
+      this.hits.set(key, recent);
+      return false;
+    }
+    recent.push(now);
+    this.hits.set(key, recent);
+    return true;
+  }
+
+  get size(): number {
+    return this.hits.size;
   }
 }

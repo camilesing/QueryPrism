@@ -13,8 +13,8 @@
 //
 // Known limitations: the run-as identity is fixed at creation (the link
 // reflects THAT user's data permissions, not the dashboard owner's); the
-// password throttle is in-process; the embed exposes stored SQL results only —
-// no chat, no LLM.
+// password throttle and the content rate limit are in-process; the embed
+// exposes stored SQL results only — no chat, no LLM.
 import * as bcrypt from 'bcryptjs';
 import {
   BadRequestException,
@@ -39,6 +39,7 @@ import type {
 // types as injection tokens, and `import type` emits undefined for them
 import { DashboardService } from './dashboard.service';
 import {
+  ContentRateLimiter,
   EMBED_ORIGINS_MAX,
   EMBED_PURPOSE,
   PasswordAttemptLimiter,
@@ -76,6 +77,7 @@ export interface EmbedContent {
 @Injectable()
 export class DashboardEmbedService {
   private readonly limiter = new PasswordAttemptLimiter();
+  private readonly contentLimiter = new ContentRateLimiter();
 
   constructor(
     private readonly prisma: PrismaService,
@@ -218,7 +220,9 @@ export class DashboardEmbedService {
   }
 
   /** The dashboard of an authenticated link. `pathToken` is the token in the
-   *  URL: a session of link A must not read the content of link B. */
+   *  URL: a session of link A must not read the content of link B. Every
+   *  read re-runs the dashboard's stored SQL, so reads are rate-limited per
+   *  link (ContentRateLimiter) — the only SQL an anonymous URL can trigger. */
   async content(
     link: DashboardEmbed,
     pathToken: string,
@@ -231,6 +235,9 @@ export class DashboardEmbedService {
       throw state === 'expired'
         ? new GoneException(tr('dashboard.embed_expired'))
         : new NotFoundException(tr('dashboard.embed_not_found'));
+    }
+    if (!this.contentLimiter.allow(String(link.id))) {
+      throw new HttpException(tr('dashboard.embed_too_many_requests'), 429);
     }
     const row = await this.dashboardService.loadEmbedded(
       link.dashboardId,

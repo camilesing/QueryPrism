@@ -9,6 +9,7 @@ import request from 'supertest';
 import { App } from 'supertest/types';
 import { AppModule } from './../src/app.module';
 import { PrismaService } from './../src/database/prisma.service';
+import { EMBED_CONTENT_MAX_REQUESTS } from './../src/dashboard/dashboard-embed-policy';
 
 const TOKEN_HEADER = 'X-QUERYPRISM-TOKEN';
 const EMBED_HEADER = 'X-QUERYPRISM-EMBED-TOKEN';
@@ -319,6 +320,26 @@ describe('Dashboard embed links (e2e)', () => {
     // a session of link A does not open the content of link B
     const other = await mkLink({ name: 'other' });
     expect((await content(other.token, access_token)).status).toBe(404);
+  });
+
+  it('content is rate-limited per link: the budget a minute, then 429 — another link reads on', async () => {
+    const link = await mkLink({ name: 'busy' });
+    const access_token = (
+      (await session(link.token)).body as ApiEnvelope<Session>
+    ).data.access_token;
+    for (let i = 1; i < EMBED_CONTENT_MAX_REQUESTS; i++) {
+      expect((await content(link.token, access_token)).status).toBe(200);
+    }
+    const throttled = await content(link.token, access_token);
+    expect(throttled.status).toBe(429);
+    // a new session does not buy a new budget: the key is the link
+    const again = ((await session(link.token)).body as ApiEnvelope<Session>)
+      .data.access_token;
+    expect((await content(link.token, again)).status).toBe(429);
+    const calm = await mkLink({ name: 'calm' });
+    const calmToken = ((await session(calm.token)).body as ApiEnvelope<Session>)
+      .data.access_token;
+    expect((await content(calm.token, calmToken)).status).toBe(200);
   });
 
   it('a new password, a new whitelist, a disable and a delete all kill issued sessions', async () => {

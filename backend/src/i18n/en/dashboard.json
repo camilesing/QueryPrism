@@ -8,6 +8,7 @@
   "embed_password_wrong": "Wrong password",
   "embed_password_short": "The password must be at least 4 characters",
   "embed_too_many_attempts": "Too many wrong attempts — try again in a few minutes",
+  "embed_too_many_requests": "Too many requests — refresh in a minute",
   "embed_run_as_unavailable": "The owner of this link is no longer available in this workspace",
   "embed_domain_invalid": "Allowed origins must look like https://example.com (no path), separated by commas",
   "embed_expires_past": "The expiry time must be in the future",

@@ -1,4 +1,6 @@
 import {
+  ContentRateLimiter,
+  EMBED_CONTENT_MAX_REQUESTS,
   EMBED_SESSION_TTL_MS,
   EMBED_TOKEN_BYTES,
   PasswordAttemptLimiter,
@@ -161,5 +163,27 @@ describe('dashboard-embed-policy', () => {
     expect(slow.isLocked('s', t0 + 503)).toBe(true);
     slow.reset('s');
     expect(slow.isLocked('s', t0 + 504)).toBe(false);
+  });
+
+  it('throttles content reads per key over a sliding window, then recovers', () => {
+    const limiter = new ContentRateLimiter({ maxRequests: 3, windowMs: 1000 });
+    const t0 = 1_000_000;
+    expect(limiter.allow('a', t0)).toBe(true);
+    expect(limiter.allow('a', t0 + 10)).toBe(true);
+    expect(limiter.allow('a', t0 + 20)).toBe(true);
+    // the fourth read inside the window is refused — and not counted
+    expect(limiter.allow('a', t0 + 30)).toBe(false);
+    expect(limiter.allow('a', t0 + 40)).toBe(false);
+    // another key has its own budget
+    expect(limiter.allow('b', t0 + 40)).toBe(true);
+    // the first hit left the window: one more read fits, the next does not
+    expect(limiter.allow('a', t0 + 1000)).toBe(true);
+    expect(limiter.allow('a', t0 + 1005)).toBe(false);
+    expect(limiter.size).toBe(2);
+    // keys whose every hit left the window are forgotten
+    limiter.allow('c', t0 + 5000);
+    expect(limiter.size).toBe(1);
+    // the shipped default budget
+    expect(EMBED_CONTENT_MAX_REQUESTS).toBe(60);
   });
 });
