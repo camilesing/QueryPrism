@@ -10,6 +10,7 @@ import type { Response } from 'express';
 import { NotFoundException } from '@nestjs/common';
 import type { Chat, ChatRecord } from '@prisma/client';
 import { ChatController } from './chat.controller';
+import type { ChatFeedbackService } from './chat-feedback.service';
 import { ChatService } from './chat.service';
 import type { ChatSseEvent } from './chat-sse-event';
 import { ClarifyAnswerDto, DeleteChatDto, QuestionDto } from '../common/dtos';
@@ -192,11 +193,24 @@ function mkService() {
 
 describe('ChatController', () => {
   let service: ReturnType<typeof mkService>;
+  let feedback: { viewsForRecords: jest.Mock };
   let controller: ChatController;
 
   beforeEach(() => {
     service = mkService();
-    controller = new ChatController(service as unknown as ChatService);
+    // the detail routes attach each record's view from ONE grouped query; the
+    // fake keys the view by record id so a mix-up between records shows
+    feedback = {
+      viewsForRecords: jest.fn((ids: readonly number[]) => {
+        const views = new Map();
+        for (const id of ids) views.set(id, { up: id, down: 0, mine: null });
+        return Promise.resolve(views);
+      }),
+    };
+    controller = new ChatController(
+      service as unknown as ChatService,
+      feedback as unknown as ChatFeedbackService,
+    );
   });
 
   afterEach(() => {
@@ -246,6 +260,9 @@ describe('ChatController', () => {
       create_time: ISO,
       finish_time: ISO,
     });
+    // …and without the feedback view (no per-record request feeds the list)
+    expect(out[0].records[0].feedback).toBeNull();
+    expect(feedback.viewsForRecords).not.toHaveBeenCalled();
     // records ?? [] and datasource ?? null fallbacks
     expect(out[1].records).toEqual([]);
     expect(out[1].datasource_exists).toBe(false);
@@ -271,6 +288,10 @@ describe('ChatController', () => {
     expect(out.ds_type).toBe('sqlite'); // joined datasource missing → Chat column
     expect(out.records[0].data).toBeNull();
     expect(out.records[0].chart).toBe('{"type":"column-chart"}');
+    // every record's view, from ONE query over the record ids
+    expect(feedback.viewsForRecords).toHaveBeenCalledTimes(1);
+    expect(feedback.viewsForRecords).toHaveBeenCalledWith([11]);
+    expect(out.records[0].feedback).toEqual({ up: 11, down: 0, mine: null });
   });
 
   it('findOne tolerates a chat with no records', async () => {
@@ -278,6 +299,7 @@ describe('ChatController', () => {
     const out = await controller.findOne('8');
     expect(out.records).toEqual([]);
     expect(out.latest_record_time).toBe(ISO); // falls back to chat create_time
+    expect(feedback.viewsForRecords).toHaveBeenCalledWith([]);
   });
 
   it('getWithData serves the persisted sqlExecResult in record.data', async () => {
@@ -293,6 +315,7 @@ describe('ChatController', () => {
 
     expect(service.getWithData).toHaveBeenCalledWith(8);
     expect(out.records[0].data).toEqual(result);
+    expect(out.records[0].feedback).toEqual({ up: 11, down: 0, mine: null });
     expect(out.ds_type).toBe('mysql');
   });
 

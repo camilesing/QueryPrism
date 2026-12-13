@@ -28,6 +28,7 @@ import {
 import type { Response } from 'express';
 import type { Chat, ChatRecord, Datasource } from '@prisma/client';
 import { ChatService } from './chat.service';
+import { ChatFeedbackService } from './chat-feedback.service';
 import { SseWriter } from './sse-writer';
 import type { ChatSseEvent } from './chat-sse-event';
 import { toChatInfoSnake, toChatRecordSnake } from './chat-snake-mapper';
@@ -57,7 +58,10 @@ import {
 @Controller('chat')
 @UseGuards(JwtAuthGuard)
 export class ChatController {
-  constructor(private readonly chatService: ChatService) {}
+  constructor(
+    private readonly chatService: ChatService,
+    private readonly feedback: ChatFeedbackService,
+  ) {}
 
   // ---------------- chat CRUD (snake_case out) --------------------------
 
@@ -81,25 +85,29 @@ export class ChatController {
 
   @Get(':id')
   async findOne(@Param('id') id: string) {
-    const chat = (await this.chatService.findOne(+id)) as ChatWithRels;
-    const records = (chat.records ?? []).map((r) =>
-      toChatRecordSnake(r, { chat, withData: false }),
-    );
-    return toChatInfoSnake(chat, {
-      datasource: chat.datasource ?? null,
-      records,
-    });
+    return this.detail(await this.chatService.findOne(+id));
   }
 
   @Get(':id/with_data')
   async getWithData(@Param('id') id: string) {
-    const chat = (await this.chatService.getWithData(+id)) as ChatWithRels;
-    const records = (chat.records ?? []).map((r) =>
-      toChatRecordSnake(r, { chat, withData: true }),
-    );
+    return this.detail(await this.chatService.getWithData(+id), true);
+  }
+
+  /** A chat with its records mapped — and each record's 👍 / 👎 view for the
+   *  caller attached from ONE grouped query, so opening a conversation costs
+   *  no request per answer (the per-record GET stays for a live answer). */
+  private async detail(chat: ChatWithRels, withData = false) {
+    const records = chat.records ?? [];
+    const views = await this.feedback.viewsForRecords(records.map((r) => r.id));
     return toChatInfoSnake(chat, {
       datasource: chat.datasource ?? null,
-      records,
+      records: records.map((r) =>
+        toChatRecordSnake(r, {
+          chat,
+          withData,
+          feedback: views.get(r.id) ?? null,
+        }),
+      ),
     });
   }
 

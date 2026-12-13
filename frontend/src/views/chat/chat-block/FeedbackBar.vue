@@ -4,16 +4,18 @@ import { useI18n } from 'vue-i18n'
 import { ElMessage } from 'element-plus-secondary'
 import { chatApi, type ChatFeedbackView, type ChatRecord } from '@/api/chat.ts'
 
-/** 👍 / 👎 on one answer (item 19). Loads the record's view on mount, submits
- *  or withdraws the caller's verdict (one per user per record — the server
- *  replaces an earlier verdict, so clicking the active button again removes
- *  it), and for a down vote offers an optional comment (what was wrong). The
- *  view every call returns replaces the local state, so the counts shown
- *  next to the buttons never drift from the server. */
+/** 👍 / 👎 on one answer (item 19). Draws the view the chat detail routes
+ *  attach to every record (no request per answer); only a record built from
+ *  the live stream — no view yet — asks for it, once. Submits or withdraws
+ *  the caller's verdict (one per user per record — the server replaces an
+ *  earlier verdict, so clicking the active button again removes it), and for
+ *  a down vote offers an optional comment (what was wrong). The view every
+ *  call returns replaces the local state, so the counts shown next to the
+ *  buttons never drift from the server. */
 const props = defineProps<{ record: ChatRecord }>()
 const { t } = useI18n()
 
-const view = ref<ChatFeedbackView | null>(null)
+const view = ref<ChatFeedbackView | null>(props.record.feedback ?? null)
 const busy = ref(false)
 const commentOpen = ref(false)
 const comment = ref('')
@@ -26,7 +28,8 @@ async function load(): Promise<void> {
     view.value = null
   }
 }
-load()
+// a loaded conversation already carries every record's view
+if (!props.record.feedback) load()
 
 // A regenerated answer keeps the record id but is a new answer: reload the
 // view and drop the half-typed comment of the previous one.

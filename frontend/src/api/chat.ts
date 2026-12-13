@@ -98,6 +98,10 @@ export class ChatRecord {
    *  In memory only (never persisted) — gone after a reload; the retry trail
    *  then lives in the execution details (one log row per round). */
   sql_retries?: SqlRetryNotice[]
+  /** 👍 / 👎 view of this record for the caller. The chat detail routes attach
+   *  it to every record (one grouped query per chat); a record built from the
+   *  live stream has none yet and the FeedbackBar asks for it once. */
+  feedback?: ChatFeedbackView | null
 
   constructor()
   constructor(
@@ -340,6 +344,7 @@ const toChatRecord = (data?: any): ChatRecord | undefined => {
   record.clarify_status = data.clarify_status
   record.analysis_check = data.analysis_check ?? null
   record.predict_check = data.predict_check ?? null
+  record.feedback = data.feedback ?? null
   return record
 }
 const toChatRecordList = (list: any = []): ChatRecord[] => {

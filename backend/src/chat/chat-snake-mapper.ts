@@ -24,6 +24,7 @@ import type {
 } from '@prisma/client';
 import { buildQueryPrismChartObject } from '../chart/chart-object.builder';
 import type { ConsistencyReport } from './answer-consistency';
+import type { ChatFeedbackView } from './chat-feedback.service';
 
 export interface ChatRecordSnake {
   id: number;
@@ -65,6 +66,10 @@ export interface ChatRecordSnake {
   clarify: unknown;
   clarify_answer: unknown;
   clarify_status: string | null;
+  /** 👍 / 👎 view of this record for the caller (the FeedbackBar's data).
+   *  The chat detail routes attach it from ONE grouped query; every other
+   *  reader (the chat list, the per-record routes) leaves it null. */
+  feedback: ChatFeedbackView | null;
 }
 
 export interface ChatInfoSnake {
@@ -161,10 +166,16 @@ function serializeChart(record: ChatRecord): string | null {
 
 /** Per-record snake_case mapping. `withData` populates `data` with the
  *  persisted sqlExecResult (the with_data route renders the chart inline);
- *  without it, `data` is null and the frontend GETs rows separately. */
+ *  without it, `data` is null and the frontend GETs rows separately.
+ *  `feedback` (the chat detail routes only) is the record's view for the
+ *  caller; absent → null. */
 export function toChatRecordSnake(
   record: ChatRecord,
-  opts?: { chat?: Chat | null; withData?: boolean },
+  opts?: {
+    chat?: Chat | null;
+    withData?: boolean;
+    feedback?: ChatFeedbackView | null;
+  },
 ): ChatRecordSnake {
   const chat = opts?.chat ?? null;
   return {
@@ -199,6 +210,7 @@ export function toChatRecordSnake(
     clarify: record.clarify,
     clarify_answer: record.clarifyAnswer,
     clarify_status: record.clarifyStatus,
+    feedback: opts?.feedback ?? null,
   };
 }
 

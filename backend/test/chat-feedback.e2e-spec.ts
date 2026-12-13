@@ -190,6 +190,39 @@ describe('Chat feedback (e2e)', () => {
     expect(await rows(rid)).toHaveLength(0);
   });
 
+  it("the chat detail routes carry every record's view (one grouped query, no per-record GET)", async () => {
+    const voted = await newRecord();
+    const plain = await newRecord();
+    expect((await post(adminToken, voted, { rating: 1 })).status).toBe(200);
+    type Row = { id: number; feedback: FeedbackView | null };
+    for (const path of [
+      `/api/v1/chat/${chatId}`,
+      `/api/v1/chat/${chatId}/with_data`,
+    ]) {
+      const res = await request(app.getHttpServer())
+        .get(path)
+        .set(TOKEN_HEADER, adminToken);
+      expect(res.status).toBe(200);
+      const records = (
+        res.body as ApiEnvelope<{ records: Row[] }>
+      ).data.records.filter((r) => r.id === voted || r.id === plain);
+      expect(records).toHaveLength(2);
+      const byId = new Map(records.map((r) => [r.id, r.feedback]));
+      expect(byId.get(voted)).toEqual({
+        up: 1,
+        down: 0,
+        mine: { rating: 1, comment: null },
+      });
+      // a record nobody voted on still has a view — the zero one
+      expect(byId.get(plain)).toEqual({ up: 0, down: 0, mine: null });
+    }
+    // another workspace never learns the counts
+    const outside = await request(app.getHttpServer())
+      .get(`/api/v1/chat/${chatId}`)
+      .set(TOKEN_HEADER, outsiderToken);
+    expect(outside.status).toBe(404);
+  });
+
   it('deleting the chat cascades its records and their feedback', async () => {
     const rid = await newRecord();
     expect((await post(adminToken, rid, { rating: 1 })).status).toBe(200);
