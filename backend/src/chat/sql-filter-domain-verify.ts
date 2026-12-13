@@ -5,8 +5,10 @@
  *  COMPLETE cached enum domain (`FieldSemantic.enumValues`, backfilled only
  *  while the distinct count stays under `semantic.enum_max_values`) must be
  *  one of the domain values. A literal outside the domain can only yield an
- *  empty or wrong result, so the round is rejected and the closest domain
- *  values are fed back to the LLM.
+ *  empty or wrong result, so the round is rejected: while a clarify pause is
+ *  allowed the run pauses with the values card at once (chat.service.ts,
+ *  clarify-pause.ts); otherwise the closest domain values are fed back to
+ *  the LLM (renderDomainFeedback) and the round is regenerated.
  *
  *  Opt-in (`domain_check.enabled`, default OFF — its false-positive rate is
  *  to be measured before it is turned on) and FAILS OPEN: an unsupported

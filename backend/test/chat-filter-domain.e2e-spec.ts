@@ -1,12 +1,15 @@
 // Chat SSE filter value domain gate (e2e) — with `domain_check.enabled` ON
 // and a cached, complete enum domain on a dimension field, a fake generate_sql
 // that filters that field with a value outside the domain is rejected: the
-// round comes back as a `sql-retry` frame carrying the registered
-// `gate_id`, the LLM feedback names the closest candidates, the failed
-// round's own ChatLog row keeps the gate on `detail`, the execution-details
-// API surfaces it, and the corrected second round succeeds. With the
-// parameter OFF (the default) the same SQL is executed untouched, and a value
-// inside the domain is never rejected.
+// round is rejected: while a clarify pause is allowed (the default) the run
+// pauses AT ONCE with the values card (no retry round — see
+// chat-clarify-values.e2e-spec.ts); with clarify OFF the rejection is the
+// retry path — a `sql-retry` frame carrying the registered `gate_id`, the LLM
+// feedback naming the closest candidates, the failed round's own ChatLog row
+// keeping the gate on `detail`, the execution-details API surfacing it, and
+// the corrected second round succeeding. With the parameter OFF (the default)
+// the same SQL is executed untouched, and a value inside the domain is never
+// rejected.
 import { Test, TestingModule } from '@nestjs/testing';
 import { INestApplication } from '@nestjs/common';
 import request from 'supertest';
@@ -193,10 +196,22 @@ describe('Chat SSE filter value domain gate (e2e)', () => {
   afterEach(async () => {
     await prisma.fieldSemantic.deleteMany({ where: { id: semanticRowId } });
     await prisma.systemVariable.deleteMany({
-      where: { name: 'domain_check.enabled' },
+      where: { name: { in: ['domain_check.enabled', 'clarify.enabled'] } },
     });
     await app.close();
   });
+
+  /** Opt single tests out of the values pause (the parameters are global). */
+  async function setClarify(on: boolean): Promise<void> {
+    await prisma.systemVariable.create({
+      data: {
+        type: 'parameter',
+        varType: 'str',
+        name: 'clarify.enabled',
+        value: String(on),
+      },
+    });
+  }
 
   async function setDomainCheck(on: boolean): Promise<void> {
     const saved = await request(app.getHttpServer())
@@ -254,8 +269,9 @@ describe('Chat SSE filter value domain gate (e2e)', () => {
     return rows.filter((r) => r.detail !== null);
   }
 
-  it('rejects an out-of-domain filter value, feeds the candidates back and succeeds on the retry', async () => {
+  it('with clarify off: rejects an out-of-domain value, feeds the candidates back, succeeds on the retry', async () => {
     await setDomainCheck(true);
+    await setClarify(false);
     sqlScript = [BAD_SQL];
     const { frames, recordId, cleanup } = await ask('查询名叫 alicia 的用户');
     try {
@@ -290,6 +306,38 @@ describe('Chat SSE filter value domain gate (e2e)', () => {
       );
       expect(gated.map((s) => s.gate_id)).toEqual(['filter_value_domain']);
       expect(gated[0].gate_error).toContain('alicia');
+    } finally {
+      await cleanup();
+    }
+  });
+
+  it('with clarify on: the FIRST miss pauses with the values card instead of a retry round', async () => {
+    await setDomainCheck(true);
+    sqlScript = [BAD_SQL, GOOD_SQL];
+    const { frames, recordId, cleanup } = await ask('查询名叫 alicia 的用户');
+    try {
+      const clarify = frames.find((f) => f.type === 'clarify');
+      expect(clarify?.kind).toBe('values');
+      expect(clarify?.round).toBe(1);
+      expect(
+        (clarify?.options as Array<{ value: string }>).map((o) => o.value),
+      ).toEqual(['alice', 'bob', 'carol']);
+      // no retry round was paid for: no retry frame, one generate_sql call,
+      // one rejected round on the log with the gate
+      expect(frames.some((f) => f.type === 'sql-retry')).toBe(false);
+      expect(sqlScript).toEqual([GOOD_SQL]);
+      expect(sqlCtx?.sqlFeedback).toBeUndefined();
+      expect(frames.some((f) => f.type === 'error')).toBe(false);
+      const failed = await rejectedRounds(recordId);
+      expect(failed).toHaveLength(1);
+      expect(failed[0].detail).toMatchObject({
+        gate_id: 'filter_value_domain',
+        stage: 'intent',
+      });
+      const rec = await prisma.chatRecord.findUniqueOrThrow({
+        where: { id: recordId },
+      });
+      expect(rec.clarifyStatus).toBe('pending');
     } finally {
       await cleanup();
     }

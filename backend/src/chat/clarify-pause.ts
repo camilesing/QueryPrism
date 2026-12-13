@@ -1,9 +1,9 @@
 /** Clarify pauses of the chat pipeline — the shared commit (increment the
  *  round counter + persist the pending payload in ONE transaction) and the
  *  `values` pause built on it. The values pause is reached when the
- *  filter-value-domain gate (filter-domain-gate.ts) rejects twice in one run:
- *  the LLM did not fix the literal, so the user is asked to pick the intended
- *  value from the closest candidates instead of paying a third LLM round.
+ *  filter-value-domain gate (filter-domain-gate.ts) rejects a round: the user
+ *  is asked to pick the intended value from the closest candidates at once —
+ *  no retry round whose feedback ("or drop the filter") may widen the result.
  *  Lives outside chat.service.ts (eslint max-lines). Pure helpers first;
  *  `commitClarifyPause` is the only function that touches the database.
  *

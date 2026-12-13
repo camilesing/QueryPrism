@@ -1755,18 +1755,17 @@ export class ChatService {
           })
         : null;
       if (domainHit) {
-        // Second domain rejection in one run: the LLM did not fix the literal,
-        // so ask the user to pick the intended value (the table clarify's
-        // pause/resume contract) while a pause is allowed — the same switches
-        // as every other pause; otherwise the retry goes on as usual.
+        // A domain miss asks the user to pick the intended value AT ONCE (the
+        // table clarify's pause/resume contract) while a pause is allowed — the
+        // same switches as every other pause: fed back instead, the LLM may
+        // drop the filter and widen the result. Without a pause: retry as usual.
         const domainGate = PIPELINE_GATES.filter_value_domain.id;
         roundGate = { id: domainGate, error: domainHit.cause };
         await this.triggerLogError(sqlLogId, sqlOperate, roundDetail());
         if (
           cfg.clarifyEnabled &&
           !opts?.skipClarify &&
-          rounds < cfg.clarifyMaxRounds &&
-          sqlFailures.some((f) => f.gate_id === domainGate)
+          rounds < cfg.clarifyMaxRounds
         ) {
           yield* this.emitClarify(
             record.id,

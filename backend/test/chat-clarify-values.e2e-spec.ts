@@ -1,8 +1,8 @@
 // Chat SSE values clarify (e2e, item 18) — with `domain_check.enabled` ON and
-// a cached enum domain on a dimension field, a fake generate_sql that keeps
-// filtering with an out-of-domain literal is rejected TWICE in one run: the
-// first rejection is a normal `sql-retry`, the second one pauses the record
-// with a `clarify` frame of `kind: 'values'` whose `options` carry stable ids.
+// a cached enum domain on a dimension field, a fake generate_sql that filters
+// with an out-of-domain literal is rejected: the FIRST miss pauses the record
+// at once (no retry round) with a `clarify` frame of `kind: 'values'` whose
+// `options` carry stable ids; with clarify disabled every rejection retries.
 // Resuming with a picked option id runs the SAME record again with the
 // confirmed filter in the generate_sql ctx and persists the pick on the
 // answer; a stale round token is refused without touching the record; an id
@@ -294,7 +294,7 @@ describe('Chat SSE values clarify (e2e)', () => {
     return prisma.chatRecord.findUniqueOrThrow({ where: { id: recordId } });
   }
 
-  /** Drive the record into a values pause: two rejected rounds. Returns the
+  /** Drive the record into a values pause: one rejected round. Returns the
    *  offered options. */
   async function pauseWithValues(): Promise<{
     recordId: number;
@@ -303,7 +303,7 @@ describe('Chat SSE values clarify (e2e)', () => {
     options: ValueOption[];
     round: number;
   }> {
-    sqlScript = [BAD_SQL, BAD_SQL, GOOD_SQL];
+    sqlScript = [BAD_SQL, GOOD_SQL];
     const { frames, recordId, cleanup } = await ask('查询名叫 alicia 的用户');
     const clarify = frames.find((f) => f.type === 'clarify');
     expect(clarify).toBeDefined();
@@ -324,17 +324,12 @@ describe('Chat SSE values clarify (e2e)', () => {
     };
   }
 
-  it('pauses with value options after the second domain rejection', async () => {
+  it('pauses with value options on the FIRST domain miss — no retry round spent', async () => {
     const { frames, recordId, cleanup } = await pauseWithValues();
     try {
-      // round 1 → retry frame; round 2 → the pause (no second retry frame)
-      const retries = frames.filter((f) => f.type === 'sql-retry');
-      expect(retries).toHaveLength(1);
-      expect(retries[0]).toMatchObject({
-        round: 1,
-        gate_id: 'filter_value_domain',
-        stage: 'intent',
-      });
+      // round 1 → the pause itself: no retry frame, one generate_sql call
+      expect(frames.filter((f) => f.type === 'sql-retry')).toHaveLength(0);
+      expect(sqlScript).toEqual([GOOD_SQL]);
       expect(frames[frames.length - 1]?.type).toBe('finish');
       expect(frames.some((f) => f.type === 'error')).toBe(false);
       // the record is pending on the values pause
@@ -342,7 +337,7 @@ describe('Chat SSE values clarify (e2e)', () => {
       expect(rec.clarifyStatus).toBe('pending');
       expect(rec.clarifyRound).toBe(1);
       expect(rec.clarify).toMatchObject({ kind: 'values', round: 1 });
-      // BOTH rejected rounds keep the gate on their own log rows
+      // the rejected round keeps the gate on its own log row
       const failed = await prisma.chatLog.findMany({
         where: {
           chatRecordId: recordId,
@@ -350,7 +345,7 @@ describe('Chat SSE values clarify (e2e)', () => {
           operate: { startsWith: 'GENERATE_SQL' },
         },
       });
-      expect(failed).toHaveLength(2);
+      expect(failed).toHaveLength(1);
       expect(
         failed.every(
           (r) =>
@@ -437,7 +432,7 @@ describe('Chat SSE values clarify (e2e)', () => {
     }
   });
 
-  it('does not pause while clarify is disabled: the second rejection retries as usual', async () => {
+  it('does not pause while clarify is disabled: every rejection retries as usual', async () => {
     await setParameter('clarify.enabled', 'false');
     sqlScript = [BAD_SQL, BAD_SQL, GOOD_SQL];
     const { frames, recordId, cleanup } = await ask('查询名叫 alicia 的用户');
@@ -493,9 +488,9 @@ describe('Chat SSE values clarify (e2e)', () => {
       'buildSqlContext',
     );
     // round 1: table pause; the resumed run (narrowed to users) is rejected
-    // twice → values pause (round 2); the picked value runs the good SQL.
+    // once → values pause (round 2); the picked value runs the good SQL.
     needClarifyFirst = true;
-    sqlScript = [BAD_SQL, BAD_SQL, GOOD_SQL];
+    sqlScript = [BAD_SQL, GOOD_SQL];
     const { frames, recordId, cleanup } = await ask('查询名叫 alicia 的用户');
     try {
       const tablePause = frames.find((f) => f.type === 'clarify');

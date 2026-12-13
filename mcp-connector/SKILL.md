@@ -112,7 +112,7 @@ fails with `Record #<id> is not waiting for a clarification answer` instead of s
 answering a newer question. The same record resumes, so `record_id` does not change.
 `suggested_table_ids` is advisory — `max_select` is enforced on resume.
 
-**Values pause.** When the filter value domain check rejects the generated SQL twice
+**Values pause.** When the filter value domain check rejects the generated SQL
 (the SQL filtered a field with a value that does not exist), the pause asks which VALUE
 the user meant instead of which table: the result carries `"kind": "values"`, no
 `candidates`, and `"options": [{ "id": "…", "table": "orders", "column": "status",

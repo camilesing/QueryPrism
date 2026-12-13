@@ -47,7 +47,7 @@ export default tseslint.config(
           caughtErrorsIgnorePattern: '^_',
         },
       ],
-      "prettier/prettier": ["error", { endOfLine: "lf" }],
+      'prettier/prettier': ['error', { endOfLine: 'lf' }],
     },
   },
   // Jest assertions reference methods as values (`expect(obj.spy)
@@ -89,8 +89,9 @@ export default tseslint.config(
     // 3412 → 3399 (item 17): the pure prompt builders moved to
     // prompt-rounds.ts. 3399 → 3373: withQuotaCharge now delegates to the
     // shared quota/charge-generator.ts. 3373 → 3369: a clarify resume's
-    // forced-table resolution moved to clarify-resume.ts.
-    rules: { 'max-lines': ['error', { max: 3369 }] },
+    // forced-table resolution moved to clarify-resume.ts. 3369 → 3368: the
+    // values pause no longer waits for a second domain rejection.
+    rules: { 'max-lines': ['error', { max: 3368 }] },
   },
   {
     files: ['src/chat/chat.service.spec.ts'],
