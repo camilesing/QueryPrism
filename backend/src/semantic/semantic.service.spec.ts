@@ -10,6 +10,7 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { runAs, TEST_USERS } from '../testing/request-context';
+import { createPrismaMock, type PrismaMock } from '../testing/prisma-mock';
 import { SemanticService } from './semantic.service';
 
 // Every call runs via runAs (= uid-1 'tester' identity merged with the
@@ -18,82 +19,58 @@ const MEMBER = TEST_USERS.member;
 const WS_ADMIN = TEST_USERS.wsAdmin;
 const SYS_ADMIN = TEST_USERS.sysAdmin;
 
-/** Explicit mock shape — jest.fn's inference on the self-referencing
- *  $transaction callback degrades to any, tripping the typed-lint rules. */
-interface EntityMockSet {
-  create: jest.Mock;
-  update: jest.Mock;
-  delete: jest.Mock;
-  findFirst: jest.Mock;
-  findUnique: jest.Mock;
-  findMany: jest.Mock;
-}
+/** Model → method map for the prisma mock bag; MockPrisma is derived from it
+ *  so every prisma.<model>.<method> stays a typed jest.Mock (the shared
+ *  createPrismaMock owns the $transaction shim). */
+const ENTITY = [
+  'create',
+  'update',
+  'delete',
+  'findFirst',
+  'findUnique',
+  'findMany',
+] as const;
+const SEMANTIC_MODELS = {
+  tableSemantic: ENTITY,
+  fieldSemantic: ENTITY,
+  tableSemanticVersion: ['create', 'findMany'],
+  fieldSemanticVersion: ['create', 'findMany'],
+  semanticChangeRequest: [
+    'create',
+    'update',
+    'updateMany',
+    'findFirst',
+    'findUnique',
+    'findMany',
+  ],
+  table: ['findMany'],
+  // No saved parameter rows → resolveEmbeddingConfig uses env defaults.
+  systemVariable: ['findMany'],
+} as const;
 
-interface SemanticPrismaMock {
-  tableSemantic: EntityMockSet;
-  fieldSemantic: EntityMockSet;
-  tableSemanticVersion: { create: jest.Mock; findMany: jest.Mock };
-  fieldSemanticVersion: { create: jest.Mock; findMany: jest.Mock };
-  semanticChangeRequest: {
-    create: jest.Mock;
-    update: jest.Mock;
-    updateMany: jest.Mock;
-    findFirst: jest.Mock;
-    findUnique: jest.Mock;
-    findMany: jest.Mock;
-  };
-  table: { findMany: jest.Mock };
-  systemVariable: { findMany: jest.Mock };
-  $transaction: jest.Mock;
-}
+type MockPrisma = PrismaMock<typeof SEMANTIC_MODELS>;
 
-function makePrisma(): SemanticPrismaMock {
-  const entity = (): EntityMockSet => ({
-    create: jest.fn(),
-    update: jest.fn(),
-    delete: jest.fn(),
-    findFirst: jest.fn(),
-    findUnique: jest.fn(),
-    findMany: jest.fn().mockResolvedValue([]),
-  });
-  const prisma: SemanticPrismaMock = {
-    tableSemantic: entity(),
-    fieldSemantic: entity(),
-    tableSemanticVersion: {
-      create: jest.fn(),
-      findMany: jest.fn().mockResolvedValue([]),
-    },
-    fieldSemanticVersion: {
-      create: jest.fn(),
-      findMany: jest.fn().mockResolvedValue([]),
-    },
-    semanticChangeRequest: {
-      create: jest
-        .fn()
-        .mockImplementation(({ data }: { data: Record<string, unknown> }) => ({
-          id: 999,
-          ...data,
-        })),
-      update: jest.fn(),
-      updateMany: jest.fn().mockResolvedValue({ count: 1 }),
-      findFirst: jest.fn(),
-      findUnique: jest.fn(),
-      findMany: jest.fn().mockResolvedValue([]),
-    },
-    table: { findMany: jest.fn().mockResolvedValue([]) },
-    // No saved parameter rows → resolveEmbeddingConfig uses env defaults.
-    systemVariable: { findMany: jest.fn().mockResolvedValue([]) },
-    // Execute the callback with the SAME mock object as tx.
-    $transaction: jest
-      .fn()
-      .mockImplementation(async (fn: (tx: unknown) => Promise<unknown>) =>
-        fn(prisma),
-      ),
-  };
+function makePrisma(): MockPrisma {
+  const prisma = createPrismaMock(SEMANTIC_MODELS);
+  // Every list read resolves empty.
+  for (const model of [
+    prisma.tableSemantic,
+    prisma.fieldSemantic,
+    prisma.tableSemanticVersion,
+    prisma.fieldSemanticVersion,
+    prisma.semanticChangeRequest,
+    prisma.table,
+    prisma.systemVariable,
+  ]) {
+    model.findMany.mockResolvedValue([]);
+  }
+  prisma.semanticChangeRequest.updateMany.mockResolvedValue({ count: 1 });
+  // A change request echoes its data under the next id.
+  prisma.semanticChangeRequest.create.mockImplementation(
+    ({ data }: { data: Record<string, unknown> }) => ({ id: 999, ...data }),
+  );
   return prisma;
 }
-
-type MockPrisma = SemanticPrismaMock;
 
 /** DatasourceService mock for collectEnums: findOne returns the ds metadata,
  * withConnection hands the probe connector straight to the callback. */

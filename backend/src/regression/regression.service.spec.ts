@@ -21,41 +21,42 @@ import { RegressionService } from './regression.service';
 import type { RegressionRunLauncher } from './regression-trigger.service';
 import { buildVerifySql, sqlTextHash } from './regression-policy';
 import { asyncFrom } from '../testing/async-iterable';
+import { createPrismaMock, type PrismaMock } from '../testing/prisma-mock';
 
 // This Jest 30 install leaves the global setTimeout undefined after
 // useRealTimers() has un-installed fake timers, so later real-timer tests
 // must use the reference captured at module load (before any faking).
 const realSetTimeout = globalThis.setTimeout;
 
-type MockPrisma = {
-  regressionCase: {
-    findMany: jest.Mock;
-    findFirst: jest.Mock;
-    create: jest.Mock;
-    update: jest.Mock;
-    delete: jest.Mock;
-    count: jest.Mock;
-  };
-  regressionRun: {
-    findUnique: jest.Mock;
-    findFirst: jest.Mock;
-    findMany: jest.Mock;
-    create: jest.Mock;
-    update: jest.Mock;
-    count: jest.Mock;
-  };
-  regressionRunCase: {
-    findMany: jest.Mock;
-    create: jest.Mock;
-    groupBy: jest.Mock;
-  };
-  datasource: { findFirst: jest.Mock };
-  chat: { create: jest.Mock; delete: jest.Mock };
-  chatRecord: { findUnique: jest.Mock };
-  user: { findFirst: jest.Mock };
-  userWs: { findFirst: jest.Mock };
-  $transaction: jest.Mock;
-};
+/** Model → method map for the prisma mock bag; MockPrisma is derived from it
+ *  so every prisma.<model>.<method> stays a typed jest.Mock (the shared
+ *  createPrismaMock owns the $transaction shim). */
+const REGRESSION_MODELS = {
+  regressionCase: [
+    'findMany',
+    'findFirst',
+    'create',
+    'update',
+    'delete',
+    'count',
+  ],
+  regressionRun: [
+    'findUnique',
+    'findFirst',
+    'findMany',
+    'create',
+    'update',
+    'count',
+  ],
+  regressionRunCase: ['findMany', 'create', 'groupBy'],
+  datasource: ['findFirst'],
+  chat: ['create', 'delete'],
+  chatRecord: ['findUnique'],
+  user: ['findFirst'],
+  userWs: ['findFirst'],
+} as const;
+
+type MockPrisma = PrismaMock<typeof REGRESSION_MODELS>;
 
 /** Private members the tests drive/observe (TS allows this cast; the service's
  *  public surface is too fire-and-forget to reach them otherwise). */
@@ -90,44 +91,24 @@ async function drainQueue(service: RegressionService, oid: number) {
 }
 
 function makePrisma(): MockPrisma {
-  const prisma: MockPrisma = {
-    regressionCase: {
-      findMany: jest.fn().mockResolvedValue([]),
-      findFirst: jest.fn(),
-      create: jest.fn().mockResolvedValue({ id: 99 }),
-      update: jest.fn().mockResolvedValue({}),
-      delete: jest.fn().mockResolvedValue({}),
-      count: jest.fn().mockResolvedValue(0),
-    },
-    regressionRun: {
-      findUnique: jest.fn().mockResolvedValue(null),
-      findFirst: jest.fn(),
-      findMany: jest.fn().mockResolvedValue([]),
-      create: jest.fn().mockResolvedValue({ id: 501 }),
-      update: jest.fn().mockResolvedValue({}),
-      count: jest.fn().mockResolvedValue(0),
-    },
-    regressionRunCase: {
-      findMany: jest.fn().mockResolvedValue([]),
-      create: jest.fn().mockResolvedValue({ id: 1 }),
-      groupBy: jest.fn().mockResolvedValue([]),
-    },
-    datasource: { findFirst: jest.fn() },
-    chat: {
-      create: jest.fn().mockResolvedValue({ id: 900 }),
-      delete: jest.fn().mockResolvedValue({}),
-    },
-    chatRecord: { findUnique: jest.fn() },
-    user: { findFirst: jest.fn() },
-    userWs: { findFirst: jest.fn() },
-    $transaction: jest.fn(),
-  };
-  // Array form → Promise.all; interactive form → callback on this client.
-  prisma.$transaction.mockImplementation((arg: unknown) =>
-    typeof arg === 'function'
-      ? (arg as (tx: MockPrisma) => unknown)(prisma)
-      : Promise.all(arg as unknown[]),
-  );
+  const prisma = createPrismaMock(REGRESSION_MODELS);
+  const caseModel = prisma.regressionCase;
+  caseModel.findMany.mockResolvedValue([]);
+  caseModel.create.mockResolvedValue({ id: 99 });
+  caseModel.update.mockResolvedValue({});
+  caseModel.delete.mockResolvedValue({});
+  caseModel.count.mockResolvedValue(0);
+  const run = prisma.regressionRun;
+  run.findUnique.mockResolvedValue(null);
+  run.findMany.mockResolvedValue([]);
+  run.create.mockResolvedValue({ id: 501 });
+  run.update.mockResolvedValue({});
+  run.count.mockResolvedValue(0);
+  prisma.regressionRunCase.findMany.mockResolvedValue([]);
+  prisma.regressionRunCase.create.mockResolvedValue({ id: 1 });
+  prisma.regressionRunCase.groupBy.mockResolvedValue([]);
+  prisma.chat.create.mockResolvedValue({ id: 900 });
+  prisma.chat.delete.mockResolvedValue({});
   return prisma;
 }
 

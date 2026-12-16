@@ -98,12 +98,6 @@ export default tseslint.config(
     rules: { 'max-lines': ['error', { max: 1417 }] },
   },
   {
-    files: ['src/datasource/datasource.service.spec.ts'],
-    // 2572 → 2509: i18n wiring, the ALS Proxy wrapper and the ConfigService
-    // stub moved to src/testing (test-decoupling tier 1).
-    rules: { 'max-lines': ['error', { max: 2509 }] },
-  },
-  {
     files: ['src/semantic/semantic.service.ts'],
     rules: { 'max-lines': ['error', { max: 1351 }] },
   },
