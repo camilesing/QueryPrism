@@ -19,6 +19,7 @@ import {
 } from './../src/assistant/embedded-sign.service';
 import { EMBEDDED_SIGN_DEV_SECRET } from './../src/common/constants/embedded-sign-dev-secret';
 import { TOKEN_HEADER, bootstrapApp, login } from './helpers/e2e-app';
+import { SEED } from './helpers/seed';
 
 const ASSISTANT_TOKEN_HEADER = 'X-QUERYPRISM-ASSISTANT-TOKEN';
 const SIGN_HEADER = 'QUERYPRISM-EMBEDDED-SIGN';
@@ -111,7 +112,10 @@ describe('Assistant (e2e)', () => {
           type: 0,
           description: 'a basic helper',
           domain: 'https://a.example.com,https://b.example.com',
-          configuration: JSON.stringify({ oid: 1, public_list: [1, 2] }),
+          configuration: JSON.stringify({
+            oid: SEED.defaultWorkspace.id,
+            public_list: [1, 2],
+          }),
           enable_custom_model: false,
           custom_model: null,
         });
@@ -123,7 +127,7 @@ describe('Assistant (e2e)', () => {
       // configuration is a JSON STRING (frontend JSON.parse it)
       expect(typeof cr.configuration).toBe('string');
       expect(JSON.parse(cr.configuration)).toEqual({
-        oid: 1,
+        oid: SEED.defaultWorkspace.id,
         public_list: [1, 2],
       });
       expect(cr.domain).toBe('https://a.example.com,https://b.example.com');

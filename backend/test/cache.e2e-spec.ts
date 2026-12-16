@@ -16,6 +16,7 @@ import {
   bootstrapApp,
   type ApiEnvelope,
 } from './helpers/e2e-app';
+import { SEED } from './helpers/seed';
 
 const stamp = Date.now();
 const tempDbPath = `/tmp/test-cache-e2e-${stamp}.db`;
@@ -39,7 +40,7 @@ describe('SQL result cache (e2e)', () => {
     token = (
       await request(app.getHttpServer())
         .post('/api/v1/login/access-token')
-        .send({ username: 'admin', password: 'admin' })
+        .send({ username: SEED.admin.account, password: SEED.admin.password })
     ).body.data.access_token as string;
 
     // cache.enabled = true (saved parameter beats the OFF default)

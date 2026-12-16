@@ -18,6 +18,7 @@ import { INestApplication } from '@nestjs/common';
 import request from 'supertest';
 import { App } from 'supertest/types';
 import { TOKEN_HEADER, bootstrapApp, login } from './helpers/e2e-app';
+import { SEED } from './helpers/seed';
 
 interface ApiEnvelope<T = unknown> {
   success: boolean;
@@ -97,7 +98,10 @@ describe('Embedded (e2e)', () => {
         .send({
           name: `e2e-embed-${suffix}`,
           domain: 'https://embed.example.com',
-          configuration: JSON.stringify({ oid: 1, theme: 'dark' }),
+          configuration: JSON.stringify({
+            oid: SEED.defaultWorkspace.id,
+            theme: 'dark',
+          }),
           description: 'an embedded app',
         });
       expect(created.status).toBe(200);
@@ -106,7 +110,10 @@ describe('Embedded (e2e)', () => {
       expect(cr.type).toBe(4); // forced — body.type absent, type is 4
       expect(cr.domain).toBe('https://embed.example.com');
       expect(cr.description).toBe('an embedded app');
-      expect(JSON.parse(cr.configuration)).toEqual({ oid: 1, theme: 'dark' });
+      expect(JSON.parse(cr.configuration)).toEqual({
+        oid: SEED.defaultWorkspace.id,
+        theme: 'dark',
+      });
       expect(cr.app_id).toMatch(UUID_RE);
       expect(cr.app_secret).toBeNull(); // NULL on create response
       createdIds.push(cr.id);
@@ -134,13 +141,19 @@ describe('Embedded (e2e)', () => {
           id: cr.id,
           name: `e2e-embed-renamed-${suffix}`,
           domain: 'http://new.example.com',
-          configuration: JSON.stringify({ oid: 1, theme: 'light' }),
+          configuration: JSON.stringify({
+            oid: SEED.defaultWorkspace.id,
+            theme: 'light',
+          }),
         });
       expect(renamed.status).toBe(200);
       const rn = (renamed.body as ApiEnvelope<EmbeddedSnake>).data;
       expect(rn.name).toBe(`e2e-embed-renamed-${suffix}`);
       expect(rn.domain).toBe('http://new.example.com');
-      expect(JSON.parse(rn.configuration)).toEqual({ oid: 1, theme: 'light' });
+      expect(JSON.parse(rn.configuration)).toEqual({
+        oid: SEED.defaultWorkspace.id,
+        theme: 'light',
+      });
       expect(rn.app_secret).toBeNull(); // still null on update response
 
       // rotate secret → 200 + {success:true}

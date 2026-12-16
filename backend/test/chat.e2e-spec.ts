@@ -25,6 +25,7 @@ import {
   recordIdFromSse,
   type ApiEnvelope,
 } from './helpers/e2e-app';
+import { SEED } from './helpers/seed';
 
 interface ChatInfo {
   id: number;
@@ -170,7 +171,10 @@ describe('Chat SSE (e2e)', () => {
         selectDatasource: () =>
           asyncFrom<LlmGenEvent>([
             { type: 'reasoning', delta: 'selecting' },
-            { type: 'result', data: { datasourceId: 1 } },
+            {
+              type: 'result',
+              data: { datasourceId: SEED.defaultDatasource.id },
+            },
           ]),
         generateSql: () =>
           asyncFrom<LlmGenEvent>([
@@ -580,7 +584,10 @@ describe('Chat SSE §111 row-permission (e2e)', () => {
       .useValue({
         selectDatasource: () =>
           asyncFrom<LlmGenEvent>([
-            { type: 'result', data: { datasourceId: 1 } },
+            {
+              type: 'result',
+              data: { datasourceId: SEED.defaultDatasource.id },
+            },
           ]),
         // generateSql returns a SQL referencing `users` so extractTableNames
         // (also faked) resolves the seeded row-permission table.
@@ -687,8 +694,8 @@ describe('Chat SSE §111 row-permission (e2e)', () => {
         password: 'Init1234!',
         email: `${nonAdminAccount}@e2e.test`,
         name: 'NonAdmin E2E',
-        oid: 1,
-        oid_list: [1],
+        oid: SEED.defaultWorkspace.id,
+        oid_list: [SEED.defaultWorkspace.id],
         status: 1,
       });
     const loginRes = await request(app.getHttpServer())
@@ -706,7 +713,7 @@ describe('Chat SSE §111 row-permission (e2e)', () => {
     const naId = naUser!.id;
     const rules = await prisma.dsRules.create({
       data: {
-        oid: 1,
+        oid: SEED.defaultWorkspace.id,
         name: `e2e-row-${uniq}`,
         userList: [naId],
         permissions: {
@@ -840,7 +847,10 @@ describe('Chat SSE §110 custom_prompt (e2e)', () => {
       .useValue({
         selectDatasource: () =>
           asyncFrom<LlmGenEvent>([
-            { type: 'result', data: { datasourceId: 1 } },
+            {
+              type: 'result',
+              data: { datasourceId: SEED.defaultDatasource.id },
+            },
           ]),
         // generateSql captures the assembled ctx so the test can assert the
         // §110 custom_prompt body reached the LLM context.
@@ -932,7 +942,7 @@ describe('Chat SSE §110 custom_prompt (e2e)', () => {
     // oid=1 so the "no match" scenario is deterministic (test DB is ephemeral;
     // also recovers from prior runs that crashed before afterEach cleanup).
     await prisma.customPrompt.deleteMany({
-      where: { oid: 1, type: 'GENERATE_SQL' },
+      where: { oid: SEED.defaultWorkspace.id, type: 'GENERATE_SQL' },
     });
   });
 
@@ -951,7 +961,7 @@ describe('Chat SSE §110 custom_prompt (e2e)', () => {
     const cp = await prisma.customPrompt.create({
       data: {
         type: 'GENERATE_SQL',
-        oid: 1,
+        oid: SEED.defaultWorkspace.id,
         name: `e2e-cp-${Date.now()}`,
         prompt: 'ALWAYS LIMIT 100',
         specificDs: false,
@@ -1033,7 +1043,10 @@ describe('Chat SSE column-permission gate (e2e)', () => {
       .useValue({
         selectDatasource: () =>
           asyncFrom<LlmGenEvent>([
-            { type: 'result', data: { datasourceId: 1 } },
+            {
+              type: 'result',
+              data: { datasourceId: SEED.defaultDatasource.id },
+            },
           ]),
         // Always references the denied column `salary`, so every retry round
         // is rejected too and the run ends in the column-gate error.
@@ -1141,8 +1154,8 @@ describe('Chat SSE column-permission gate (e2e)', () => {
         password: 'Init1234!',
         email: `${nonAdminAccount}@e2e.test`,
         name: 'ColumnGate E2E',
-        oid: 1,
-        oid_list: [1],
+        oid: SEED.defaultWorkspace.id,
+        oid_list: [SEED.defaultWorkspace.id],
         status: 1,
       });
     const loginRes = await request(app.getHttpServer())
@@ -1159,7 +1172,7 @@ describe('Chat SSE column-permission gate (e2e)', () => {
     // enable=false → denied.
     const rules = await prisma.dsRules.create({
       data: {
-        oid: 1,
+        oid: SEED.defaultWorkspace.id,
         name: `e2e-col-${uniq}`,
         userList: [naId],
         permissions: {

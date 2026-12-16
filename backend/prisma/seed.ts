@@ -7,6 +7,9 @@ import { config } from 'dotenv';
 import { PrismaClient, Prisma } from '@prisma/client';
 import * as bcrypt from 'bcryptjs';
 import { encryptFrontendConfig } from '../src/datasource/frontend-config-crypto';
+// Seed facts (admin / workspace / datasource) live in test/helpers/seed.ts so
+// the e2e suite references the same names the seed writes.
+import { SEED } from '../test/helpers/seed';
 
 config({ quiet: true });
 
@@ -15,25 +18,28 @@ const prisma = new PrismaClient();
 async function main() {
   // 1. Default workspace (id auto, but we want id=1 referenced by admin.oid).
   const workspace = await prisma.workspace.upsert({
-    where: { name: 'default' },
+    where: { name: SEED.defaultWorkspace.name },
     update: {},
-    create: { name: 'default', description: '默认工作空间' },
+    create: {
+      name: SEED.defaultWorkspace.name,
+      description: SEED.defaultWorkspace.description,
+    },
   });
 
   // 2. Default admin user.
-  const passwordHash = await bcrypt.hash('admin', 10);
+  const passwordHash = await bcrypt.hash(SEED.admin.password, 10);
   const admin = await prisma.user.upsert({
-    where: { account: 'admin' },
+    where: { account: SEED.admin.account },
     update: {},
     create: {
-      account: 'admin',
+      account: SEED.admin.account,
       password: passwordHash,
-      email: 'admin@queryprism.local',
-      name: 'admin',
+      email: SEED.admin.email,
+      name: SEED.admin.name,
       oid: workspace.id,
       status: 1,
       origin: 0,
-      language: 'zh-CN',
+      language: SEED.admin.language,
     },
   });
 
@@ -96,9 +102,11 @@ async function main() {
   // bundled demo SQLite file — an external datasource, independent of the
   // PostgreSQL metadata DB. Production seeds skip it (no dev.db there).
   if (process.env.NODE_ENV !== 'production') {
-    const configuration = encryptFrontendConfig({ db: './database/dev.db' });
+    const configuration = encryptFrontendConfig(
+      SEED.defaultDatasource.configuration,
+    );
     const existingDs = await prisma.datasource.findFirst({
-      where: { name: '默认数据源' },
+      where: { name: SEED.defaultDatasource.name },
     });
     if (existingDs) {
       await prisma.datasource.update({
@@ -108,9 +116,9 @@ async function main() {
     } else {
       await prisma.datasource.create({
         data: {
-          name: '默认数据源',
-          description: '指向演示用 SQLite 文件的示例数据源',
-          type: 'sqlite',
+          name: SEED.defaultDatasource.name,
+          description: SEED.defaultDatasource.description,
+          type: SEED.defaultDatasource.type,
           configuration,
           oid: workspace.id,
         },

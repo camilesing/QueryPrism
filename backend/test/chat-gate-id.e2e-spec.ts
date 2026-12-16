@@ -19,6 +19,7 @@ import {
 import { PromptService } from './../src/llm/prompt.service';
 import type { LlmGenEvent } from './../src/llm/generator.service';
 import { TOKEN_HEADER, type ApiEnvelope } from './helpers/e2e-app';
+import { SEED } from './helpers/seed';
 
 const GOOD_SQL = 'SELECT id FROM users LIMIT 1000';
 
@@ -87,7 +88,10 @@ describe('Chat SSE gate ids (e2e)', () => {
       .useValue({
         selectDatasource: () =>
           asyncFrom<LlmGenEvent>([
-            { type: 'result', data: { datasourceId: 1 } },
+            {
+              type: 'result',
+              data: { datasourceId: SEED.defaultDatasource.id },
+            },
           ]),
         generateSql: (ctx: { timezone?: string }) => {
           sqlCtx = ctx;
@@ -167,7 +171,7 @@ describe('Chat SSE gate ids (e2e)', () => {
     prisma = app.get(PrismaService);
     const res = await request(app.getHttpServer())
       .post('/api/v1/login/access-token')
-      .send({ username: 'admin', password: 'admin' });
+      .send({ username: SEED.admin.account, password: SEED.admin.password });
     expect(res.status).toBe(200);
     adminToken = (res.body as ApiEnvelope<{ access_token: string }>).data
       .access_token;

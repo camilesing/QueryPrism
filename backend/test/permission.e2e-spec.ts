@@ -17,6 +17,7 @@ import request from 'supertest';
 import { App } from 'supertest/types';
 import { PrismaService } from './../src/database/prisma.service';
 import { TOKEN_HEADER, bootstrapApp, login } from './helpers/e2e-app';
+import { SEED } from './helpers/seed';
 
 interface ApiEnvelope<T = unknown> {
   success: boolean;
@@ -86,7 +87,9 @@ describe('Permission (e2e)', () => {
     // datasource/table owned by the current workspace. Use the seeded
     // datasource + a temporary table instead of arbitrary ids.
     const prisma = app.get(PrismaService);
-    const ds = await prisma.datasource.findFirst({ where: { oid: 1 } });
+    const ds = await prisma.datasource.findFirst({
+      where: { oid: SEED.defaultWorkspace.id },
+    });
     expect(ds).not.toBeNull();
     const table = await prisma.table.create({
       data: {

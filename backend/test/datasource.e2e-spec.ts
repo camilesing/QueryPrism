@@ -23,6 +23,7 @@ import {
   login,
   type ApiEnvelope,
 } from './helpers/e2e-app';
+import { SEED } from './helpers/seed';
 
 interface DatasourceSnake {
   id: number;
@@ -562,7 +563,11 @@ describe('Datasource + table_relation (e2e)', () => {
     // must reset to null, not annihilate the conversation (review P1-2:
     // the old onDelete:Cascade destroyed every chat of a removed DS).
     const chat = await prisma.chat.create({
-      data: { oid: 1, datasourceId: dsId, title: 'e2e-cascade-keep' },
+      data: {
+        oid: SEED.defaultWorkspace.id,
+        datasourceId: dsId,
+        title: 'e2e-cascade-keep',
+      },
     });
 
     const res = await request(app.getHttpServer())

@@ -14,6 +14,7 @@ import { Test, type TestingModule } from '@nestjs/testing';
 import request from 'supertest';
 import { App } from 'supertest/types';
 import { AppModule } from '../../src/app.module';
+import { SEED } from './seed';
 
 export const API_PREFIX = 'api/v1';
 export const TOKEN_HEADER = 'X-QUERYPRISM-TOKEN';
@@ -25,9 +26,6 @@ export interface ApiEnvelope<T = unknown> {
   msg: string;
   data: T;
 }
-
-/** Seed admin (prisma/seed.ts) — the only account every e2e run has. */
-export const SEED_ADMIN = { username: 'admin', password: 'admin' } as const;
 
 export async function bootstrapApp(): Promise<INestApplication<App>> {
   const moduleFixture: TestingModule = await Test.createTestingModule({
@@ -42,8 +40,8 @@ export async function bootstrapApp(): Promise<INestApplication<App>> {
 /** POST /login/access-token and return the JWT; asserts a 200 first. */
 export async function login(
   app: INestApplication<App>,
-  username: string = SEED_ADMIN.username,
-  password: string = SEED_ADMIN.password,
+  username: string = SEED.admin.account,
+  password: string = SEED.admin.password,
 ): Promise<string> {
   const res = await request(app.getHttpServer())
     .post(`/${API_PREFIX}/login/access-token`)

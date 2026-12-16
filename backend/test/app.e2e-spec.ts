@@ -2,6 +2,7 @@ import { INestApplication } from '@nestjs/common';
 import request from 'supertest';
 import { App } from 'supertest/types';
 import { bootstrapApp, type ApiEnvelope } from './helpers/e2e-app';
+import { SEED } from './helpers/seed';
 
 describe('Application bootstrap (e2e)', () => {
   let app: INestApplication<App>;
@@ -43,7 +44,7 @@ describe('Application bootstrap (e2e)', () => {
     // GET /datasource/list (action-style) + is now auth-guarded.
     const loginRes = await request(app.getHttpServer())
       .post('/api/v1/login/access-token')
-      .send({ username: 'admin', password: 'admin' });
+      .send({ username: SEED.admin.account, password: SEED.admin.password });
     expect(loginRes.status).toBe(200); // batch7: assert login success
     const token = (loginRes.body as ApiEnvelope<{ access_token: string }>).data
       .access_token;

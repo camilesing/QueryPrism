@@ -14,6 +14,7 @@ import {
   login,
   type ApiEnvelope,
 } from './helpers/e2e-app';
+import { SEED } from './helpers/seed';
 
 interface ApiKeySnake {
   id: number;
@@ -65,8 +66,8 @@ describe('ApiKey (e2e)', () => {
         password: 'Init1234!',
         email: `${otherAccount}@e2e.test`,
         name: 'Apikey E2E Other',
-        oid: 1,
-        oid_list: [1],
+        oid: SEED.defaultWorkspace.id,
+        oid_list: [SEED.defaultWorkspace.id],
         status: 1,
       });
     otherToken = await login(app, otherAccount, 'Init1234!');

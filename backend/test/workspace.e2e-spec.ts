@@ -12,6 +12,7 @@ import {
   login,
   type ApiEnvelope,
 } from './helpers/e2e-app';
+import { SEED } from './helpers/seed';
 
 interface WorkspaceSnake {
   id: number;
@@ -327,7 +328,7 @@ describe('Workspace (e2e)', () => {
     const data = (res.body as ApiEnvelope<UserSnake | null>).data;
     // Admin should be found by account substring 'admin'.
     expect(data).not.toBeNull();
-    expect(data!.account).toBe('admin');
+    expect(data!.account).toBe(SEED.admin.account);
     expect(data!).toHaveProperty('name');
     expect(data!).toHaveProperty('create_time');
   });
@@ -342,7 +343,7 @@ describe('Workspace (e2e)', () => {
     const data = (res.body as ApiEnvelope<UserSnake | null>).data;
     // The add-member dialog must resolve users by email too.
     expect(data).not.toBeNull();
-    expect(data!.account).toBe('admin');
+    expect(data!.account).toBe(SEED.admin.account);
   });
 
   it('GET /system/workspace/uws/option?keyword=nonexistent returns null', async () => {

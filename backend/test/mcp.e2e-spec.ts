@@ -22,6 +22,7 @@ import { SqlSafetyService } from './../src/chat/sql-safety.service';
 import { G2SsrClient } from './../src/mcp/g2-ssr-client.service';
 import { PrismaService } from './../src/database/prisma.service';
 import { TOKEN_HEADER, login } from './helpers/e2e-app';
+import { SEED } from './helpers/seed';
 
 function asyncFrom<T>(items: readonly T[]): AsyncIterable<T> {
   return {
@@ -150,7 +151,10 @@ describe('MCP /api/v1/mcp (e2e)', () => {
         selectDatasource: () =>
           asyncFrom<LlmGenEvent>([
             { type: 'reasoning', delta: 'selecting' },
-            { type: 'result', data: { datasourceId: 1 } },
+            {
+              type: 'result',
+              data: { datasourceId: SEED.defaultDatasource.id },
+            },
           ]),
         generateSql: () =>
           asyncFrom<LlmGenEvent>([
@@ -359,14 +363,17 @@ describe('MCP /api/v1/mcp (e2e)', () => {
     const tablesRes = await callMcp(
       app,
       'tools/call',
-      { name: 'list_tables', arguments: { datasource_id: 1 } },
+      {
+        name: 'list_tables',
+        arguments: { datasource_id: SEED.defaultDatasource.id },
+      },
       6,
       integration.token,
     );
     const tablesResult = tablesRes.envelope.result as CallResult;
     expect(tablesResult.isError).toBeFalsy();
     expect(JSON.parse(tablesResult.content[0].text ?? '')).toEqual({
-      datasource_id: 1,
+      datasource_id: SEED.defaultDatasource.id,
       tables: [
         { id: 1, table_name: 't', table_comment: 'demo table', checked: true },
       ],
@@ -377,7 +384,10 @@ describe('MCP /api/v1/mcp (e2e)', () => {
       'tools/call',
       {
         name: 'describe_table',
-        arguments: { datasource_id: 1, table_name: 'T' },
+        arguments: {
+          datasource_id: SEED.defaultDatasource.id,
+          table_name: 'T',
+        },
       },
       7,
       integration.token,
@@ -404,7 +414,10 @@ describe('MCP /api/v1/mcp (e2e)', () => {
     const res = await callMcp(
       app,
       'tools/call',
-      { name: 'start_chat', arguments: { datasource_id: 1, title: 'e2e' } },
+      {
+        name: 'start_chat',
+        arguments: { datasource_id: SEED.defaultDatasource.id, title: 'e2e' },
+      },
       8,
       integration.token,
     );
@@ -422,7 +435,7 @@ describe('MCP /api/v1/mcp (e2e)', () => {
       where: { id: parsed.chat_id },
       select: { origin: true, oid: true },
     });
-    expect(chat).toMatchObject({ origin: 1, oid: 1 });
+    expect(chat).toMatchObject({ origin: 1, oid: SEED.defaultWorkspace.id });
   });
 
   it('ask_question assembles the pipeline result + an image block', async () => {
@@ -433,7 +446,7 @@ describe('MCP /api/v1/mcp (e2e)', () => {
         name: 'ask_question',
         arguments: {
           question: '画个图',
-          datasource_id: 1,
+          datasource_id: SEED.defaultDatasource.id,
           return_img: true,
         },
       },
@@ -692,7 +705,10 @@ describe('MCP ask_question clarify (e2e)', () => {
       'tools/call',
       {
         name: 'ask_question',
-        arguments: { question: '统计一下整体情况', datasource_id: 1 },
+        arguments: {
+          question: '统计一下整体情况',
+          datasource_id: SEED.defaultDatasource.id,
+        },
       },
       1,
       integration.token,
@@ -751,7 +767,10 @@ describe('MCP ask_question clarify (e2e)', () => {
       'tools/call',
       {
         name: 'ask_question',
-        arguments: { question: '统计一下整体情况', datasource_id: 1 },
+        arguments: {
+          question: '统计一下整体情况',
+          datasource_id: SEED.defaultDatasource.id,
+        },
       },
       5,
       integration.token,
@@ -818,7 +837,10 @@ describe('MCP ask_question clarify (e2e)', () => {
       'tools/call',
       {
         name: 'ask_question',
-        arguments: { question: '查一下sales_order的金额', datasource_id: 1 },
+        arguments: {
+          question: '查一下sales_order的金额',
+          datasource_id: SEED.defaultDatasource.id,
+        },
       },
       3,
       integration.token,

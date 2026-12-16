@@ -20,6 +20,7 @@ import { GeneratorService } from './../src/llm/generator.service';
 import type { LlmGenEvent } from './../src/llm/generator.service';
 import { SqlSafetyService } from './../src/chat/sql-safety.service';
 import { TOKEN_HEADER, login, type ApiEnvelope } from './helpers/e2e-app';
+import { SEED } from './helpers/seed';
 
 function asyncFrom<T>(items: readonly T[]): AsyncIterable<T> {
   return {
@@ -227,9 +228,9 @@ describe('Chat metric definitions + naming rules (e2e)', () => {
         name: '支付金额',
         unit: '元',
         scope: 'WORKSPACE',
-        oid: 1,
+        oid: SEED.defaultWorkspace.id,
         definition: {
-          datasource_id: 1,
+          datasource_id: SEED.defaultDatasource.id,
           table_name: 'sales_order',
           field_name: 'amount',
           aggregation: 'SUM',
@@ -242,7 +243,7 @@ describe('Chat metric definitions + naming rules (e2e)', () => {
         code: 'pay_7d',
         name: '近7天支付金额',
         scope: 'WORKSPACE',
-        oid: 1,
+        oid: SEED.defaultWorkspace.id,
         definition: { atomic_code: 'pay_amount' },
       },
     });
@@ -272,9 +273,9 @@ describe('Chat metric definitions + naming rules (e2e)', () => {
         code: 'pay_amount',
         name: '支付金额',
         scope: 'WORKSPACE',
-        oid: 1,
+        oid: SEED.defaultWorkspace.id,
         definition: {
-          datasource_id: 1,
+          datasource_id: SEED.defaultDatasource.id,
           table_name: 'sales_order',
           field_name: 'amount',
           aggregation: 'SUM',
@@ -305,7 +306,7 @@ describe('Chat metric definitions + naming rules (e2e)', () => {
         name: '年度总营业额',
         category: 'business_noun',
         scope: 'WORKSPACE',
-        oid: 1,
+        oid: SEED.defaultWorkspace.id,
       },
     });
     // no keyword names this entry — the COMMENT of a stuffed table does
@@ -318,7 +319,7 @@ describe('Chat metric definitions + naming rules (e2e)', () => {
         name: '客户主数据',
         category: 'business_noun',
         scope: 'WORKSPACE',
-        oid: 1,
+        oid: SEED.defaultWorkspace.id,
       },
     });
     extractedKeywords = '年营收';
@@ -356,9 +357,9 @@ describe('Chat metric definitions + naming rules (e2e)', () => {
         code: 'pay_amount',
         name: '支付金额',
         scope: 'WORKSPACE',
-        oid: 1,
+        oid: SEED.defaultWorkspace.id,
         definition: {
-          datasource_id: 1,
+          datasource_id: SEED.defaultDatasource.id,
           table_name: 'sales_order',
           field_name: 'amount',
           aggregation: 'SUM',

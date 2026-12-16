@@ -13,6 +13,7 @@ import {
   bootstrapApp,
   type ApiEnvelope,
 } from './helpers/e2e-app';
+import { SEED } from './helpers/seed';
 
 const OUTSIDER_PWD = 'Outsider@1234';
 
@@ -38,7 +39,7 @@ describe('Chat feedback (e2e)', () => {
 
     const login = await request(app.getHttpServer())
       .post('/api/v1/login/access-token')
-      .send({ username: 'admin', password: 'admin' });
+      .send({ username: SEED.admin.account, password: SEED.admin.password });
     adminToken = (login.body as ApiEnvelope<{ access_token: string }>).data
       .access_token;
     const info = await request(app.getHttpServer())

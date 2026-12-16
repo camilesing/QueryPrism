@@ -12,11 +12,12 @@ import * as fs from 'fs';
 import { PrismaService } from './../src/database/prisma.service';
 import { encryptFrontendConfig } from './../src/datasource/frontend-config-crypto';
 import {
+  type ApiEnvelope,
   TOKEN_HEADER,
   bootstrapApp,
   login,
-  type ApiEnvelope,
 } from './helpers/e2e-app';
+import { SEED } from './helpers/seed';
 
 interface CollectItem {
   id: number;
@@ -49,7 +50,7 @@ describe('Semantic enum collection (e2e)', () => {
   beforeAll(async () => {
     app = await bootstrapApp();
     prisma = app.get(PrismaService);
-    adminToken = await login(app, 'admin', 'admin');
+    adminToken = await login(app);
 
     // A live SQLite source: two low-cardinality dimensions (one of them also
     // curated with a label) and one 60-value column above the 50 cap.
@@ -101,8 +102,8 @@ describe('Semantic enum collection (e2e)', () => {
         password: 'Init1234!',
         email: `${wsAdminAccount}@e2e.test`,
         name: 'Enum Ws Admin',
-        oid: 1,
-        oid_list: [1],
+        oid: SEED.defaultWorkspace.id,
+        oid_list: [SEED.defaultWorkspace.id],
         status: 1,
       });
     expect(createdUser.status).toBe(200);
@@ -114,7 +115,7 @@ describe('Semantic enum collection (e2e)', () => {
     const promoted = await request(app.getHttpServer())
       .put('/api/v1/system/workspace/uws')
       .set(TOKEN_HEADER, adminToken)
-      .send({ uid: wsAdminUid, oid: 1, weight: 1 });
+      .send({ uid: wsAdminUid, oid: SEED.defaultWorkspace.id, weight: 1 });
     expect(promoted.status).toBe(200);
     wsAdminToken = await login(app, wsAdminAccount, 'Init1234!');
 

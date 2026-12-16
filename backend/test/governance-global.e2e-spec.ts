@@ -10,11 +10,12 @@ import request from 'supertest';
 import { App } from 'supertest/types';
 import { PrismaService } from './../src/database/prisma.service';
 import {
+  type ApiEnvelope,
   TOKEN_HEADER,
   bootstrapApp,
   login,
-  type ApiEnvelope,
 } from './helpers/e2e-app';
+import { SEED } from './helpers/seed';
 
 interface UpsertResult {
   applied: boolean;
@@ -86,7 +87,7 @@ describe('GLOBAL approval flow (e2e)', () => {
   beforeAll(async () => {
     app = await bootstrapApp();
     prisma = app.get(PrismaService);
-    adminToken = await login(app, 'admin', 'admin');
+    adminToken = await login(app);
 
     for (const [account, name] of [
       [memberAccount, 'Global Member'],
@@ -100,8 +101,8 @@ describe('GLOBAL approval flow (e2e)', () => {
           password: 'Init1234!',
           email: `${account}@e2e.test`,
           name,
-          oid: 1,
-          oid_list: [1],
+          oid: SEED.defaultWorkspace.id,
+          oid_list: [SEED.defaultWorkspace.id],
           status: 1,
         });
       expect(created.status).toBe(200);
@@ -118,7 +119,7 @@ describe('GLOBAL approval flow (e2e)', () => {
     const promoted = await request(app.getHttpServer())
       .put('/api/v1/system/workspace/uws')
       .set(TOKEN_HEADER, adminToken)
-      .send({ uid: wsAdminUid, oid: 1, weight: 1 });
+      .send({ uid: wsAdminUid, oid: SEED.defaultWorkspace.id, weight: 1 });
     expect(promoted.status).toBe(200);
 
     memberToken = await login(app, memberAccount, 'Init1234!');
@@ -156,7 +157,7 @@ describe('GLOBAL approval flow (e2e)', () => {
       .send({
         entity_type: 'table',
         scope: 'GLOBAL',
-        datasource_id: 1,
+        datasource_id: SEED.defaultDatasource.id,
         table_name: tableName,
         meaning: '全局客户表含义',
         note: '成员提案',
@@ -302,7 +303,7 @@ describe('GLOBAL approval flow (e2e)', () => {
       .send({
         entity_type: 'table',
         scope: 'GLOBAL',
-        datasource_id: 1,
+        datasource_id: SEED.defaultDatasource.id,
         table_name: tableName,
         meaning: '全局客户表含义 v2',
       });
@@ -343,7 +344,7 @@ describe('GLOBAL approval flow (e2e)', () => {
       .send({
         entity_type: 'field',
         scope: 'GLOBAL',
-        datasource_id: 1,
+        datasource_id: SEED.defaultDatasource.id,
         table_name: tableName,
         field_name: fieldName,
         role: 'dimension',
@@ -412,7 +413,7 @@ describe('GLOBAL approval flow (e2e)', () => {
       .send({
         entity_type: 'table',
         scope: 'GLOBAL',
-        datasource_id: 1,
+        datasource_id: SEED.defaultDatasource.id,
         table_name: rejectTable,
         meaning: '将被拒绝的全局含义',
       });
@@ -447,7 +448,7 @@ describe('GLOBAL approval flow (e2e)', () => {
       .send({
         entity_type: 'table',
         scope: 'GLOBAL',
-        datasource_id: 1,
+        datasource_id: SEED.defaultDatasource.id,
         table_name: rejectTable,
         meaning: '修改后的全局含义',
       });

@@ -19,6 +19,7 @@ import type { LlmGenEvent } from './../src/llm/generator.service';
 import { AiQuestionService } from './../src/llm/ai-question.service';
 import { encodeOptionId } from './../src/chat/clarify-pause';
 import { TOKEN_HEADER, type ApiEnvelope } from './helpers/e2e-app';
+import { SEED } from './helpers/seed';
 
 const GOOD_SQL = 'SELECT id FROM users LIMIT 1000';
 // `users.name` is cached as { alice, bob, carol }: `alicia` is outside it.
@@ -88,7 +89,10 @@ describe('Chat SSE values clarify (e2e)', () => {
       .useValue({
         selectDatasource: () =>
           asyncFrom<LlmGenEvent>([
-            { type: 'result', data: { datasourceId: 1 } },
+            {
+              type: 'result',
+              data: { datasourceId: SEED.defaultDatasource.id },
+            },
           ]),
         generateSql: (ctx: {
           sqlFeedback?: string;
@@ -185,16 +189,16 @@ describe('Chat SSE values clarify (e2e)', () => {
     prisma = app.get(PrismaService);
     const res = await request(app.getHttpServer())
       .post('/api/v1/login/access-token')
-      .send({ username: 'admin', password: 'admin' });
+      .send({ username: SEED.admin.account, password: SEED.admin.password });
     expect(res.status).toBe(200);
     adminToken = (res.body as ApiEnvelope<{ access_token: string }>).data
       .access_token;
     const row = await prisma.fieldSemantic.create({
       data: {
         scope: 'GLOBAL',
-        oid: 1,
+        oid: SEED.defaultWorkspace.id,
         ownerUid: null,
-        datasourceId: 1,
+        datasourceId: SEED.defaultDatasource.id,
         tableName: 'users',
         fieldName: 'name',
         role: 'dimension',

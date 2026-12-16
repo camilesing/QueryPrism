@@ -12,6 +12,7 @@ import {
   bootstrapApp,
   type ApiEnvelope,
 } from './helpers/e2e-app';
+import { SEED } from './helpers/seed';
 
 interface LoginData {
   access_token: string;
@@ -49,7 +50,7 @@ describe('Auth flow (e2e)', () => {
     const res = await request(app.getHttpServer())
       .post('/api/v1/login/access-token')
       .type('form')
-      .send({ username: 'admin', password: 'admin' });
+      .send({ username: SEED.admin.account, password: SEED.admin.password });
     expect(res.status).toBe(200);
     const body = res.body as ApiEnvelope<LoginData>;
     expect(body.code).toBe(0);
@@ -61,7 +62,7 @@ describe('Auth flow (e2e)', () => {
     const res = await request(app.getHttpServer())
       .post('/api/v1/login/access-token')
       .type('form')
-      .send({ username: 'admin', password: 'wrong' });
+      .send({ username: SEED.admin.account, password: 'wrong' });
     expect(res.status).toBe(401);
     // Phase 9 (§60): error bodies are plain strings.
     expect(res.text.length).toBeGreaterThan(0); // batch7: was a tautological typeof check
@@ -71,7 +72,7 @@ describe('Auth flow (e2e)', () => {
     const res = await request(app.getHttpServer())
       .post('/api/v1/login/access-token')
       .type('form')
-      .send({ username: 'admin' }); // missing password
+      .send({ username: SEED.admin.account }); // missing password
     expect(res.status).toBe(400);
     expect(res.text.length).toBeGreaterThan(0); // batch7: was a tautological typeof check
   });
@@ -80,7 +81,7 @@ describe('Auth flow (e2e)', () => {
     const login = await request(app.getHttpServer())
       .post('/api/v1/login/access-token')
       .type('form')
-      .send({ username: 'admin', password: 'admin' });
+      .send({ username: SEED.admin.account, password: SEED.admin.password });
     const token = (login.body as ApiEnvelope<LoginData>).data.access_token;
 
     const res = await request(app.getHttpServer())
@@ -96,7 +97,7 @@ describe('Auth flow (e2e)', () => {
     const login = await request(app.getHttpServer())
       .post('/api/v1/login/access-token')
       .type('form')
-      .send({ username: 'admin', password: 'admin' });
+      .send({ username: SEED.admin.account, password: SEED.admin.password });
     const token = (login.body as ApiEnvelope<LoginData>).data.access_token;
 
     const res = await request(app.getHttpServer())
@@ -105,8 +106,8 @@ describe('Auth flow (e2e)', () => {
     expect(res.status).toBe(200);
     const body = res.body as ApiEnvelope<UserInfoData>;
     expect(body.code).toBe(0);
-    expect(body.data.account).toBe('admin');
-    expect(body.data.name).toBe('admin'); // MVP fallback: name = account
+    expect(body.data.account).toBe(SEED.admin.account);
+    expect(body.data.name).toBe(SEED.admin.name); // MVP fallback: name = account
     expect(typeof body.data.id).toBe('number');
     expect(typeof body.data.oid).toBe('number');
     expect(typeof body.data.language).toBe('string');

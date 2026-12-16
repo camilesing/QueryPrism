@@ -12,6 +12,7 @@ import {
   login,
   type ApiEnvelope,
 } from './helpers/e2e-app';
+import { SEED } from './helpers/seed';
 
 describe('Semantic ingestion (e2e)', () => {
   let app: INestApplication<App>;
@@ -28,7 +29,9 @@ describe('Semantic ingestion (e2e)', () => {
     app = await bootstrapApp();
     prisma = app.get(PrismaService);
     token = await login(app);
-    await prisma.tableSemantic.deleteMany({ where: { datasourceId: 1 } });
+    await prisma.tableSemantic.deleteMany({
+      where: { datasourceId: SEED.defaultDatasource.id },
+    });
 
     // Provision one API key for the admin (uid 1) — created + revealed via
     // the existing apikey admin surface.
@@ -61,8 +64,8 @@ describe('Semantic ingestion (e2e)', () => {
         password: 'Init1234!',
         email: `${memberAccount}@e2e.test`,
         name: 'Semantic Meta Member',
-        oid: 1,
-        oid_list: [1],
+        oid: SEED.defaultWorkspace.id,
+        oid_list: [SEED.defaultWorkspace.id],
         status: 1,
       });
     const memberLogin = await request(app.getHttpServer())
@@ -77,7 +80,7 @@ describe('Semantic ingestion (e2e)', () => {
 
   afterAll(async () => {
     await prisma.tableSemantic
-      .deleteMany({ where: { datasourceId: 1 } })
+      .deleteMany({ where: { datasourceId: SEED.defaultDatasource.id } })
       .catch(() => undefined);
     if (apiKeyId != null) {
       await prisma.apiKey
@@ -98,7 +101,7 @@ describe('Semantic ingestion (e2e)', () => {
       .send([
         {
           entity_type: 'table',
-          datasource_id: 1,
+          datasource_id: SEED.defaultDatasource.id,
           table_name: 'x',
           meaning: 'y',
         },
@@ -114,7 +117,7 @@ describe('Semantic ingestion (e2e)', () => {
       .send([
         {
           entity_type: 'table',
-          datasource_id: 1,
+          datasource_id: SEED.defaultDatasource.id,
           table_name: 'api_order',
           meaning: '接口导入的订单表',
         },
@@ -147,7 +150,7 @@ describe('Semantic ingestion (e2e)', () => {
       .send([
         {
           entity_type: 'table',
-          datasource_id: 1,
+          datasource_id: SEED.defaultDatasource.id,
           table_name: 'api_personal',
           meaning: '个人语义',
           scope: 'PERSONAL',
@@ -155,14 +158,14 @@ describe('Semantic ingestion (e2e)', () => {
         },
         {
           entity_type: 'table',
-          datasource_id: 1,
+          datasource_id: SEED.defaultDatasource.id,
           table_name: 'api_global',
           meaning: '全局语义',
           scope: 'GLOBAL',
         },
         {
           entity_type: 'table',
-          datasource_id: 1,
+          datasource_id: SEED.defaultDatasource.id,
           table_name: 'api_bad_scope',
           meaning: 'bad',
           scope: 'team',

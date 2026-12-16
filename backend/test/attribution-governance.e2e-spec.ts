@@ -35,6 +35,7 @@ import {
   login,
   type ApiEnvelope,
 } from './helpers/e2e-app';
+import { SEED } from './helpers/seed';
 
 /** DI-only service methods read the actor from the ALS (RequestContext), so
  *  direct calls must run inside a store — same trick as semantic.service.spec. */
@@ -96,8 +97,8 @@ describe('Attribution governance (e2e)', () => {
         password: 'Init1234!',
         email: `${memberAccount}@e2e.test`,
         name: 'Attribution Member',
-        oid: 1,
-        oid_list: [1],
+        oid: SEED.defaultWorkspace.id,
+        oid_list: [SEED.defaultWorkspace.id],
         status: 1,
       });
     memberToken = await login(app, memberAccount, 'Init1234!');
@@ -147,9 +148,25 @@ describe('Attribution governance (e2e)', () => {
   });
 
   const admin = <T>(fn: () => Promise<T>) =>
-    withUser({ id: 1, oid: 1, account: 'admin', weight: 1 }, fn);
+    withUser(
+      {
+        id: SEED.admin.id,
+        oid: SEED.defaultWorkspace.id,
+        account: SEED.admin.account,
+        weight: 1,
+      },
+      fn,
+    );
   const member = <T>(fn: () => Promise<T>) =>
-    withUser({ id: memberUid, oid: 1, account: memberAccount, weight: 0 }, fn);
+    withUser(
+      {
+        id: memberUid,
+        oid: SEED.defaultWorkspace.id,
+        account: memberAccount,
+        weight: 0,
+      },
+      fn,
+    );
 
   // ─── datasource baseline ────────────────────────────────────────────────
 

@@ -41,6 +41,7 @@ import {
   recordIdFromSse,
   type ApiEnvelope,
 } from './helpers/e2e-app';
+import { SEED } from './helpers/seed';
 
 interface CapturedContext {
   question: string;
@@ -176,7 +177,12 @@ describe('Attribution chat pipeline (e2e)', () => {
       .deleteMany({ where: { code: 'gmv' } })
       .catch(() => undefined);
     await prisma.customPrompt
-      .deleteMany({ where: { oid: 1, name: { startsWith: 'attr-chat-' } } })
+      .deleteMany({
+        where: {
+          oid: SEED.defaultWorkspace.id,
+          name: { startsWith: 'attr-chat-' },
+        },
+      })
       .catch(() => undefined);
     await prisma.systemVariable
       .deleteMany({
@@ -211,7 +217,7 @@ describe('Attribution chat pipeline (e2e)', () => {
     await prisma.tableSemantic.create({
       data: {
         scope: 'WORKSPACE',
-        oid: 1,
+        oid: SEED.defaultWorkspace.id,
         datasourceId: ds.dsId,
         tableName: 'sl_dm_store_referrer_utm_rt',
         meaning: '店铺维度流量来源UTM日汇总(首触/末触两行一组)',
@@ -223,7 +229,7 @@ describe('Attribution chat pipeline (e2e)', () => {
     await prisma.fieldSemantic.create({
       data: {
         scope: 'WORKSPACE',
-        oid: 1,
+        oid: SEED.defaultWorkspace.id,
         datasourceId: ds.dsId,
         tableName: 'sl_dm_store_referrer_utm_rt',
         fieldName: 'utm_source',
@@ -244,7 +250,7 @@ describe('Attribution chat pipeline (e2e)', () => {
         name: '首触归因GMV',
         unit: '分',
         scope: 'WORKSPACE',
-        oid: 1,
+        oid: SEED.defaultWorkspace.id,
         enabled: true,
         definition: {
           datasource_id: ds.dsId,
@@ -263,16 +269,19 @@ describe('Attribution chat pipeline (e2e)', () => {
         name: '商品交易总额',
         category: 'business_noun',
         scope: 'WORKSPACE',
-        oid: 1,
+        oid: SEED.defaultWorkspace.id,
         enabled: true,
       },
     });
     await prisma.customPrompt.deleteMany({
-      where: { oid: 1, name: { startsWith: 'attr-chat-' } },
+      where: {
+        oid: SEED.defaultWorkspace.id,
+        name: { startsWith: 'attr-chat-' },
+      },
     });
     await prisma.customPrompt.create({
       data: {
-        oid: 1,
+        oid: SEED.defaultWorkspace.id,
         type: 'GENERATE_SQL',
         name: 'attr-chat-global',
         prompt: '归因域查询金额单位一律为分。',
@@ -282,7 +291,7 @@ describe('Attribution chat pipeline (e2e)', () => {
     });
     await prisma.customPrompt.create({
       data: {
-        oid: 1,
+        oid: SEED.defaultWorkspace.id,
         type: 'GENERATE_SQL',
         name: 'attr-chat-bound',
         prompt: 'sl_dm_ 前缀表为归因域汇总层。',
@@ -416,7 +425,7 @@ describe('Attribution chat pipeline (e2e)', () => {
 
   it('removing the datasource-bound prompt leaves only the global one', async () => {
     await prisma.customPrompt.deleteMany({
-      where: { oid: 1, name: 'attr-chat-bound' },
+      where: { oid: SEED.defaultWorkspace.id, name: 'attr-chat-bound' },
     });
     const { chatId } = await ask('首触归因GMV');
     try {

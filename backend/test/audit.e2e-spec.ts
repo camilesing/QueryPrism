@@ -17,6 +17,7 @@ import {
   login,
   type ApiEnvelope,
 } from './helpers/e2e-app';
+import { SEED } from './helpers/seed';
 
 interface AuditLogSnake {
   id: string;
@@ -70,7 +71,7 @@ describe('Audit /system/audit (e2e)', () => {
         type: overrides.type ?? 'create',
         status: overrides.status ?? 'success',
         operatorId: 1,
-        operator: 'admin',
+        operator: SEED.admin.account,
         detail: overrides.detail ?? '新建API密钥',
         oid: overrides.oid ?? 1,
         ipAddress: '127.0.0.1',
@@ -148,7 +149,7 @@ describe('Audit /system/audit (e2e)', () => {
       id: expect.any(String),
       operation_type_name: 'Create',
       operation_detail_info: '新建API密钥',
-      user_name: 'admin',
+      user_name: SEED.admin.name,
       resource_name: 'test-key',
       operation_status: 'success',
       operation_status_name: 'Success',
@@ -277,7 +278,7 @@ describe('Audit /system/audit (e2e)', () => {
     expect(createRow!.oid).toBe('1');
     expect(createRow!.oid_name).toBe('default');
     expect(createRow!.ip_address).toBeTruthy();
-    expect(createRow!.user_name).toBe('admin');
+    expect(createRow!.user_name).toBe(SEED.admin.name);
     expect(createRow!.operation_status).toBe('success');
   });
 });

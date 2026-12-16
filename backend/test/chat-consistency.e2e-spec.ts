@@ -15,6 +15,7 @@ import { DatasourceService } from './../src/datasource/datasource.service';
 import { GeneratorService } from './../src/llm/generator.service';
 import type { LlmGenEvent } from './../src/llm/generator.service';
 import { TOKEN_HEADER, type ApiEnvelope } from './helpers/e2e-app';
+import { SEED } from './helpers/seed';
 
 const GOOD_SQL = 'SELECT id FROM users LIMIT 1000';
 /** Two rows, one numeric column: cells 1200 / 350, column sum 1550. */
@@ -86,7 +87,10 @@ describe('Answer consistency (e2e)', () => {
       .useValue({
         selectDatasource: () =>
           asyncFrom<LlmGenEvent>([
-            { type: 'result', data: { datasourceId: 1 } },
+            {
+              type: 'result',
+              data: { datasourceId: SEED.defaultDatasource.id },
+            },
           ]),
         generateSql: () =>
           asyncFrom<LlmGenEvent>([
@@ -169,7 +173,7 @@ describe('Answer consistency (e2e)', () => {
     prisma = app.get(PrismaService);
     const res = await request(app.getHttpServer())
       .post('/api/v1/login/access-token')
-      .send({ username: 'admin', password: 'admin' });
+      .send({ username: SEED.admin.account, password: SEED.admin.password });
     expect(res.status).toBe(200);
     adminToken = (res.body as ApiEnvelope<{ access_token: string }>).data
       .access_token;

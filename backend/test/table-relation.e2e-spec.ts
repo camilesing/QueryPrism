@@ -11,6 +11,7 @@ import {
   login,
   type ApiEnvelope,
 } from './helpers/e2e-app';
+import { SEED } from './helpers/seed';
 
 describe('Table relation versions (e2e)', () => {
   let app: INestApplication<App>;
@@ -29,7 +30,11 @@ describe('Table relation versions (e2e)', () => {
     token = await login(app);
 
     const ds = await prisma.datasource.create({
-      data: { oid: 1, name: `e2e-relation-ds-${stamp}`, type: 'sqlite' },
+      data: {
+        oid: SEED.defaultWorkspace.id,
+        name: `e2e-relation-ds-${stamp}`,
+        type: 'sqlite',
+      },
     });
     dsId = ds.id;
     await prisma.datasourceRelationVersion.deleteMany({
@@ -50,8 +55,8 @@ describe('Table relation versions (e2e)', () => {
         password: 'Init1234!',
         email: `${memberAccount}@e2e.test`,
         name: 'Relation Member',
-        oid: 1,
-        oid_list: [1],
+        oid: SEED.defaultWorkspace.id,
+        oid_list: [SEED.defaultWorkspace.id],
         status: 1,
       });
     expect(member.status).toBe(200);

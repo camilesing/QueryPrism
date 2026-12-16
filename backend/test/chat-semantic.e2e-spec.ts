@@ -25,6 +25,7 @@ import {
   recordIdFromSse,
   type ApiEnvelope,
 } from './helpers/e2e-app';
+import { SEED } from './helpers/seed';
 
 function asyncFrom<T>(items: readonly T[]): AsyncIterable<T> {
   return {
@@ -222,7 +223,9 @@ describe('Chat semantic rule 2 (e2e)', () => {
     await app.init();
     prisma = app.get(PrismaService);
     token = await login(app);
-    await prisma.tableSemantic.deleteMany({ where: { datasourceId: 1 } });
+    await prisma.tableSemantic.deleteMany({
+      where: { datasourceId: SEED.defaultDatasource.id },
+    });
     await prisma.systemVariable.deleteMany({
       where: { type: 'parameter', name: 'semantic.max_tables' },
     });
@@ -230,7 +233,7 @@ describe('Chat semantic rule 2 (e2e)', () => {
 
   afterEach(async () => {
     await prisma.tableSemantic
-      .deleteMany({ where: { datasourceId: 1 } })
+      .deleteMany({ where: { datasourceId: SEED.defaultDatasource.id } })
       .catch(() => undefined);
     await prisma.systemVariable
       .deleteMany({
@@ -275,8 +278,8 @@ describe('Chat semantic rule 2 (e2e)', () => {
     await prisma.tableSemantic.create({
       data: {
         scope: 'WORKSPACE',
-        oid: 1,
-        datasourceId: 1,
+        oid: SEED.defaultWorkspace.id,
+        datasourceId: SEED.defaultDatasource.id,
         tableName: 'sales_order',
         meaning: '销售订单主表',
         enabled: true,
@@ -304,8 +307,8 @@ describe('Chat semantic rule 2 (e2e)', () => {
     await prisma.tableSemantic.create({
       data: {
         scope: 'WORKSPACE',
-        oid: 1,
-        datasourceId: 1,
+        oid: SEED.defaultWorkspace.id,
+        datasourceId: SEED.defaultDatasource.id,
         tableName: 'sales_order',
         meaning: '销售订单主表',
         enabled: true,
@@ -335,8 +338,8 @@ describe('Chat semantic rule 2 (e2e)', () => {
     await prisma.tableSemantic.create({
       data: {
         scope: 'WORKSPACE',
-        oid: 1,
-        datasourceId: 1,
+        oid: SEED.defaultWorkspace.id,
+        datasourceId: SEED.defaultDatasource.id,
         tableName: 'sales_order',
         meaning: '空间层含义',
         enabled: true,
@@ -345,9 +348,9 @@ describe('Chat semantic rule 2 (e2e)', () => {
     await prisma.tableSemantic.create({
       data: {
         scope: 'PERSONAL',
-        oid: 1,
+        oid: SEED.defaultWorkspace.id,
         ownerUid: 1,
-        datasourceId: 1,
+        datasourceId: SEED.defaultDatasource.id,
         tableName: 'sales_order',
         meaning: '个人层含义',
         // only the effective (PERSONAL) row's alias list drives the expansion
@@ -379,8 +382,8 @@ describe('Chat semantic rule 2 (e2e)', () => {
     await prisma.tableSemantic.create({
       data: {
         scope: 'WORKSPACE',
-        oid: 1,
-        datasourceId: 1,
+        oid: SEED.defaultWorkspace.id,
+        datasourceId: SEED.defaultDatasource.id,
         tableName: 'sales_order',
         meaning: '销售订单主表',
         enabled: true,
@@ -410,8 +413,8 @@ describe('Chat semantic rule 2 (e2e)', () => {
     await prisma.tableSemantic.create({
       data: {
         scope: 'WORKSPACE',
-        oid: 1,
-        datasourceId: 1,
+        oid: SEED.defaultWorkspace.id,
+        datasourceId: SEED.defaultDatasource.id,
         tableName: 'sales_order',
         meaning: '销售订单主表',
         enabled: true,
@@ -596,16 +599,16 @@ describe('Chat semantic rule 2 (e2e)', () => {
       data: [
         {
           scope: 'WORKSPACE',
-          oid: 1,
-          datasourceId: 1,
+          oid: SEED.defaultWorkspace.id,
+          datasourceId: SEED.defaultDatasource.id,
           tableName: 'sales_order',
           meaning: '销售订单主表',
           enabled: true,
         },
         {
           scope: 'WORKSPACE',
-          oid: 1,
-          datasourceId: 1,
+          oid: SEED.defaultWorkspace.id,
+          datasourceId: SEED.defaultDatasource.id,
           tableName: 'crm_customer',
           meaning: '客户主表',
           // the extracted keyword names this table through its alias
@@ -658,8 +661,8 @@ describe('Chat semantic rule 2 (e2e)', () => {
     await prisma.tableSemantic.create({
       data: {
         scope: 'WORKSPACE',
-        oid: 1,
-        datasourceId: 1,
+        oid: SEED.defaultWorkspace.id,
+        datasourceId: SEED.defaultDatasource.id,
         tableName: 'crm_customer',
         meaning: '客户主表',
         enabled: true,
@@ -694,8 +697,8 @@ describe('Chat semantic rule 2 (e2e)', () => {
     await prisma.tableSemantic.create({
       data: {
         scope: 'WORKSPACE',
-        oid: 1,
-        datasourceId: 1,
+        oid: SEED.defaultWorkspace.id,
+        datasourceId: SEED.defaultDatasource.id,
         tableName: 'crm_customer',
         meaning: '客户主表',
         enabled: true,

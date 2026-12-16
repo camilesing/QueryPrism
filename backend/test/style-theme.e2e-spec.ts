@@ -13,6 +13,7 @@ import { PrismaService } from './../src/database/prisma.service';
 import { GeneratorService } from './../src/llm/generator.service';
 import type { AiModelQuestion } from './../src/llm/ai-question';
 import { TOKEN_HEADER, type ApiEnvelope } from './helpers/e2e-app';
+import { SEED } from './helpers/seed';
 
 const OUTSIDER_PWD = 'Outsider@1234';
 const THEME_ANSWER = JSON.stringify({
@@ -99,7 +100,7 @@ describe('Style themes + Agent Skills (e2e)', () => {
 
     const login = await request(app.getHttpServer())
       .post('/api/v1/login/access-token')
-      .send({ username: 'admin', password: 'admin' });
+      .send({ username: SEED.admin.account, password: SEED.admin.password });
     adminToken = (login.body as ApiEnvelope<{ access_token: string }>).data
       .access_token;
     const info = await request(app.getHttpServer())

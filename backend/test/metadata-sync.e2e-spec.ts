@@ -11,6 +11,7 @@ import {
   login,
   type ApiEnvelope,
 } from './helpers/e2e-app';
+import { SEED } from './helpers/seed';
 
 interface SourceSnake {
   id: number;
@@ -66,8 +67,8 @@ describe('Metadata sync (e2e)', () => {
         password: 'Init1234!',
         email: `${memberAccount}@e2e.test`,
         name: 'Metadata Sync Member',
-        oid: 1,
-        oid_list: [1],
+        oid: SEED.defaultWorkspace.id,
+        oid_list: [SEED.defaultWorkspace.id],
         status: 1,
       });
     const loginRes = await request(app.getHttpServer())
@@ -76,20 +77,34 @@ describe('Metadata sync (e2e)', () => {
     memberToken = (loginRes.body as ApiEnvelope<{ access_token: string }>).data
       .access_token;
     await prisma.metadataSyncSource.deleteMany({
-      where: { oid: 1, name: { startsWith: 'e2e-sync-' } },
+      where: {
+        oid: SEED.defaultWorkspace.id,
+        name: { startsWith: 'e2e-sync-' },
+      },
     });
     await prisma.tableSemantic.deleteMany({
-      where: { datasourceId: 1, tableName: { startsWith: 'sync_' } },
+      where: {
+        datasourceId: SEED.defaultDatasource.id,
+        tableName: { startsWith: 'sync_' },
+      },
     });
   });
 
   afterAll(async () => {
     await prisma.metadataSyncSource
-      .deleteMany({ where: { oid: 1, name: { startsWith: 'e2e-sync-' } } })
+      .deleteMany({
+        where: {
+          oid: SEED.defaultWorkspace.id,
+          name: { startsWith: 'e2e-sync-' },
+        },
+      })
       .catch(() => undefined);
     await prisma.tableSemantic
       .deleteMany({
-        where: { datasourceId: 1, tableName: { startsWith: 'sync_' } },
+        where: {
+          datasourceId: SEED.defaultDatasource.id,
+          tableName: { startsWith: 'sync_' },
+        },
       })
       .catch(() => undefined);
     if (memberAccount) {
@@ -135,7 +150,7 @@ describe('Metadata sync (e2e)', () => {
     rows = [
       {
         entity_type: 'table',
-        datasource_id: 1,
+        datasource_id: SEED.defaultDatasource.id,
         table_name: 'sync_order',
         meaning: '外部同步的订单表',
       },
@@ -164,7 +179,10 @@ describe('Metadata sync (e2e)', () => {
     });
 
     const saved = await prisma.tableSemantic.findFirst({
-      where: { datasourceId: 1, tableName: 'sync_order' },
+      where: {
+        datasourceId: SEED.defaultDatasource.id,
+        tableName: 'sync_order',
+      },
     });
     expect(saved?.meaning).toBe('外部同步的订单表');
 

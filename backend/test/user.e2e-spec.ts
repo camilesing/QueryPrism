@@ -22,6 +22,7 @@ import {
   type ApiEnvelope,
 } from './helpers/e2e-app';
 import ExcelJS from 'exceljs';
+import { SEED } from './helpers/seed';
 
 interface UserSnake {
   id: number;
@@ -55,7 +56,7 @@ async function buildImportXlsx(account: string): Promise<Buffer> {
     password: 'Imp1234!',
     email: 'imp@example.com',
     language: 'zh-CN',
-    oid: 1,
+    oid: SEED.defaultWorkspace.id,
   });
   return Buffer.from(await wb.xlsx.writeBuffer());
 }
@@ -84,8 +85,8 @@ describe('User mgmt + self-service (e2e)', () => {
     expect(res.status).toBe(200);
     const body = res.body as ApiEnvelope<Record<string, unknown>>;
     expect(body.code).toBe(0);
-    expect(body.data.account).toBe('admin');
-    expect(body.data.name).toBe('admin');
+    expect(body.data.account).toBe(SEED.admin.account);
+    expect(body.data.name).toBe(SEED.admin.name);
     expect(typeof body.data.id).toBe('number');
     expect(typeof body.data.oid).toBe('number');
     expect(typeof body.data.origin).toBe('number');
@@ -207,8 +208,8 @@ describe('User mgmt + self-service (e2e)', () => {
         password: 'Init1234!',
         email: 'a@example.com',
         name: 'User A',
-        oid: 1,
-        oid_list: [1],
+        oid: SEED.defaultWorkspace.id,
+        oid_list: [SEED.defaultWorkspace.id],
         status: 1,
       });
     expect(res.status).toBe(200);
@@ -367,14 +368,14 @@ describe('User mgmt + self-service (e2e)', () => {
       password: 'x',
       email: '',
       language: 'zh-CN',
-      oid: 1,
+      oid: SEED.defaultWorkspace.id,
     });
     ws.addRow({
       account: unique('bad'),
       password: '',
       email: '',
       language: 'zh-CN',
-      oid: 1,
+      oid: SEED.defaultWorkspace.id,
     });
     const buf = Buffer.from(await wb.xlsx.writeBuffer());
 
@@ -426,8 +427,8 @@ describe('User mgmt + self-service (e2e)', () => {
       .send({
         account: unique('B'),
         password: 'Init1234!',
-        oid: 1,
-        oid_list: [1],
+        oid: SEED.defaultWorkspace.id,
+        oid_list: [SEED.defaultWorkspace.id],
       });
     userB = (createB.body as ApiEnvelope<UserSnake>).data;
     const createC = await request(app.getHttpServer())
@@ -436,8 +437,8 @@ describe('User mgmt + self-service (e2e)', () => {
       .send({
         account: unique('C'),
         password: 'Init1234!',
-        oid: 1,
-        oid_list: [1],
+        oid: SEED.defaultWorkspace.id,
+        oid_list: [SEED.defaultWorkspace.id],
       });
     userC = (createC.body as ApiEnvelope<UserSnake>).data;
 

@@ -12,10 +12,10 @@ import { INestApplication } from '@nestjs/common';
 import request from 'supertest';
 import { App } from 'supertest/types';
 import {
+  type ApiEnvelope,
   TOKEN_HEADER,
   bootstrapApp,
   login,
-  type ApiEnvelope,
 } from './helpers/e2e-app';
 
 interface WorkspaceSnake {
@@ -65,7 +65,7 @@ describe('Workspace isolation (e2e)', () => {
   beforeAll(async () => {
     app = await bootstrapApp();
 
-    adminToken = await login(app, 'admin', 'admin');
+    adminToken = await login(app);
     const info = await request(app.getHttpServer())
       .get('/api/v1/user/info')
       .set(TOKEN_HEADER, adminToken);

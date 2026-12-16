@@ -8,11 +8,12 @@ import request from 'supertest';
 import { App } from 'supertest/types';
 import { PrismaService } from './../src/database/prisma.service';
 import {
+  type ApiEnvelope,
   TOKEN_HEADER,
   bootstrapApp,
   login,
-  type ApiEnvelope,
 } from './helpers/e2e-app';
+import { SEED } from './helpers/seed';
 
 describe('Metric system + data standards admin (e2e)', () => {
   let app: INestApplication<App>;
@@ -25,7 +26,7 @@ describe('Metric system + data standards admin (e2e)', () => {
   beforeAll(async () => {
     app = await bootstrapApp();
     prisma = app.get(PrismaService);
-    adminToken = await login(app, 'admin', 'admin');
+    adminToken = await login(app);
 
     // A normal member of workspace 1 (weight 0).
     memberAccount = `e2e-metric-${Date.now()}`;
@@ -37,8 +38,8 @@ describe('Metric system + data standards admin (e2e)', () => {
         password: 'Init1234!',
         email: `${memberAccount}@e2e.test`,
         name: 'Metric Member',
-        oid: 1,
-        oid_list: [1],
+        oid: SEED.defaultWorkspace.id,
+        oid_list: [SEED.defaultWorkspace.id],
         status: 1,
       });
     memberToken = await login(app, memberAccount, 'Init1234!');
@@ -81,7 +82,7 @@ describe('Metric system + data standards admin (e2e)', () => {
         name: '支付金额',
         unit: '元',
         definition: {
-          datasource_id: 1,
+          datasource_id: SEED.defaultDatasource.id,
           table_name: 'sales_order',
           field_name: 'amount',
           aggregation: 'SUM',
@@ -105,7 +106,7 @@ describe('Metric system + data standards admin (e2e)', () => {
         name: '支付金额（修订）',
         unit: '元',
         definition: {
-          datasource_id: 1,
+          datasource_id: SEED.defaultDatasource.id,
           table_name: 'sales_order',
           field_name: 'amount',
           aggregation: 'SUM',
@@ -144,7 +145,7 @@ describe('Metric system + data standards admin (e2e)', () => {
         code: 'baby',
         name: '母婴类',
         definition: {
-          datasource_id: 1,
+          datasource_id: SEED.defaultDatasource.id,
           table_name: 'sales_order',
           field_name: 'category',
           operator: 'between',
@@ -233,7 +234,7 @@ describe('Metric system + data standards admin (e2e)', () => {
         code: 'my_pay',
         name: '我的支付金额',
         definition: {
-          datasource_id: 1,
+          datasource_id: SEED.defaultDatasource.id,
           table_name: 'sales_order',
           field_name: 'amount',
           aggregation: 'MAX',
@@ -249,12 +250,12 @@ describe('Metric system + data standards admin (e2e)', () => {
       data: {
         kind: 'atomic',
         scope: 'PERSONAL',
-        oid: 1,
+        oid: SEED.defaultWorkspace.id,
         ownerUid: 1,
         code: 'admin_private_metric',
         name: '管理员私有指标',
         definition: {
-          datasource_id: 1,
+          datasource_id: SEED.defaultDatasource.id,
           table_name: 'sales_order',
           field_name: 'amount',
           aggregation: 'MIN',

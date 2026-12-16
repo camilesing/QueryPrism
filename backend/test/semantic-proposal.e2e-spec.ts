@@ -11,11 +11,12 @@ import Database from 'better-sqlite3';
 import { PrismaService } from './../src/database/prisma.service';
 import { encryptFrontendConfig } from './../src/datasource/frontend-config-crypto';
 import {
+  type ApiEnvelope,
   TOKEN_HEADER,
   bootstrapApp,
   login,
-  type ApiEnvelope,
 } from './helpers/e2e-app';
+import { SEED } from './helpers/seed';
 
 interface Suggestion {
   kind: 'role' | 'enum' | 'metric';
@@ -78,7 +79,7 @@ describe('Semantic suggestions (e2e)', () => {
   beforeAll(async () => {
     app = await bootstrapApp();
     prisma = app.get(PrismaService);
-    adminToken = await login(app, 'admin', 'admin');
+    adminToken = await login(app);
 
     // One table with every shape the profiler tells apart: a primary key, a
     // unique text code, a categorical dimension, an additive measure, a date
@@ -143,8 +144,8 @@ describe('Semantic suggestions (e2e)', () => {
           password: 'Init1234!',
           email: `${account}@e2e.test`,
           name,
-          oid: 1,
-          oid_list: [1],
+          oid: SEED.defaultWorkspace.id,
+          oid_list: [SEED.defaultWorkspace.id],
           status: 1,
         });
       expect(res.status).toBe(200);
@@ -157,7 +158,7 @@ describe('Semantic suggestions (e2e)', () => {
     const promoted = await request(app.getHttpServer())
       .put('/api/v1/system/workspace/uws')
       .set(TOKEN_HEADER, adminToken)
-      .send({ uid: wsAdminUid, oid: 1, weight: 1 });
+      .send({ uid: wsAdminUid, oid: SEED.defaultWorkspace.id, weight: 1 });
     expect(promoted.status).toBe(200);
     wsAdminToken = await login(app, wsAdminAccount, 'Init1234!');
     memberToken = await login(app, memberAccount, 'Init1234!');
@@ -271,7 +272,11 @@ describe('Semantic suggestions (e2e)', () => {
       { value: 'north' },
     ]);
     const metric = await prisma.metricDef.findFirst({
-      where: { oid: 1, kind: 'atomic', code: 'amount_sum' },
+      where: {
+        oid: SEED.defaultWorkspace.id,
+        kind: 'atomic',
+        code: 'amount_sum',
+      },
     });
     expect(metric?.scope).toBe('WORKSPACE');
     expect(metric?.definition).toMatchObject({

@@ -7,6 +7,7 @@ import request from 'supertest';
 import { App } from 'supertest/types';
 import { PrismaService } from './../src/database/prisma.service';
 import { TOKEN_HEADER, bootstrapApp, login } from './helpers/e2e-app';
+import { SEED } from './helpers/seed';
 
 describe('Semantic natural-key uniqueness (e2e)', () => {
   let app: INestApplication<App>;
@@ -17,18 +18,22 @@ describe('Semantic natural-key uniqueness (e2e)', () => {
     app = await bootstrapApp();
     prisma = app.get(PrismaService);
     token = await login(app);
-    await prisma.tableSemantic.deleteMany({ where: { datasourceId: 1 } });
-    await prisma.fieldSemantic.deleteMany({ where: { datasourceId: 1 } });
+    await prisma.tableSemantic.deleteMany({
+      where: { datasourceId: SEED.defaultDatasource.id },
+    });
+    await prisma.fieldSemantic.deleteMany({
+      where: { datasourceId: SEED.defaultDatasource.id },
+    });
     await prisma.metricDef.deleteMany({});
     await prisma.dataStandard.deleteMany({});
   });
 
   afterAll(async () => {
     await prisma.tableSemantic
-      .deleteMany({ where: { datasourceId: 1 } })
+      .deleteMany({ where: { datasourceId: SEED.defaultDatasource.id } })
       .catch(() => undefined);
     await prisma.fieldSemantic
-      .deleteMany({ where: { datasourceId: 1 } })
+      .deleteMany({ where: { datasourceId: SEED.defaultDatasource.id } })
       .catch(() => undefined);
     await prisma.metricDef.deleteMany({}).catch(() => undefined);
     await prisma.dataStandard.deleteMany({}).catch(() => undefined);
@@ -36,7 +41,10 @@ describe('Semantic natural-key uniqueness (e2e)', () => {
   });
 
   it('rejects duplicate TableSemantic rows inside one scope layer only', async () => {
-    const base = { datasourceId: 1, tableName: 'uniq_tbl' };
+    const base = {
+      datasourceId: SEED.defaultDatasource.id,
+      tableName: 'uniq_tbl',
+    };
     await prisma.tableSemantic.create({
       data: {
         scope: 'GLOBAL',
@@ -61,7 +69,7 @@ describe('Semantic natural-key uniqueness (e2e)', () => {
     await prisma.tableSemantic.create({
       data: {
         scope: 'WORKSPACE',
-        oid: 1,
+        oid: SEED.defaultWorkspace.id,
         ownerUid: null,
         ...base,
         meaning: 'workspace',
@@ -71,7 +79,7 @@ describe('Semantic natural-key uniqueness (e2e)', () => {
       prisma.tableSemantic.create({
         data: {
           scope: 'WORKSPACE',
-          oid: 1,
+          oid: SEED.defaultWorkspace.id,
           ownerUid: null,
           ...base,
           meaning: 'workspace-dup',
@@ -83,7 +91,7 @@ describe('Semantic natural-key uniqueness (e2e)', () => {
     await prisma.tableSemantic.create({
       data: {
         scope: 'PERSONAL',
-        oid: 1,
+        oid: SEED.defaultWorkspace.id,
         ownerUid: 1,
         ...base,
         meaning: 'personal-1',
@@ -92,7 +100,7 @@ describe('Semantic natural-key uniqueness (e2e)', () => {
     await prisma.tableSemantic.create({
       data: {
         scope: 'PERSONAL',
-        oid: 1,
+        oid: SEED.defaultWorkspace.id,
         ownerUid: 7,
         ...base,
         meaning: 'personal-7',
@@ -102,7 +110,7 @@ describe('Semantic natural-key uniqueness (e2e)', () => {
       prisma.tableSemantic.create({
         data: {
           scope: 'PERSONAL',
-          oid: 1,
+          oid: SEED.defaultWorkspace.id,
           ownerUid: 7,
           ...base,
           meaning: 'personal-7-dup',
@@ -111,7 +119,7 @@ describe('Semantic natural-key uniqueness (e2e)', () => {
     ).rejects.toMatchObject({ code: 'P2002' });
 
     const rows = await prisma.tableSemantic.findMany({
-      where: { datasourceId: 1, tableName: 'uniq_tbl' },
+      where: { datasourceId: SEED.defaultDatasource.id, tableName: 'uniq_tbl' },
     });
     expect(rows).toHaveLength(4);
   });
@@ -119,9 +127,9 @@ describe('Semantic natural-key uniqueness (e2e)', () => {
   it('rejects duplicate FieldSemantic rows inside one scope layer', async () => {
     const data = {
       scope: 'WORKSPACE',
-      oid: 1,
+      oid: SEED.defaultWorkspace.id,
       ownerUid: null,
-      datasourceId: 1,
+      datasourceId: SEED.defaultDatasource.id,
       tableName: 'uniq_tbl',
       fieldName: 'uniq_col',
       role: 'dimension',
@@ -137,7 +145,7 @@ describe('Semantic natural-key uniqueness (e2e)', () => {
     const metric = {
       kind: 'period',
       scope: 'WORKSPACE',
-      oid: 1,
+      oid: SEED.defaultWorkspace.id,
       ownerUid: null,
       code: 'uniq_period',
       name: '并发周期',
@@ -151,7 +159,7 @@ describe('Semantic natural-key uniqueness (e2e)', () => {
     const standard = {
       kind: 'unit',
       scope: 'WORKSPACE',
-      oid: 1,
+      oid: SEED.defaultWorkspace.id,
       ownerUid: null,
       code: 'uniq_unit',
       term: '件',
@@ -168,7 +176,7 @@ describe('Semantic natural-key uniqueness (e2e)', () => {
     const payload = {
       entity_type: 'table',
       scope: 'WORKSPACE',
-      datasource_id: 1,
+      datasource_id: SEED.defaultDatasource.id,
       table_name: 'uniq_concurrent',
       meaning: '并发语义 A',
     };
@@ -186,7 +194,10 @@ describe('Semantic natural-key uniqueness (e2e)', () => {
     expect(second.status).toBe(200);
 
     const rows = await prisma.tableSemantic.findMany({
-      where: { datasourceId: 1, tableName: 'uniq_concurrent' },
+      where: {
+        datasourceId: SEED.defaultDatasource.id,
+        tableName: 'uniq_concurrent',
+      },
     });
     expect(rows).toHaveLength(1);
     const versions = await prisma.tableSemanticVersion.findMany({
@@ -202,7 +213,7 @@ describe('Semantic natural-key uniqueness (e2e)', () => {
       code: 'uniq_concurrent_metric',
       name: '并发指标 A',
       definition: {
-        datasource_id: 1,
+        datasource_id: SEED.defaultDatasource.id,
         table_name: 'sales_order',
         field_name: 'amount',
         aggregation: 'SUM',

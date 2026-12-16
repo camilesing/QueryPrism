@@ -13,6 +13,7 @@ import {
   bootstrapApp,
   type ApiEnvelope,
 } from './helpers/e2e-app';
+import { SEED } from './helpers/seed';
 
 const EMBED_HEADER = 'X-QUERYPRISM-EMBED-TOKEN';
 const MEMBER_PWD = 'Member@1234';
@@ -85,7 +86,7 @@ describe('Dashboard embed links (e2e)', () => {
 
     const login = await api()
       .post('/api/v1/login/access-token')
-      .send({ username: 'admin', password: 'admin' });
+      .send({ username: SEED.admin.account, password: SEED.admin.password });
     adminToken = (login.body as ApiEnvelope<{ access_token: string }>).data
       .access_token;
     const infoRes = await api()

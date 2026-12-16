@@ -9,11 +9,12 @@ import { PrismaService } from './../src/database/prisma.service';
 import { requestContextStorage } from './../src/common/context/request-context';
 import { SemanticService } from './../src/semantic/semantic.service';
 import {
+  type ApiEnvelope,
   TOKEN_HEADER,
   bootstrapApp,
   login,
-  type ApiEnvelope,
 } from './helpers/e2e-app';
+import { SEED } from './helpers/seed';
 
 describe('Semantic admin (e2e)', () => {
   let app: INestApplication<App>;
@@ -26,7 +27,7 @@ describe('Semantic admin (e2e)', () => {
   beforeAll(async () => {
     app = await bootstrapApp();
     prisma = app.get(PrismaService);
-    adminToken = await login(app, 'admin', 'admin');
+    adminToken = await login(app);
 
     // A normal member of workspace 1 (weight 0).
     memberAccount = `e2e-sem-${Date.now()}`;
@@ -38,8 +39,8 @@ describe('Semantic admin (e2e)', () => {
         password: 'Init1234!',
         email: `${memberAccount}@e2e.test`,
         name: 'Semantic Member',
-        oid: 1,
-        oid_list: [1],
+        oid: SEED.defaultWorkspace.id,
+        oid_list: [SEED.defaultWorkspace.id],
         status: 1,
       });
     memberToken = await login(app, memberAccount, 'Init1234!');
@@ -50,12 +51,14 @@ describe('Semantic admin (e2e)', () => {
       })
     ).id;
 
-    await prisma.tableSemantic.deleteMany({ where: { datasourceId: 1 } });
+    await prisma.tableSemantic.deleteMany({
+      where: { datasourceId: SEED.defaultDatasource.id },
+    });
   });
 
   afterAll(async () => {
     await prisma.tableSemantic
-      .deleteMany({ where: { datasourceId: 1 } })
+      .deleteMany({ where: { datasourceId: SEED.defaultDatasource.id } })
       .catch(() => undefined);
     // Requests have no FK to the user; clean up only this suite's proposals.
     await prisma.semanticChangeRequest
@@ -76,7 +79,7 @@ describe('Semantic admin (e2e)', () => {
       .send({
         entity_type: 'table',
         scope: 'WORKSPACE',
-        datasource_id: 1,
+        datasource_id: SEED.defaultDatasource.id,
         table_name: 'sales_order',
         meaning: '销售订单主表',
         aliases: ['GMV', '成交额'],
@@ -104,7 +107,7 @@ describe('Semantic admin (e2e)', () => {
       .send({
         entity_type: 'table',
         scope: 'WORKSPACE',
-        datasource_id: 1,
+        datasource_id: SEED.defaultDatasource.id,
         table_name: 'sales_order',
         meaning: '销售订单表（修订）',
       });
@@ -130,7 +133,7 @@ describe('Semantic admin (e2e)', () => {
       .send({
         entity_type: 'table',
         scope: 'WORKSPACE',
-        datasource_id: 1,
+        datasource_id: SEED.defaultDatasource.id,
         table_name: 'crm_customer',
         meaning: '客户主数据',
         aliases: ['客户表'],
@@ -179,7 +182,7 @@ describe('Semantic admin (e2e)', () => {
       .send({
         entity_type: 'table',
         scope: 'WORKSPACE',
-        datasource_id: 1,
+        datasource_id: SEED.defaultDatasource.id,
         table_name: 'crm_customer_denied',
         meaning: '待审批的客户表',
       });
@@ -200,7 +203,7 @@ describe('Semantic admin (e2e)', () => {
       .send({
         entity_type: 'table',
         scope: 'WORKSPACE',
-        datasource_id: 1,
+        datasource_id: SEED.defaultDatasource.id,
         table_name: tableName,
         meaning: '并发审批目标',
       });
@@ -215,8 +218,8 @@ describe('Semantic admin (e2e)', () => {
     const service = app.get(SemanticService);
     const admin = {
       id: 1,
-      account: 'admin',
-      oid: 1,
+      account: SEED.admin.account,
+      oid: SEED.defaultWorkspace.id,
       language: 'zh-CN',
       weight: 1,
     };
@@ -264,7 +267,7 @@ describe('Semantic admin (e2e)', () => {
       .send({
         entity_type: 'table',
         scope: 'PERSONAL',
-        datasource_id: 1,
+        datasource_id: SEED.defaultDatasource.id,
         table_name: 'sales_order',
         meaning: '我个人的订单表理解',
       });
@@ -277,9 +280,9 @@ describe('Semantic admin (e2e)', () => {
     await prisma.tableSemantic.create({
       data: {
         scope: 'PERSONAL',
-        oid: 1,
+        oid: SEED.defaultWorkspace.id,
         ownerUid: 1,
-        datasourceId: 1,
+        datasourceId: SEED.defaultDatasource.id,
         tableName: 'admin_private',
         meaning: '管理员私有语义',
         enabled: true,

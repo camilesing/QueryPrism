@@ -22,7 +22,8 @@ import { GeneratorService } from './../src/llm/generator.service';
 import type { LlmGenEvent } from './../src/llm/generator.service';
 import { SqlSafetyService } from './../src/chat/sql-safety.service';
 import { waitFor } from './helpers/wait-for';
-import { TOKEN_HEADER, login, type ApiEnvelope } from './helpers/e2e-app';
+import { type ApiEnvelope, TOKEN_HEADER, login } from './helpers/e2e-app';
+import { SEED } from './helpers/seed';
 
 jest.setTimeout(180_000);
 
@@ -134,7 +135,7 @@ describe('Regression suite (e2e)', () => {
     app.setGlobalPrefix('api/v1');
     await app.init();
     prisma = app.get(PrismaService);
-    adminToken = await login(app, 'admin', 'admin');
+    adminToken = await login(app);
 
     // Member (normal user of workspace 1) for the proposal flow.
     const created = await request(app.getHttpServer())
@@ -145,8 +146,8 @@ describe('Regression suite (e2e)', () => {
         password: 'Init1234!',
         email: `${memberAccount}@e2e.test`,
         name: 'Regression Member',
-        oid: 1,
-        oid_list: [1],
+        oid: SEED.defaultWorkspace.id,
+        oid_list: [SEED.defaultWorkspace.id],
         status: 1,
       });
     expect(created.status).toBe(200);

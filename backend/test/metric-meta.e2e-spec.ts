@@ -13,6 +13,7 @@ import {
   login,
   type ApiEnvelope,
 } from './helpers/e2e-app';
+import { SEED } from './helpers/seed';
 
 describe('Metric + standard ingestion (e2e)', () => {
   let app: INestApplication<App>;
@@ -84,7 +85,7 @@ describe('Metric + standard ingestion (e2e)', () => {
           code: 'api_pay_amount',
           name: '支付金额',
           unit: '元',
-          datasource_id: 1,
+          datasource_id: SEED.defaultDatasource.id,
           table_name: 'sales_order',
           field_name: 'amount',
           aggregation: 'SUM',
@@ -94,7 +95,7 @@ describe('Metric + standard ingestion (e2e)', () => {
           kind: 'atomic',
           code: 'api_broken',
           name: '坏行',
-          datasource_id: 1,
+          datasource_id: SEED.defaultDatasource.id,
           table_name: 'sales_order',
           field_name: 'amount',
         },
@@ -143,7 +144,7 @@ describe('Metric + standard ingestion (e2e)', () => {
           code: 'api_personal_metric',
           name: '个人指标',
           unit: '元',
-          datasource_id: 1,
+          datasource_id: SEED.defaultDatasource.id,
           table_name: 'sales_order',
           field_name: 'amount',
           aggregation: 'SUM',
@@ -154,7 +155,7 @@ describe('Metric + standard ingestion (e2e)', () => {
           kind: 'atomic',
           code: 'api_bad_scope_metric',
           name: '坏层级',
-          datasource_id: 1,
+          datasource_id: SEED.defaultDatasource.id,
           table_name: 'sales_order',
           field_name: 'amount',
           aggregation: 'SUM',

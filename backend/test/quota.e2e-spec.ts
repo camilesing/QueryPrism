@@ -17,6 +17,7 @@ import { GeneratorService } from './../src/llm/generator.service';
 import type { LlmGenEvent } from './../src/llm/generator.service';
 import { SqlSafetyService } from './../src/chat/sql-safety.service';
 import { TOKEN_HEADER, login, type ApiEnvelope } from './helpers/e2e-app';
+import { SEED } from './helpers/seed';
 
 /** Deterministic character accounting: every generator call reserves a
  *  100-char prompt and then charges a 50-char output. A full question runs
@@ -142,8 +143,8 @@ describe('Query quota (e2e)', () => {
         password: 'Init1234!',
         email: `${account}@e2e.test`,
         name: 'Quota User',
-        oid: 1,
-        oid_list: [1],
+        oid: SEED.defaultWorkspace.id,
+        oid_list: [SEED.defaultWorkspace.id],
         status: 1,
       });
     expect(created.status).toBe(200);
@@ -152,13 +153,13 @@ describe('Query quota (e2e)', () => {
     await prisma.queryBudget.upsert({
       where: {
         oid_subjectType_subjectId: {
-          oid: 1,
+          oid: SEED.defaultWorkspace.id,
           subjectType: 'user',
           subjectId: quotaUid,
         },
       },
       create: {
-        oid: 1,
+        oid: SEED.defaultWorkspace.id,
         subjectType: 'user',
         subjectId: quotaUid,
         dailyLimit: QUESTION_CHARS,
@@ -170,16 +171,24 @@ describe('Query quota (e2e)', () => {
   afterAll(async () => {
     await prisma.queryBudget
       .deleteMany({
-        where: { oid: 1, subjectType: 'user', subjectId: quotaUid },
+        where: {
+          oid: SEED.defaultWorkspace.id,
+          subjectType: 'user',
+          subjectId: quotaUid,
+        },
       })
       .catch(() => undefined);
     await prisma.queryUsageDaily
-      .deleteMany({ where: { oid: 1, subjectId: quotaUid } })
+      .deleteMany({
+        where: { oid: SEED.defaultWorkspace.id, subjectId: quotaUid },
+      })
       .catch(() => undefined);
     // The workspace-default row is created inside a test; remove it even when
     // that test failed midway, otherwise it changes every later suite.
     await prisma.queryBudget
-      .deleteMany({ where: { oid: 1, subjectType: 'default' } })
+      .deleteMany({
+        where: { oid: SEED.defaultWorkspace.id, subjectType: 'default' },
+      })
       .catch(() => undefined);
     await prisma.user
       .deleteMany({ where: { id: quotaUid } })
@@ -256,7 +265,7 @@ describe('Query quota (e2e)', () => {
     const defaultRow = withDefault.find((r) => r.subject_type === 'default');
     expect(defaultRow?.daily_limit).toBe(50);
     const defRow = await prisma.queryBudget.findFirst({
-      where: { oid: 1, subjectType: 'default' },
+      where: { oid: SEED.defaultWorkspace.id, subjectType: 'default' },
     });
     if (defRow) {
       await prisma.queryBudget.delete({ where: { id: defRow.id } });
@@ -297,7 +306,7 @@ describe('Query quota (e2e)', () => {
     await prisma.queryBudget.update({
       where: {
         oid_subjectType_subjectId: {
-          oid: 1,
+          oid: SEED.defaultWorkspace.id,
           subjectType: 'user',
           subjectId: quotaUid,
         },
@@ -309,12 +318,16 @@ describe('Query quota (e2e)', () => {
   it('an over-limit first prompt is rejected without consuming budget', async () => {
     // Reset today's usage, then shrink the budget below one prompt (100 chars).
     await prisma.queryUsageDaily.deleteMany({
-      where: { oid: 1, subjectType: 'user', subjectId: quotaUid },
+      where: {
+        oid: SEED.defaultWorkspace.id,
+        subjectType: 'user',
+        subjectId: quotaUid,
+      },
     });
     await prisma.queryBudget.update({
       where: {
         oid_subjectType_subjectId: {
-          oid: 1,
+          oid: SEED.defaultWorkspace.id,
           subjectType: 'user',
           subjectId: quotaUid,
         },
@@ -330,14 +343,18 @@ describe('Query quota (e2e)', () => {
     // The conditional INSERT ... SELECT refused the 100-char prompt before
     // the provider stream, so nothing was consumed (no usage row at all).
     const usage = await prisma.queryUsageDaily.findFirst({
-      where: { oid: 1, subjectType: 'user', subjectId: quotaUid },
+      where: {
+        oid: SEED.defaultWorkspace.id,
+        subjectType: 'user',
+        subjectId: quotaUid,
+      },
     });
     expect(usage).toBeNull();
 
     await prisma.queryBudget.update({
       where: {
         oid_subjectType_subjectId: {
-          oid: 1,
+          oid: SEED.defaultWorkspace.id,
           subjectType: 'user',
           subjectId: quotaUid,
         },
