@@ -42,7 +42,7 @@ Vue 3, TypeScript, Vite, Element Plus (`element-plus-secondary` fork), AntV G2, 
 
 ## Testing
 
-- Unit: colocated `src/**/*.spec.ts`, Jest + ts-jest, no DB. E2E: `test/*.e2e-spec.ts` (`maxWorkers: 1`); setup derives `<DATABASE_URL database>_test`, refuses a name not ending in `_test`, runs `prisma migrate reset`
+- Unit: colocated `src/**/*.spec.ts`, Jest + ts-jest, no DB. E2E: `test/*.e2e-spec.ts` (`maxWorkers: 1`); setup derives `<DATABASE_URL database>_test`, refuses a name not ending in `_test`, runs `prisma migrate reset`; new specs build resources in `beforeEach` via `test/helpers/factories.ts` and clean up in `afterEach`
 - Audit writes are fire-and-forget — use `test/helpers/wait-for.ts`. `@mistralai/mistralai` is ESM-only; Jest maps it to CJS stubs (`backend/test/mocks/`)
 - Frontend has no test framework — typecheck with `npm run build`. g2-ssr: `npm test`
 - Report what actually ran; a filter that matches nothing proves nothing

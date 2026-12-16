@@ -11,11 +11,15 @@ import { PrismaService } from './../src/database/prisma.service';
 import {
   TOKEN_HEADER,
   bootstrapApp,
+  login,
   type ApiEnvelope,
 } from './helpers/e2e-app';
 import { SEED } from './helpers/seed';
-
-const OUTSIDER_PWD = 'Outsider@1234';
+import {
+  createChatRow,
+  createTestUser,
+  createTestWorkspace,
+} from './helpers/factories';
 
 interface FeedbackView {
   up: number;
@@ -27,73 +31,52 @@ describe('Chat feedback (e2e)', () => {
   let app: INestApplication<App>;
   let prisma: PrismaService;
   let adminToken: string;
-  let adminUid: number;
-  let defaultOid: number;
   let wsB: number;
   let outsiderToken: string;
   let chatId: number;
 
+  // Test-decoupling tier 3 reference: every resource the cases share is built
+  // per test through the factories and removed afterwards, so the five cases
+  // run in any order. Only the app and the seed admin survive across tests.
   beforeAll(async () => {
     app = await bootstrapApp();
     prisma = app.get(PrismaService);
-
-    const login = await request(app.getHttpServer())
-      .post('/api/v1/login/access-token')
-      .send({ username: SEED.admin.account, password: SEED.admin.password });
-    adminToken = (login.body as ApiEnvelope<{ access_token: string }>).data
-      .access_token;
-    const info = await request(app.getHttpServer())
-      .get('/api/v1/user/info')
-      .set(TOKEN_HEADER, adminToken);
-    const infoData = (info.body as ApiEnvelope<{ id: number; oid: number }>)
-      .data;
-    adminUid = infoData.id;
-    defaultOid = infoData.oid;
-
-    // Workspace B + a member bound only to it.
-    const wsRes = await request(app.getHttpServer())
-      .post('/api/v1/system/workspace')
-      .set(TOKEN_HEADER, adminToken)
-      .send({ name: `e2e-fb-${Date.now()}` });
-    expect(wsRes.status).toBe(200);
-    wsB = (wsRes.body as ApiEnvelope<{ id: number }>).data.id;
-    const account = `e2e-fb-outsider-${Date.now()}`;
-    const created = await request(app.getHttpServer())
-      .post('/api/v1/user')
-      .set(TOKEN_HEADER, adminToken)
-      .send({
-        account,
-        password: OUTSIDER_PWD,
-        name: 'FB Outsider',
-        oid: wsB,
-      });
-    expect(created.status).toBe(200);
-    const outsiderLogin = await request(app.getHttpServer())
-      .post('/api/v1/login/access-token')
-      .send({ username: account, password: OUTSIDER_PWD });
-    expect(outsiderLogin.status).toBe(200);
-    outsiderToken = (
-      outsiderLogin.body as ApiEnvelope<{ access_token: string }>
-    ).data.access_token;
-
-    const chat = await prisma.chat.create({
-      data: { oid: defaultOid, createBy: adminUid, title: 'feedback e2e' },
-    });
-    chatId = chat.id;
+    adminToken = await login(app);
   });
 
-  afterAll(async () => {
+  beforeEach(async () => {
+    // Workspace B + a member bound only to it.
+    wsB = await createTestWorkspace(app, adminToken, `e2e-fb-${Date.now()}`);
+    outsiderToken = (
+      await createTestUser(app, adminToken, { name: 'FB Outsider', oid: wsB })
+    ).token;
+    chatId = await createChatRow(prisma, {
+      oid: SEED.defaultWorkspace.id,
+      createBy: SEED.admin.id,
+      title: 'feedback e2e',
+    });
+  });
+
+  afterEach(async () => {
     await prisma.chat.deleteMany({ where: { id: chatId } });
     // best effort: the suite DB is reset on the next run anyway
     await request(app.getHttpServer())
       .delete(`/api/v1/system/workspace/${wsB}`)
       .set(TOKEN_HEADER, adminToken);
+  });
+
+  afterAll(async () => {
     await app.close();
   });
 
   async function newRecord(): Promise<number> {
     const r = await prisma.chatRecord.create({
-      data: { chatId, oid: defaultOid, createBy: adminUid, question: 'q' },
+      data: {
+        chatId,
+        oid: SEED.defaultWorkspace.id,
+        createBy: SEED.admin.id,
+        question: 'q',
+      },
     });
     return r.id;
   }
@@ -218,21 +201,23 @@ describe('Chat feedback (e2e)', () => {
     const rid = await newRecord();
     expect((await post(adminToken, rid, { rating: 1 })).status).toBe(200);
     expect(await rows(rid)).toHaveLength(1);
-    const temp = await prisma.chat.create({
-      data: { oid: defaultOid, createBy: adminUid, title: 'feedback cascade' },
+    const tempId = await createChatRow(prisma, {
+      oid: SEED.defaultWorkspace.id,
+      createBy: SEED.admin.id,
+      title: 'feedback cascade',
     });
     const r2 = await prisma.chatRecord.create({
       data: {
-        chatId: temp.id,
-        oid: defaultOid,
-        createBy: adminUid,
+        chatId: tempId,
+        oid: SEED.defaultWorkspace.id,
+        createBy: SEED.admin.id,
         question: 'q2',
       },
     });
     expect(
       (await post(adminToken, r2.id, { rating: -1, comment: 'c' })).status,
     ).toBe(200);
-    await prisma.chat.delete({ where: { id: temp.id } });
+    await prisma.chat.delete({ where: { id: tempId } });
     expect(await rows(r2.id)).toHaveLength(0);
     expect(await rows(rid)).toHaveLength(1);
   });

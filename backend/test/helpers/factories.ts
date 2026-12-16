@@ -3,10 +3,15 @@
 // hand-rolls POST /user + login + uid lookup. Every factory asserts the route
 // status, so a broken creation fails at the factory instead of downstream.
 //
+// Convention (test-decoupling tier 3): a NEW e2e spec builds its resources in
+// beforeEach through these factories and removes them in afterEach, so no
+// test depends on the order maxWorkers: 1 imposes; existing specs migrate when
+// touched (test-decoupling reference: chat-feedback.e2e-spec.ts).
+//
 // Known limitations:
 //   - createTestUser posts as the system admin (POST /user is AdminGuard-ed)
 //     and resolves the uid through Prisma.
-//   - Nothing here cleans up — specs still own their afterAll.
+//   - Nothing here cleans up — specs still own their afterEach.
 import { INestApplication } from '@nestjs/common';
 import request from 'supertest';
 import { App } from 'supertest/types';
@@ -110,6 +115,36 @@ export async function createDatasource(
     });
   expect(res.status).toBe(200);
   return (res.body as ApiEnvelope<{ id: number }>).data.id;
+}
+
+/** POST /system/workspace as the system admin; returns the new workspace id. */
+export async function createTestWorkspace(
+  app: INestApplication<App>,
+  adminToken: string,
+  name: string = uniqueName('e2e_ws'),
+): Promise<number> {
+  const res = await request(app.getHttpServer())
+    .post(`/${API_PREFIX}/system/workspace`)
+    .set(TOKEN_HEADER, adminToken)
+    .send({ name });
+  expect(res.status).toBe(200);
+  return (res.body as ApiEnvelope<{ id: number }>).data.id;
+}
+
+/**
+ * Insert a chat row directly (fixture only — no route, no LLM side effects
+ * such as the guess-question warmer that POST /chat/start triggers).
+ */
+export async function createChatRow(
+  prisma: PrismaService,
+  data: { oid: number; createBy: number; title: string },
+): Promise<number> {
+  return (
+    await prisma.chat.create({
+      data: { oid: data.oid, createBy: data.createBy, title: data.title },
+      select: { id: true },
+    })
+  ).id;
 }
 
 /** POST /chat/start as `token`, bound to a datasource; returns the chat id. */
