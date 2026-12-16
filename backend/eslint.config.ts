@@ -94,14 +94,6 @@ export default tseslint.config(
     rules: { 'max-lines': ['error', { max: 3368 }] },
   },
   {
-    files: ['src/chat/chat.service.spec.ts'],
-    // 7630 → 7674 (item 10): the analysis/predict tests now assert the
-    // persisted consistency report and the two ChatLog updates.
-    // 7674 → 7590: asyncFrom/collect/run, the prisma mock bag, the ConfigService
-    // stub and the i18n wiring moved to src/testing (test-decoupling tier 1).
-    rules: { 'max-lines': ['error', { max: 7590 }] },
-  },
-  {
     files: ['src/datasource/datasource.service.ts'],
     rules: { 'max-lines': ['error', { max: 1417 }] },
   },
