@@ -16,7 +16,6 @@ import Database from 'better-sqlite3';
 import * as fs from 'fs';
 import { AppModule } from './../src/app.module';
 import { PrismaService } from './../src/database/prisma.service';
-import { encryptFrontendConfig } from './../src/datasource/frontend-config-crypto';
 import { AiQuestionService } from './../src/llm/ai-question.service';
 import { GeneratorService } from './../src/llm/generator.service';
 import type { LlmGenEvent } from './../src/llm/generator.service';
@@ -24,6 +23,7 @@ import { SqlSafetyService } from './../src/chat/sql-safety.service';
 import { waitFor } from './helpers/wait-for';
 import { type ApiEnvelope, TOKEN_HEADER, login } from './helpers/e2e-app';
 import { SEED } from './helpers/seed';
+import { createDatasource } from './helpers/factories';
 
 jest.setTimeout(180_000);
 
@@ -153,16 +153,10 @@ describe('Regression suite (e2e)', () => {
     expect(created.status).toBe(200);
     memberToken = await login(app, memberAccount, 'Init1234!');
 
-    const add = await request(app.getHttpServer())
-      .post('/api/v1/datasource/add')
-      .set(TOKEN_HEADER, adminToken)
-      .send({
-        name: `regression-e2e-${stamp}`,
-        type: 'sqlite',
-        configuration: encryptFrontendConfig({ db: tempDbPath }),
-      });
-    expect(add.status).toBe(200);
-    dsId = (add.body as ApiEnvelope<{ id: number }>).data.id;
+    dsId = await createDatasource(app, adminToken, {
+      name: `regression-e2e-${stamp}`,
+      configuration: { db: tempDbPath },
+    });
   });
 
   afterAll(async () => {

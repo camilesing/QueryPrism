@@ -15,6 +15,7 @@ import {
   login,
 } from './helpers/e2e-app';
 import { SEED } from './helpers/seed';
+import { createTestUser } from './helpers/factories';
 
 describe('Semantic admin (e2e)', () => {
   let app: INestApplication<App>;
@@ -30,26 +31,12 @@ describe('Semantic admin (e2e)', () => {
     adminToken = await login(app);
 
     // A normal member of workspace 1 (weight 0).
-    memberAccount = `e2e-sem-${Date.now()}`;
-    await request(app.getHttpServer())
-      .post('/api/v1/user')
-      .set(TOKEN_HEADER, adminToken)
-      .send({
-        account: memberAccount,
-        password: 'Init1234!',
-        email: `${memberAccount}@e2e.test`,
-        name: 'Semantic Member',
-        oid: SEED.defaultWorkspace.id,
-        oid_list: [SEED.defaultWorkspace.id],
-        status: 1,
-      });
-    memberToken = await login(app, memberAccount, 'Init1234!');
-    memberUid = (
-      await prisma.user.findUniqueOrThrow({
-        where: { account: memberAccount },
-        select: { id: true },
-      })
-    ).id;
+    const member = await createTestUser(app, adminToken, {
+      name: 'Semantic Member',
+    });
+    memberAccount = member.account;
+    memberToken = member.token;
+    memberUid = member.uid;
 
     await prisma.tableSemantic.deleteMany({
       where: { datasourceId: SEED.defaultDatasource.id },

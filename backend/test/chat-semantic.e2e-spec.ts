@@ -19,13 +19,9 @@ import { AiQuestionService } from './../src/llm/ai-question.service';
 import { GeneratorService } from './../src/llm/generator.service';
 import type { LlmGenEvent } from './../src/llm/generator.service';
 import { SqlSafetyService } from './../src/chat/sql-safety.service';
-import {
-  TOKEN_HEADER,
-  login,
-  recordIdFromSse,
-  type ApiEnvelope,
-} from './helpers/e2e-app';
+import { TOKEN_HEADER, login, recordIdFromSse } from './helpers/e2e-app';
 import { SEED } from './helpers/seed';
+import { createChat } from './helpers/factories';
 
 function asyncFrom<T>(items: readonly T[]): AsyncIterable<T> {
   return {
@@ -256,14 +252,7 @@ describe('Chat semantic rule 2 (e2e)', () => {
     });
   }
 
-  async function startChat(): Promise<number> {
-    const start = await request(app.getHttpServer())
-      .post('/api/v1/chat/start')
-      .set(TOKEN_HEADER, token)
-      .send({ datasource: 1 });
-    expect(start.status).toBe(200);
-    return (start.body as ApiEnvelope<{ id: number }>).data.id;
-  }
+  const startChat = (): Promise<number> => createChat(app, token);
 
   async function ask(chatId: number, question = '统计一下整体情况') {
     return request(app.getHttpServer())

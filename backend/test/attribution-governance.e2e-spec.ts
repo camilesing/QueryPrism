@@ -36,6 +36,7 @@ import {
   type ApiEnvelope,
 } from './helpers/e2e-app';
 import { SEED } from './helpers/seed';
+import { createTestUser } from './helpers/factories';
 
 /** DI-only service methods read the actor from the ALS (RequestContext), so
  *  direct calls must run inside a store — same trick as semantic.service.spec. */
@@ -89,25 +90,12 @@ describe('Attribution governance (e2e)', () => {
     token = await login(app);
 
     // A plain member of workspace 1 (weight 0) for the proposal/layer tests.
-    await request(app.getHttpServer())
-      .post('/api/v1/user')
-      .set(TOKEN_HEADER, token)
-      .send({
-        account: memberAccount,
-        password: 'Init1234!',
-        email: `${memberAccount}@e2e.test`,
-        name: 'Attribution Member',
-        oid: SEED.defaultWorkspace.id,
-        oid_list: [SEED.defaultWorkspace.id],
-        status: 1,
-      });
-    memberToken = await login(app, memberAccount, 'Init1234!');
-    memberUid = (
-      await prisma.user.findUniqueOrThrow({
-        where: { account: memberAccount },
-        select: { id: true },
-      })
-    ).id;
+    const member = await createTestUser(app, token, {
+      account: memberAccount,
+      name: 'Attribution Member',
+    });
+    memberToken = member.token;
+    memberUid = member.uid;
 
     const dbPath = `/tmp/attr-gov-e2e-${stamp}.db`;
     buildAttributionDb(dbPath);

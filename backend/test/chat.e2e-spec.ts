@@ -78,7 +78,7 @@ describe('Chat CRUD (e2e)', () => {
     const start = await request(app.getHttpServer())
       .post('/api/v1/chat/start')
       .set(TOKEN_HEADER, token)
-      .send({ datasource: 1 });
+      .send({ datasource: SEED.defaultDatasource.id });
     expect(start.status).toBe(200);
     const chat = (start.body as ApiEnvelope<ChatInfo>).data;
     expect(typeof chat.id).toBe('number');
@@ -263,7 +263,7 @@ describe('Chat SSE (e2e)', () => {
     const start = await request(app.getHttpServer())
       .post('/api/v1/chat/start')
       .set(TOKEN_HEADER, token)
-      .send({ datasource: 1 });
+      .send({ datasource: SEED.defaultDatasource.id });
     const chatId = (start.body as ApiEnvelope<ChatInfo>).data.id;
 
     try {
@@ -300,7 +300,7 @@ describe('Chat SSE (e2e)', () => {
     const start = await request(app.getHttpServer())
       .post('/api/v1/chat/start')
       .set(TOKEN_HEADER, token)
-      .send({ datasource: 1 });
+      .send({ datasource: SEED.defaultDatasource.id });
     const chatId = (start.body as ApiEnvelope<ChatInfo>).data.id;
 
     try {
@@ -376,7 +376,7 @@ describe('Chat SSE (e2e)', () => {
     const start = await request(app.getHttpServer())
       .post('/api/v1/chat/start')
       .set(TOKEN_HEADER, token)
-      .send({ datasource: 1 });
+      .send({ datasource: SEED.defaultDatasource.id });
     const chatId = (start.body as ApiEnvelope<ChatInfo>).data.id;
 
     try {
@@ -414,7 +414,7 @@ describe('Chat SSE (e2e)', () => {
     const start = await request(app.getHttpServer())
       .post('/api/v1/chat/start')
       .set(TOKEN_HEADER, token)
-      .send({ datasource: 1 });
+      .send({ datasource: SEED.defaultDatasource.id });
     const chatId = (start.body as ApiEnvelope<ChatInfo>).data.id;
 
     try {
@@ -482,7 +482,7 @@ describe('Chat SSE (e2e)', () => {
     const start = await request(app.getHttpServer())
       .post('/api/v1/chat/start')
       .set(TOKEN_HEADER, token)
-      .send({ datasource: 1 });
+      .send({ datasource: SEED.defaultDatasource.id });
     const chatId = (start.body as ApiEnvelope<ChatInfo>).data.id;
 
     try {
@@ -524,7 +524,7 @@ describe('Chat SSE (e2e)', () => {
     const start = await request(app.getHttpServer())
       .post('/api/v1/chat/start')
       .set(TOKEN_HEADER, token)
-      .send({ datasource: 1 });
+      .send({ datasource: SEED.defaultDatasource.id });
     const chatId = (start.body as ApiEnvelope<ChatInfo>).data.id;
 
     try {
@@ -762,7 +762,7 @@ describe('Chat SSE §111 row-permission (e2e)', () => {
     const start = await request(app.getHttpServer())
       .post('/api/v1/chat/start')
       .set(TOKEN_HEADER, userToken)
-      .send({ datasource: 1 });
+      .send({ datasource: SEED.defaultDatasource.id });
     const chatId = (start.body as ApiEnvelope<ChatInfo>).data.id;
 
     try {
@@ -795,7 +795,7 @@ describe('Chat SSE §111 row-permission (e2e)', () => {
     const start = await request(app.getHttpServer())
       .post('/api/v1/chat/start')
       .set(TOKEN_HEADER, adminToken)
-      .send({ datasource: 1 });
+      .send({ datasource: SEED.defaultDatasource.id });
     const chatId = (start.body as ApiEnvelope<ChatInfo>).data.id;
 
     try {
@@ -974,7 +974,7 @@ describe('Chat SSE §110 custom_prompt (e2e)', () => {
     const start = await request(app.getHttpServer())
       .post('/api/v1/chat/start')
       .set(TOKEN_HEADER, adminToken)
-      .send({ datasource: 1 });
+      .send({ datasource: SEED.defaultDatasource.id });
     const chatId = (start.body as ApiEnvelope<ChatInfo>).data.id;
 
     try {
@@ -998,7 +998,7 @@ describe('Chat SSE §110 custom_prompt (e2e)', () => {
     const start = await request(app.getHttpServer())
       .post('/api/v1/chat/start')
       .set(TOKEN_HEADER, adminToken)
-      .send({ datasource: 1 });
+      .send({ datasource: SEED.defaultDatasource.id });
     const chatId = (start.body as ApiEnvelope<ChatInfo>).data.id;
 
     try {
@@ -1222,7 +1222,7 @@ describe('Chat SSE column-permission gate (e2e)', () => {
     return request(app.getHttpServer())
       .post('/api/v1/chat/start')
       .set(TOKEN_HEADER, token)
-      .send({ datasource: 1 })
+      .send({ datasource: SEED.defaultDatasource.id })
       .then((r) => (r.body as ApiEnvelope<{ id: number }>).data.id);
   }
 

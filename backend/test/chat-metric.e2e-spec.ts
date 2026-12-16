@@ -201,7 +201,7 @@ describe('Chat metric definitions + naming rules (e2e)', () => {
     const start = await request(app.getHttpServer())
       .post('/api/v1/chat/start')
       .set(TOKEN_HEADER, token)
-      .send({ datasource: 1 });
+      .send({ datasource: SEED.defaultDatasource.id });
     expect(start.status).toBe(200);
     return (start.body as ApiEnvelope<{ id: number }>).data.id;
   }

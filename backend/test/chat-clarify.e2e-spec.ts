@@ -24,6 +24,7 @@ import {
   recordIdFromSse,
   type ApiEnvelope,
 } from './helpers/e2e-app';
+import { SEED } from './helpers/seed';
 
 function asyncFrom<T>(items: readonly T[]): AsyncIterable<T> {
   return {
@@ -195,7 +196,7 @@ describe('Chat clarify (e2e)', () => {
     const start = await request(app.getHttpServer())
       .post('/api/v1/chat/start')
       .set(TOKEN_HEADER, token)
-      .send({ datasource: 1 });
+      .send({ datasource: SEED.defaultDatasource.id });
     expect(start.status).toBe(200);
     return (start.body as ApiEnvelope<{ id: number }>).data.id;
   }

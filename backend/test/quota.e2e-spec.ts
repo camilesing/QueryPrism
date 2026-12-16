@@ -203,7 +203,7 @@ describe('Query quota (e2e)', () => {
     const start = await request(app.getHttpServer())
       .post('/api/v1/chat/start')
       .set(TOKEN_HEADER, quotaToken)
-      .send({ datasource: 1 });
+      .send({ datasource: SEED.defaultDatasource.id });
     const chatId = (start.body as ApiEnvelope<{ id: number }>).data.id;
     chatIds.push(chatId);
     const res = await request(app.getHttpServer())

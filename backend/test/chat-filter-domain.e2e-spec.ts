@@ -231,7 +231,7 @@ describe('Chat SSE filter value domain gate (e2e)', () => {
     const start = await request(app.getHttpServer())
       .post('/api/v1/chat/start')
       .set(TOKEN_HEADER, adminToken)
-      .send({ datasource: 1 });
+      .send({ datasource: SEED.defaultDatasource.id });
     const chatId = (start.body as ApiEnvelope<ChatInfo>).data.id;
     const cleanup = () =>
       request(app.getHttpServer())

@@ -14,6 +14,7 @@ import {
   login,
 } from './helpers/e2e-app';
 import { SEED } from './helpers/seed';
+import { createTestUser } from './helpers/factories';
 
 describe('Metric system + data standards admin (e2e)', () => {
   let app: INestApplication<App>;
@@ -29,26 +30,12 @@ describe('Metric system + data standards admin (e2e)', () => {
     adminToken = await login(app);
 
     // A normal member of workspace 1 (weight 0).
-    memberAccount = `e2e-metric-${Date.now()}`;
-    await request(app.getHttpServer())
-      .post('/api/v1/user')
-      .set(TOKEN_HEADER, adminToken)
-      .send({
-        account: memberAccount,
-        password: 'Init1234!',
-        email: `${memberAccount}@e2e.test`,
-        name: 'Metric Member',
-        oid: SEED.defaultWorkspace.id,
-        oid_list: [SEED.defaultWorkspace.id],
-        status: 1,
-      });
-    memberToken = await login(app, memberAccount, 'Init1234!');
-    memberUid = (
-      await prisma.user.findUniqueOrThrow({
-        where: { account: memberAccount },
-        select: { id: true },
-      })
-    ).id;
+    const member = await createTestUser(app, adminToken, {
+      name: 'Metric Member',
+    });
+    memberAccount = member.account;
+    memberToken = member.token;
+    memberUid = member.uid;
 
     await prisma.metricDef.deleteMany({});
     await prisma.dataStandard.deleteMany({});

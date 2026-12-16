@@ -10,7 +10,6 @@ import { App } from 'supertest/types';
 import Database from 'better-sqlite3';
 import * as fs from 'fs';
 import { PrismaService } from './../src/database/prisma.service';
-import { encryptFrontendConfig } from './../src/datasource/frontend-config-crypto';
 import {
   type ApiEnvelope,
   TOKEN_HEADER,
@@ -18,6 +17,7 @@ import {
   login,
 } from './helpers/e2e-app';
 import { SEED } from './helpers/seed';
+import { createDatasource, createTestUser } from './helpers/factories';
 
 interface CollectItem {
   id: number;
@@ -74,17 +74,11 @@ describe('Semantic enum collection (e2e)', () => {
     insert.run(61, null, null, 'sku_0');
     db.close();
 
-    const created = await request(app.getHttpServer())
-      .post('/api/v1/datasource/add')
-      .set(TOKEN_HEADER, adminToken)
-      .send({
-        name: `e2e-enum-ds-${stamp}`,
-        description: 'enum collection e2e',
-        type: 'sqlite',
-        configuration: encryptFrontendConfig({ db: dbPath }),
-      });
-    expect(created.status).toBe(200);
-    dsId = (created.body as ApiEnvelope<{ id: number }>).data.id;
+    dsId = await createDatasource(app, adminToken, {
+      name: `e2e-enum-ds-${stamp}`,
+      description: 'enum collection e2e',
+      configuration: { db: dbPath },
+    });
 
     const chosen = await request(app.getHttpServer())
       .post(`/api/v1/datasource/chooseTables/${dsId}`)
@@ -94,24 +88,13 @@ describe('Semantic enum collection (e2e)', () => {
 
     // A workspace admin (weight 1) runs the collection: WORKSPACE rows are
     // editable, GLOBAL rows fall under the approval round.
-    const createdUser = await request(app.getHttpServer())
-      .post('/api/v1/user')
-      .set(TOKEN_HEADER, adminToken)
-      .send({
-        account: wsAdminAccount,
-        password: 'Init1234!',
-        email: `${wsAdminAccount}@e2e.test`,
-        name: 'Enum Ws Admin',
-        oid: SEED.defaultWorkspace.id,
-        oid_list: [SEED.defaultWorkspace.id],
-        status: 1,
-      });
-    expect(createdUser.status).toBe(200);
     wsAdminUid = (
-      await prisma.user.findUniqueOrThrow({
-        where: { account: wsAdminAccount },
+      await createTestUser(app, adminToken, {
+        account: wsAdminAccount,
+        name: 'Enum Ws Admin',
+        login: false,
       })
-    ).id;
+    ).uid;
     const promoted = await request(app.getHttpServer())
       .put('/api/v1/system/workspace/uws')
       .set(TOKEN_HEADER, adminToken)
