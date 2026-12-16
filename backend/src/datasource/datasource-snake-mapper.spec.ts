@@ -73,38 +73,26 @@ describe('toDatasourceSnake', () => {
     expect(ds.create_time).toBe('2026-07-25T10:00:00.000Z');
   });
 
-  it('derives type_name from the type via the wire DB label map', () => {
-    expect(
-      toDatasourceSnake({ ...baseDatasource, type: 'mysql' }).type_name,
-    ).toBe('MySQL');
-    expect(toDatasourceSnake({ ...baseDatasource, type: 'pg' }).type_name).toBe(
-      'PostgreSQL',
-    );
-    expect(
-      toDatasourceSnake({ ...baseDatasource, type: 'sqlServer' }).type_name,
-    ).toBe('Microsoft SQL Server');
-    expect(toDatasourceSnake({ ...baseDatasource, type: 'ck' }).type_name).toBe(
-      'ClickHouse',
-    );
-    expect(toDatasourceSnake({ ...baseDatasource, type: 'dm' }).type_name).toBe(
-      '达梦',
-    );
-    expect(
-      toDatasourceSnake({ ...baseDatasource, type: 'excel' }).type_name,
-    ).toBe('Excel/CSV');
-  });
-
-  it('derives type_name for QueryPrism backend-only sqlite type', () => {
-    expect(
-      toDatasourceSnake({ ...baseDatasource, type: 'sqlite' }).type_name,
-    ).toBe('SQLite');
-  });
-
-  it('falls back to the raw type string for unknown types', () => {
-    expect(
-      toDatasourceSnake({ ...baseDatasource, type: 'unknown-db' }).type_name,
-    ).toBe('unknown-db');
-  });
+  it.each([
+    // the wire DB label map
+    ['mysql', 'MySQL'],
+    ['pg', 'PostgreSQL'],
+    ['sqlServer', 'Microsoft SQL Server'],
+    ['ck', 'ClickHouse'],
+    ['dm', '达梦'],
+    ['excel', 'Excel/CSV'],
+    // QueryPrism backend-only type
+    ['sqlite', 'SQLite'],
+    // unknown types fall back to the raw type string
+    ['unknown-db', 'unknown-db'],
+  ] as ReadonlyArray<[type: string, typeName: string]>)(
+    'derives type_name for %s → %s',
+    (type, typeName) => {
+      expect(toDatasourceSnake({ ...baseDatasource, type }).type_name).toBe(
+        typeName,
+      );
+    },
+  );
 
   it('derives num from _count.tables as a string', () => {
     const ds = toDatasourceSnake({

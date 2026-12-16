@@ -39,72 +39,83 @@ const base = (over: Partial<MetricDefLike>): MetricDefLike => ({
 });
 
 describe('parseMetricDefinition', () => {
-  it('parses each kind and rejects malformed payloads', () => {
-    expect(
-      parseMetricDefinition('atomic', {
+  // One row per wire payload → parsed definition (null = malformed).
+  const CASES: ReadonlyArray<
+    [
+      kind: Parameters<typeof parseMetricDefinition>[0],
+      raw: unknown,
+      expected: ReturnType<typeof parseMetricDefinition>,
+    ]
+  > = [
+    [
+      'atomic',
+      {
         datasource_id: 1,
         table_name: 'orders',
         field_name: 'pay_amount',
         aggregation: 'SUM',
-      }),
-    ).toEqual({
-      datasourceId: 1,
-      tableName: 'orders',
-      fieldName: 'pay_amount',
-      aggregation: 'SUM',
-    });
-    expect(
-      parseMetricDefinition('atomic', { datasource_id: 1, aggregation: 'SUM' }),
-    ).toBeNull();
-    expect(
-      parseMetricDefinition('modifier', {
+      },
+      {
+        datasourceId: 1,
+        tableName: 'orders',
+        fieldName: 'pay_amount',
+        aggregation: 'SUM',
+      },
+    ],
+    // a missing required field
+    ['atomic', { datasource_id: 1, aggregation: 'SUM' }, null],
+    [
+      'modifier',
+      {
         datasource_id: 1,
         table_name: 'orders',
         field_name: 'channel',
         operator: 'in',
         values: ['app', 'h5'],
-      }),
-    ).toEqual({
-      datasourceId: 1,
-      tableName: 'orders',
-      fieldName: 'channel',
-      operator: 'in',
-      values: ['app', 'h5'],
-    });
+      },
+      {
+        datasourceId: 1,
+        tableName: 'orders',
+        fieldName: 'channel',
+        operator: 'in',
+        values: ['app', 'h5'],
+      },
+    ],
     // strict parse: a whitespace-only value never round-trips (save-side
     // rejects it via the DTO; runtime null = skip the row)
-    expect(
-      parseMetricDefinition('modifier', {
+    [
+      'modifier',
+      {
         datasource_id: 1,
         table_name: 'orders',
         field_name: 'channel',
         operator: 'in',
         values: ['app', ' '],
-      }),
-    ).toBeNull();
-    expect(
-      parseMetricDefinition('period', {
-        mode: 'recent',
-        time_unit: 'day',
-        count: 7,
-      }),
-    ).toEqual({ mode: 'recent', timeUnit: 'day', count: 7 });
-    expect(
-      parseMetricDefinition('period', { mode: 'recent', time_unit: 'day' }),
-    ).toBeNull();
-    expect(
-      parseMetricDefinition('period', { mode: 'anchor', anchor: 'mtd' }),
-    ).toEqual({ mode: 'anchor', anchor: 'mtd' });
-    expect(
-      parseMetricDefinition('derived', { atomic_code: ' pay_amount ' }),
-    ).toEqual({ atomicCode: 'pay_amount' });
-    expect(parseMetricDefinition('derived', {})).toBeNull();
-    expect(
-      parseMetricDefinition('composite', { expression: ' a / b ' }),
-    ).toEqual({
-      expression: 'a / b',
-    });
-  });
+      },
+      null,
+    ],
+    [
+      'period',
+      { mode: 'recent', time_unit: 'day', count: 7 },
+      { mode: 'recent', timeUnit: 'day', count: 7 },
+    ],
+    ['period', { mode: 'recent', time_unit: 'day' }, null],
+    [
+      'period',
+      { mode: 'anchor', anchor: 'mtd' },
+      { mode: 'anchor', anchor: 'mtd' },
+    ],
+    ['derived', { atomic_code: ' pay_amount ' }, { atomicCode: 'pay_amount' }],
+    ['derived', {}, null],
+    ['composite', { expression: ' a / b ' }, { expression: 'a / b' }],
+  ];
+
+  it.each(CASES)(
+    'parseMetricDefinition(%s, %j) → %j',
+    (kind, raw, expected) => {
+      expect(parseMetricDefinition(kind, raw)).toEqual(expected);
+    },
+  );
 
   it('covers every registered kind', () => {
     expect([...METRIC_KINDS]).toEqual([
@@ -118,21 +129,27 @@ describe('parseMetricDefinition', () => {
 });
 
 describe('definitionProblem', () => {
-  it('enforces modifier value arity', () => {
-    const mk = (op: string, values: string[]) =>
+  it.each([
+    // between needs exactly two values
+    ['between', ['a'], 'metric.def_between_two'],
+    ['between', ['a', 'b'], null],
+    // the single-value operators need exactly one
+    ['=', [], 'metric.def_values_required'],
+    ['=', ['a', 'b'], 'metric.def_value_single'],
+    ['=', ['a'], null],
+    ['in', ['a', 'b', 'c'], null],
+  ] as ReadonlyArray<
+    [operator: string, values: string[], expected: string | null]
+  >)('modifier %s %j → %s', (operator, values, expected) => {
+    expect(
       definitionProblem('modifier', {
         datasourceId: 1,
         tableName: 't',
         fieldName: 'f',
-        operator: op,
+        operator,
         values,
-      } as never);
-    expect(mk('between', ['a'])).toBe('metric.def_between_two');
-    expect(mk('between', ['a', 'b'])).toBeNull();
-    expect(mk('=', [])).toBe('metric.def_values_required');
-    expect(mk('=', ['a', 'b'])).toBe('metric.def_value_single');
-    expect(mk('=', ['a'])).toBeNull();
-    expect(mk('in', ['a', 'b', 'c'])).toBeNull();
+      } as never),
+    ).toBe(expected);
   });
 
   it('rejects duplicate modifier references and self period on derived', () => {
@@ -152,19 +169,25 @@ describe('definitionProblem', () => {
 });
 
 describe('expressionProblem / expressionCodes', () => {
-  it('accepts arithmetic over codes and numbers', () => {
-    expect(expressionProblem('(a_1 - b2) / 3.5', 'self')).toBeNull();
-    expect(expressionCodes('(a_1 - b2) / a_1')).toEqual(['a_1', 'b2']);
+  it.each([
+    // arithmetic over codes and numbers
+    ['(a_1 - b2) / 3.5', 'self', null],
+    // unbalanced parens / foreign tokens
+    ['(a + b', 'x', 'metric.expression_invalid'],
+    ['a & b', 'x', 'metric.expression_invalid'],
+    ['a ^ b', 'x', 'metric.expression_invalid'],
+    // no code reference at all
+    ['1 + 2', 'x', 'metric.expression_no_refs'],
+    // self-reference
+    ['self + a', 'self', 'metric.expression_self_ref'],
+  ] as ReadonlyArray<
+    [expression: string, ownCode: string, expected: string | null]
+  >)('expressionProblem(%j, %j) → %s', (expression, ownCode, expected) => {
+    expect(expressionProblem(expression, ownCode)).toBe(expected);
   });
 
-  it('rejects imbalance, foreign tokens, self-reference and no refs', () => {
-    expect(expressionProblem('(a + b', 'x')).toBe('metric.expression_invalid');
-    expect(expressionProblem('a & b', 'x')).toBe('metric.expression_invalid');
-    expect(expressionProblem('a ^ b', 'x')).toBe('metric.expression_invalid');
-    expect(expressionProblem('1 + 2', 'x')).toBe('metric.expression_no_refs');
-    expect(expressionProblem('self + a', 'self')).toBe(
-      'metric.expression_self_ref',
-    );
+  it('lists each referenced code once, in order of first use', () => {
+    expect(expressionCodes('(a_1 - b2) / a_1')).toEqual(['a_1', 'b2']);
   });
 });
 
@@ -193,18 +216,19 @@ describe('matching', () => {
     ]);
   });
 
-  it('matchesKeyword is EXACT keyword equality (case-insensitive), never a substring', () => {
-    expect(
-      matchesKeyword('支付金额', ['pay amount'], new Set(['Pay Amount'])),
-    ).toBe(true);
+  it.each([
+    // case-insensitive on both sides; aliases count as names
+    ['支付金额', ['pay amount'], ['Pay Amount'], true],
     // the name is inside the keyword / the keyword is inside the name → no hit
-    expect(
-      matchesKeyword('支付金额', null, new Set(['近7天支付金额趋势'])),
-    ).toBe(false);
-    expect(matchesKeyword('支付金额', null, new Set(['金额']))).toBe(false);
+    ['支付金额', null, ['近7天支付金额趋势'], false],
+    ['支付金额', null, ['金额'], false],
     // 1-char candidates are noise; an empty keyword set matches nothing
-    expect(matchesKeyword('付', null, new Set(['付']))).toBe(false);
-    expect(matchesKeyword('支付金额', null, new Set())).toBe(false);
+    ['付', null, ['付'], false],
+    ['支付金额', null, [], false],
+  ] as ReadonlyArray<
+    [name: string, aliases: unknown, keywords: string[], expected: boolean]
+  >)('matchesKeyword(%j, %j, %j) → %s', (name, aliases, keywords, expected) => {
+    expect(matchesKeyword(name, aliases, new Set(keywords))).toBe(expected);
   });
 });
 

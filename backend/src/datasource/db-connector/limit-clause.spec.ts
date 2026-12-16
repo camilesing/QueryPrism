@@ -5,73 +5,65 @@ import {
   stripTrailingSemicolon,
 } from './limit-clause';
 
+// Case tables: one row per input → expected output. The comment above a row
+// carries the intent the old per-case `it` names used to state.
+
 describe('limit-clause', () => {
   describe('hasTopLevelLimit', () => {
-    it('detects a top-level LIMIT', () => {
-      expect(hasTopLevelLimit('SELECT a FROM t LIMIT 10')).toBe(true);
-      expect(hasTopLevelLimit('SELECT a FROM t LIMIT 10 OFFSET 5')).toBe(true);
-      expect(hasTopLevelLimit('SELECT a FROM t LIMIT 5, 10')).toBe(true);
-    });
+    const CASES: ReadonlyArray<[sql: string, expected: boolean]> = [
+      ['SELECT a FROM t LIMIT 10', true],
+      ['SELECT a FROM t LIMIT 10 OFFSET 5', true],
+      ['SELECT a FROM t LIMIT 5, 10', true],
+      // The old whole-SQL regex saw the inner LIMIT and skipped the append,
+      // so the outer aggregation returned unbounded rows.
+      ['SELECT a FROM (SELECT a FROM t LIMIT 5) x', false],
+      ['WITH c AS (SELECT a FROM t LIMIT 3) SELECT a FROM c', false],
+      // ...but the LIMIT of the outer query over a CTE counts.
+      ['WITH c AS (SELECT a FROM t) SELECT a FROM c LIMIT 7', true],
+      // PRAGMA is read-only-allowed but not SELECT-shaped for the parser —
+      // the regex fallback decides.
+      ['PRAGMA table_info LIMIT 2', true],
+      ['PRAGMA table_info(user)', false],
+    ];
 
-    it('ignores a LIMIT inside a subquery or CTE — the outer query is unbounded', () => {
-      // The old whole-SQL regex saw the inner LIMIT and skipped
-      // the append, so the outer aggregation returned unbounded rows.
-      expect(
-        hasTopLevelLimit('SELECT a FROM (SELECT a FROM t LIMIT 5) x'),
-      ).toBe(false);
-      expect(
-        hasTopLevelLimit('WITH c AS (SELECT a FROM t LIMIT 3) SELECT a FROM c'),
-      ).toBe(false);
-    });
-
-    it('detects the LIMIT of the outer query over a CTE', () => {
-      expect(
-        hasTopLevelLimit('WITH c AS (SELECT a FROM t) SELECT a FROM c LIMIT 7'),
-      ).toBe(true);
-    });
-
-    it('falls back to the regex when the statement does not parse', () => {
-      // PRAGMA is read-only-allowed but not SELECT-shaped for the parser.
-      expect(hasTopLevelLimit('PRAGMA table_info LIMIT 2')).toBe(true);
-      expect(hasTopLevelLimit('PRAGMA table_info(user)')).toBe(false);
+    it.each(CASES)('hasTopLevelLimit(%j) → %s', (sql, expected) => {
+      expect(hasTopLevelLimit(sql)).toBe(expected);
     });
   });
 
   describe('stripTrailingSemicolon', () => {
-    it('strips a trailing semicolon with surrounding whitespace', () => {
-      expect(stripTrailingSemicolon('SELECT 1 ;\n')).toBe('SELECT 1');
-      expect(stripTrailingSemicolon('SELECT 1;; ')).toBe('SELECT 1');
-    });
+    const CASES: ReadonlyArray<[sql: string, expected: string]> = [
+      // trailing semicolons with surrounding whitespace
+      ['SELECT 1 ;\n', 'SELECT 1'],
+      ['SELECT 1;; ', 'SELECT 1'],
+      // nothing to strip: the statement is left alone
+      ['SELECT 1', 'SELECT 1'],
+    ];
 
-    it('leaves statement-internal semicolons alone', () => {
-      expect(stripTrailingSemicolon('SELECT 1')).toBe('SELECT 1');
+    it.each(CASES)('stripTrailingSemicolon(%j) → %j', (sql, expected) => {
+      expect(stripTrailingSemicolon(sql)).toBe(expected);
     });
   });
 
   describe('appendLimit', () => {
-    it('appends to a bare query', () => {
-      expect(appendLimit('SELECT a FROM t', 500)).toBe(
-        'SELECT a FROM t LIMIT 500',
-      );
-    });
+    const CASES: ReadonlyArray<[sql: string, limit: number, expected: string]> =
+      [
+        ['SELECT a FROM t', 500, 'SELECT a FROM t LIMIT 500'],
+        // the trailing semicolon is stripped before appending
+        ['SELECT a FROM t;', 500, 'SELECT a FROM t LIMIT 500'],
+        ['SELECT a FROM t ;\n', 500, 'SELECT a FROM t LIMIT 500'],
+        // the outer query already limits: the SQL stays untouched
+        ['SELECT a FROM t LIMIT 10', 500, 'SELECT a FROM t LIMIT 10'],
+        // an inner LIMIT does not suppress the outer append
+        [
+          'SELECT a FROM (SELECT a FROM t LIMIT 5) x',
+          500,
+          'SELECT a FROM (SELECT a FROM t LIMIT 5) x LIMIT 500',
+        ],
+      ];
 
-    it('strips the trailing semicolon before appending', () => {
-      expect(appendLimit('SELECT a FROM t;', 500)).toBe(
-        'SELECT a FROM t LIMIT 500',
-      );
-      expect(appendLimit('SELECT a FROM t ;\n', 500)).toBe(
-        'SELECT a FROM t LIMIT 500',
-      );
-    });
-
-    it('keeps the SQL untouched when the outer query already limits', () => {
-      expect(appendLimit('SELECT a FROM t LIMIT 10', 500)).toBe(
-        'SELECT a FROM t LIMIT 10',
-      );
-      // inner LIMIT does not suppress the outer append
-      expect(
-        appendLimit('SELECT a FROM (SELECT a FROM t LIMIT 5) x', 500),
-      ).toBe('SELECT a FROM (SELECT a FROM t LIMIT 5) x LIMIT 500');
+    it.each(CASES)('appendLimit(%j, %d) → %j', (sql, limit, expected) => {
+      expect(appendLimit(sql, limit)).toBe(expected);
     });
   });
 });

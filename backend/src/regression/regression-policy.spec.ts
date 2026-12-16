@@ -10,22 +10,21 @@ import {
 } from './regression-policy';
 
 describe('deltaPct', () => {
-  it('returns 0 for identical values', () => {
-    expect(deltaPct(100, 100)).toBe(0);
-  });
+  const CASES: ReadonlyArray<[base: number, current: number, pct: number]> = [
+    // identical values
+    [100, 100, 0],
+    // relative growth against the base, signed
+    [100, 150, 50],
+    [200, 100, -50],
+    // 0 → positive is +100 (something out of nothing)
+    [0, 5, 100],
+    [0, 0, 0],
+    // |base| so negative bases still give signed percentages
+    [-100, -150, -50],
+  ];
 
-  it('computes relative growth against the base', () => {
-    expect(deltaPct(100, 150)).toBe(50);
-    expect(deltaPct(200, 100)).toBe(-50);
-  });
-
-  it('treats 0 → positive as +100 (something out of nothing)', () => {
-    expect(deltaPct(0, 5)).toBe(100);
-    expect(deltaPct(0, 0)).toBe(0);
-  });
-
-  it('uses |base| so negative bases still give signed percentages', () => {
-    expect(deltaPct(-100, -150)).toBe(-50);
+  it.each(CASES)('deltaPct(%d → %d) = %d', (base, current, pct) => {
+    expect(deltaPct(base, current)).toBe(pct);
   });
 });
 
@@ -254,61 +253,69 @@ describe('buildVerifySql', () => {
 });
 
 describe('detectNumericColumns', () => {
-  it('keeps number columns and numeric-string columns, drops the rest', () => {
-    const cols = detectNumericColumns(
+  const CASES: ReadonlyArray<
+    [columns: string[], rows: unknown[][], expected: string[]]
+  > = [
+    // number + numeric-string columns qualify; text columns are dropped
+    [
       ['region', 'amount', 'qty', 'note'],
       [
         ['north', 10, '3', 'abc'],
         ['south', 20.5, '7', '123x'],
       ],
-    );
-    expect(cols).toEqual(['amount', 'qty']);
-  });
+      ['amount', 'qty'],
+    ],
+    // all-null columns are skipped (no basis to SUM)
+    [
+      ['a', 'b'],
+      [
+        [1, null],
+        [2, null],
+      ],
+      ['a'],
+    ],
+    // mixed number/text columns are rejected
+    [['a'], [[1], ['x']], []],
+    // only the first of duplicated result column names is kept
+    [
+      ['id', 'id'],
+      [
+        [1, 2],
+        [3, 4],
+      ],
+      ['id'],
+    ],
+  ];
 
-  it('skips all-null columns (no basis to SUM)', () => {
-    expect(
-      detectNumericColumns(
-        ['a', 'b'],
-        [
-          [1, null],
-          [2, null],
-        ],
-      ),
-    ).toEqual(['a']);
-  });
-
-  it('rejects mixed number/text columns', () => {
-    expect(detectNumericColumns(['a'], [[1], ['x']])).toEqual([]);
-  });
-
-  it('keeps only the first of duplicated result column names', () => {
-    expect(
-      detectNumericColumns(
-        ['id', 'id'],
-        [
-          [1, 2],
-          [3, 4],
-        ],
-      ),
-    ).toEqual(['id']);
+  it.each(CASES)('detectNumericColumns(%j) → %j', (columns, rows, expected) => {
+    expect(detectNumericColumns(columns, rows)).toEqual(expected);
   });
 });
 
 describe('parseVerifyResult', () => {
-  it('maps the positional verify row back to column names', () => {
-    const agg = parseVerifyResult(['amount', 'qty'], {
-      columns: ['__cnt', '__s0', '__s1'],
-      rows: [[1234, 9876.5, '42']],
-    });
-    expect(agg).toEqual({ rowCount: 1234, sums: { amount: 9876.5, qty: 42 } });
-  });
+  const CASES: ReadonlyArray<
+    [
+      numericCols: string[],
+      result: Parameters<typeof parseVerifyResult>[1],
+      expected: ReturnType<typeof parseVerifyResult>,
+    ]
+  > = [
+    // the positional verify row maps back to column names
+    [
+      ['amount', 'qty'],
+      { columns: ['__cnt', '__s0', '__s1'], rows: [[1234, 9876.5, '42']] },
+      { rowCount: 1234, sums: { amount: 9876.5, qty: 42 } },
+    ],
+    // an empty result row is tolerated
+    [['a'], { columns: ['__cnt'], rows: [] }, { rowCount: 0, sums: {} }],
+  ];
 
-  it('tolerates an empty result row', () => {
-    expect(parseVerifyResult(['a'], { columns: ['__cnt'], rows: [] })).toEqual({
-      rowCount: 0,
-      sums: {},
-    });
-  });
+  it.each(CASES)(
+    'parseVerifyResult(%j) → %j',
+    (numericCols, result, expected) => {
+      expect(parseVerifyResult(numericCols, result)).toEqual(expected);
+    },
+  );
 });
 
 describe('sqlTextHash', () => {
