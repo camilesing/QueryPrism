@@ -6,29 +6,18 @@
 import { MetadataSyncController } from './metadata-sync.controller';
 import { MetadataSyncService } from './metadata-sync.service';
 import { MetadataSyncRunnerService } from './metadata-sync-runner.service';
+import { mockService, type ServiceMock } from '../testing/service-mock';
 
 describe('MetadataSyncController', () => {
-  let sync: {
-    list: jest.Mock;
-    listRuns: jest.Mock;
-    create: jest.Mock;
-    update: jest.Mock;
-    remove: jest.Mock;
-  };
+  let sync: ServiceMock<MetadataSyncService>;
   let runner: { run: jest.Mock };
   let controller: MetadataSyncController;
 
   beforeEach(() => {
-    sync = {
-      list: jest.fn(),
-      listRuns: jest.fn(),
-      create: jest.fn(),
-      update: jest.fn(),
-      remove: jest.fn(),
-    };
+    sync = mockService(MetadataSyncService);
     runner = { run: jest.fn() };
     controller = new MetadataSyncController(
-      sync as unknown as MetadataSyncService,
+      sync,
       runner as unknown as MetadataSyncRunnerService,
     );
   });

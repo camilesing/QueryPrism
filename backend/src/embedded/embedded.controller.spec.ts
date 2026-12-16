@@ -6,6 +6,7 @@
 import type { Assistant } from '@prisma/client';
 import { EmbeddedController } from './embedded.controller';
 import { AssistantService } from '../assistant/assistant.service';
+import { mockService, type ServiceMock } from '../testing/service-mock';
 
 /** Minimal Assistant-shaped row for the snake mapper (cast, not constructed). */
 function row(overrides: Partial<Assistant> = {}): Assistant {
@@ -29,28 +30,12 @@ function row(overrides: Partial<Assistant> = {}): Assistant {
 }
 
 describe('EmbeddedController', () => {
-  let assistantService: {
-    listEmbedded: jest.Mock;
-    decryptAppSecret: jest.Mock;
-    createEmbedded: jest.Mock;
-    updateEmbedded: jest.Mock;
-    removeEmbedded: jest.Mock;
-    rotateSecret: jest.Mock;
-  };
+  let assistantService: ServiceMock<AssistantService>;
   let controller: EmbeddedController;
 
   beforeEach(() => {
-    assistantService = {
-      listEmbedded: jest.fn(),
-      decryptAppSecret: jest.fn(),
-      createEmbedded: jest.fn(),
-      updateEmbedded: jest.fn(),
-      removeEmbedded: jest.fn(),
-      rotateSecret: jest.fn(),
-    };
-    controller = new EmbeddedController(
-      assistantService as unknown as AssistantService,
-    );
+    assistantService = mockService(AssistantService);
+    controller = new EmbeddedController(assistantService);
   });
 
   it('list maps rows to snake shape and decrypts app_secret per row', async () => {

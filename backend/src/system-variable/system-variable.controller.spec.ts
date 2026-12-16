@@ -4,26 +4,15 @@
 // bare-array delete body. Prisma logic lives in the service.
 import { SystemVariableController } from './system-variable.controller';
 import { SystemVariableService } from './system-variable.service';
+import { mockService, type ServiceMock } from '../testing/service-mock';
 
 describe('SystemVariableController', () => {
-  let svc: {
-    listAll: jest.Mock;
-    listPage: jest.Mock;
-    save: jest.Mock;
-    delete: jest.Mock;
-  };
+  let svc: ServiceMock<SystemVariableService>;
   let controller: SystemVariableController;
 
   beforeEach(() => {
-    svc = {
-      listAll: jest.fn(),
-      listPage: jest.fn(),
-      save: jest.fn(),
-      delete: jest.fn(),
-    };
-    controller = new SystemVariableController(
-      svc as unknown as SystemVariableService,
-    );
+    svc = mockService(SystemVariableService);
+    controller = new SystemVariableController(svc);
   });
 
   it('listAll defaults to no name filter when the body is omitted', async () => {

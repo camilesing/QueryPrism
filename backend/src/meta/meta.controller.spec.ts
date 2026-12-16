@@ -8,26 +8,21 @@ import { MetaController } from './meta.controller';
 import { SemanticImportService } from '../semantic/semantic-import.service';
 import { MetricImportService } from '../semantic/metric-import.service';
 import { RegressionService } from '../regression/regression.service';
+import { mockService, type ServiceMock } from '../testing/service-mock';
 
 describe('MetaController', () => {
   let importService: { importJson: jest.Mock };
-  let metricImportService: {
-    importJsonMetrics: jest.Mock;
-    importJsonStandards: jest.Mock;
-  };
+  let metricImportService: ServiceMock<MetricImportService>;
   let regressionService: { startApiRun: jest.Mock };
   let controller: MetaController;
 
   beforeEach(() => {
     importService = { importJson: jest.fn() };
-    metricImportService = {
-      importJsonMetrics: jest.fn(),
-      importJsonStandards: jest.fn(),
-    };
+    metricImportService = mockService(MetricImportService);
     regressionService = { startApiRun: jest.fn() };
     controller = new MetaController(
       importService as unknown as SemanticImportService,
-      metricImportService as unknown as MetricImportService,
+      metricImportService,
       regressionService as unknown as RegressionService,
     );
   });

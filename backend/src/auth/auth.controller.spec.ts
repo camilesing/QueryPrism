@@ -4,22 +4,15 @@
 // logout are straight delegation. Credential checks live in the service spec.
 import { AuthController } from './auth.controller';
 import { AuthService } from './auth.service';
+import { mockService, type ServiceMock } from '../testing/service-mock';
 
 describe('AuthController', () => {
-  let authService: {
-    login: jest.Mock;
-    changePwd: jest.Mock;
-    logout: jest.Mock;
-  };
+  let authService: ServiceMock<AuthService>;
   let controller: AuthController;
 
   beforeEach(() => {
-    authService = {
-      login: jest.fn(),
-      changePwd: jest.fn(),
-      logout: jest.fn(),
-    };
-    controller = new AuthController(authService as unknown as AuthService);
+    authService = mockService(AuthService);
+    controller = new AuthController(authService);
   });
 
   it('login maps the internal token pair to the frontend snake shape', async () => {

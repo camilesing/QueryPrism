@@ -11,6 +11,7 @@ import { BadRequestException } from '@nestjs/common';
 import { CustomPromptController } from './custom-prompt.controller';
 import { CustomPromptService } from './custom-prompt.service';
 import { SYSTEMLOG_KEY } from '../audit/system-log.decorator';
+import { mockService, type ServiceMock } from '../testing/service-mock';
 
 const XLSX_TYPE =
   'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
@@ -23,28 +24,12 @@ function mkRes() {
 }
 
 describe('CustomPromptController', () => {
-  let service: {
-    getTemplate: jest.Mock;
-    upsert: jest.Mock;
-    remove: jest.Mock;
-    page: jest.Mock;
-    exportAll: jest.Mock;
-    importExcel: jest.Mock;
-  };
+  let service: ServiceMock<CustomPromptService>;
   let controller: CustomPromptController;
 
   beforeEach(() => {
-    service = {
-      getTemplate: jest.fn(),
-      upsert: jest.fn(),
-      remove: jest.fn(),
-      page: jest.fn(),
-      exportAll: jest.fn(),
-      importExcel: jest.fn(),
-    };
-    controller = new CustomPromptController(
-      service as unknown as CustomPromptService,
-    );
+    service = mockService(CustomPromptService);
+    controller = new CustomPromptController(service);
   });
 
   it('template sends the template blob with attachment headers', async () => {

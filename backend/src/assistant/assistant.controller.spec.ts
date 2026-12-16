@@ -12,6 +12,7 @@ import { AssistantService } from './assistant.service';
 import { AssistantFileService } from './assistant-file.service';
 import { SYSTEMLOG_KEY } from '../audit/system-log.decorator';
 import type { Assistant } from '@prisma/client';
+import { mockService, type ServiceMock } from '../testing/service-mock';
 
 function row(overrides: Partial<Assistant> = {}): Assistant {
   return {
@@ -34,31 +35,15 @@ function row(overrides: Partial<Assistant> = {}): Assistant {
 }
 
 describe('AssistantController', () => {
-  let assistantService: {
-    list: jest.Mock;
-    listAdvancedApplications: jest.Mock;
-    listRuntimeDatasources: jest.Mock;
-    create: jest.Mock;
-    update: jest.Mock;
-    remove: jest.Mock;
-    updateUi: jest.Mock;
-  };
+  let assistantService: ServiceMock<AssistantService>;
   let fileService: { exists: jest.Mock; pathFor: jest.Mock };
   let controller: AssistantController;
 
   beforeEach(() => {
-    assistantService = {
-      list: jest.fn(),
-      listAdvancedApplications: jest.fn(),
-      listRuntimeDatasources: jest.fn(),
-      create: jest.fn(),
-      update: jest.fn(),
-      remove: jest.fn(),
-      updateUi: jest.fn(),
-    };
+    assistantService = mockService(AssistantService);
     fileService = { exists: jest.fn(), pathFor: jest.fn() };
     controller = new AssistantController(
-      assistantService as unknown as AssistantService,
+      assistantService,
       fileService as unknown as AssistantFileService,
     );
   });

@@ -7,28 +7,15 @@
 import { TableRelationController } from './table-relation.controller';
 import { DatasourceService } from './datasource.service';
 import { TableRelationCompareDto } from '../common/dtos';
+import { mockService, type ServiceMock } from '../testing/service-mock';
 
 describe('TableRelationController', () => {
-  let ds: {
-    getTableRelation: jest.Mock;
-    saveTableRelation: jest.Mock;
-    getTableRelationVersions: jest.Mock;
-    restoreTableRelation: jest.Mock;
-    compareTableRelation: jest.Mock;
-  };
+  let ds: ServiceMock<DatasourceService>;
   let controller: TableRelationController;
 
   beforeEach(() => {
-    ds = {
-      getTableRelation: jest.fn(),
-      saveTableRelation: jest.fn(),
-      getTableRelationVersions: jest.fn(),
-      restoreTableRelation: jest.fn(),
-      compareTableRelation: jest.fn(),
-    };
-    controller = new TableRelationController(
-      ds as unknown as DatasourceService,
-    );
+    ds = mockService(DatasourceService);
+    controller = new TableRelationController(ds);
   });
 
   it('get coerces the id and delegates', async () => {

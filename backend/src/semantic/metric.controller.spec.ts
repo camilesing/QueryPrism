@@ -13,6 +13,7 @@ import { BadRequestException } from '@nestjs/common';
 import { MetricController } from './metric.controller';
 import { MetricService } from './metric.service';
 import { MetricImportService } from './metric-import.service';
+import { mockService, type ServiceMock } from '../testing/service-mock';
 
 const XLSX_TYPE =
   'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
@@ -25,34 +26,18 @@ function mkRes() {
 }
 
 describe('MetricController', () => {
-  let service: {
-    page: jest.Mock;
-    versions: jest.Mock;
-    pageRequests: jest.Mock;
-    upsert: jest.Mock;
-    reviewShared: jest.Mock;
-    remove: jest.Mock;
-    setEnabled: jest.Mock;
-  };
+  let service: ServiceMock<MetricService>;
   let importService: { exportAll: jest.Mock; importExcel: jest.Mock };
   let controller: MetricController;
 
   beforeEach(() => {
-    service = {
-      page: jest.fn(),
-      versions: jest.fn(),
-      pageRequests: jest.fn(),
-      upsert: jest.fn(),
-      reviewShared: jest.fn(),
-      remove: jest.fn(),
-      setEnabled: jest.fn(),
-    };
+    service = mockService(MetricService);
     importService = {
       exportAll: jest.fn(),
       importExcel: jest.fn(),
     };
     controller = new MetricController(
-      service as unknown as MetricService,
+      service,
       importService as unknown as MetricImportService,
     );
   });

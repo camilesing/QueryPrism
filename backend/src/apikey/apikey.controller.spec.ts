@@ -4,29 +4,16 @@
 // service spec; here we assert the wiring and the `+id` coercion.
 import { ApiKeyController } from './apikey.controller';
 import { ApiKeyService } from './apikey.service';
+import { mockService, type ServiceMock } from '../testing/service-mock';
 
 describe('ApiKeyController', () => {
-  let apiKeyService: {
-    findAll: jest.Mock;
-    revealSecret: jest.Mock;
-    create: jest.Mock;
-    updateStatus: jest.Mock;
-    remove: jest.Mock;
-  };
+  let apiKeyService: ServiceMock<ApiKeyService>;
   let controller: ApiKeyController;
   const user = { id: 5, account: 'alice', oid: 1 };
 
   beforeEach(() => {
-    apiKeyService = {
-      findAll: jest.fn(),
-      revealSecret: jest.fn(),
-      create: jest.fn(),
-      updateStatus: jest.fn(),
-      remove: jest.fn(),
-    };
-    controller = new ApiKeyController(
-      apiKeyService as unknown as ApiKeyService,
-    );
+    apiKeyService = mockService(ApiKeyService);
+    controller = new ApiKeyController(apiKeyService);
   });
 
   it('findAll is scoped to the current user id', async () => {

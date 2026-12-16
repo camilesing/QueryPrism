@@ -8,34 +8,15 @@
 // maps the 'true'/'false' path string; run forwards `{actor_uid}`.
 import { RegressionController } from './regression.controller';
 import { RegressionService } from './regression.service';
+import { mockService, type ServiceMock } from '../testing/service-mock';
 
 describe('RegressionController', () => {
-  let service: {
-    pageCases: jest.Mock;
-    upsertCase: jest.Mock;
-    removeCase: jest.Mock;
-    setCaseEnabled: jest.Mock;
-    startRun: jest.Mock;
-    listRuns: jest.Mock;
-    runDetail: jest.Mock;
-    promote: jest.Mock;
-  };
+  let service: ServiceMock<RegressionService>;
   let controller: RegressionController;
 
   beforeEach(() => {
-    service = {
-      pageCases: jest.fn(),
-      upsertCase: jest.fn(),
-      removeCase: jest.fn(),
-      setCaseEnabled: jest.fn(),
-      startRun: jest.fn(),
-      listRuns: jest.fn(),
-      runDetail: jest.fn(),
-      promote: jest.fn(),
-    };
-    controller = new RegressionController(
-      service as unknown as RegressionService,
-    );
+    service = mockService(RegressionService);
+    controller = new RegressionController(service);
   });
 
   it('listCases forwards oid + datasource filter + clamped pager', async () => {

@@ -12,6 +12,7 @@ import { BadRequestException } from '@nestjs/common';
 import { SemanticController } from './semantic.controller';
 import { SemanticService } from './semantic.service';
 import { SemanticImportService } from './semantic-import.service';
+import { mockService, type ServiceMock } from '../testing/service-mock';
 
 const XLSX_TYPE =
   'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
@@ -24,36 +25,18 @@ function mkRes() {
 }
 
 describe('SemanticController', () => {
-  let service: {
-    page: jest.Mock;
-    pageRequests: jest.Mock;
-    versions: jest.Mock;
-    upsert: jest.Mock;
-    review: jest.Mock;
-    remove: jest.Mock;
-    setEnabled: jest.Mock;
-    collectEnums: jest.Mock;
-  };
+  let service: ServiceMock<SemanticService>;
   let importService: { exportAll: jest.Mock; importExcel: jest.Mock };
   let controller: SemanticController;
 
   beforeEach(() => {
-    service = {
-      page: jest.fn(),
-      pageRequests: jest.fn(),
-      versions: jest.fn(),
-      upsert: jest.fn(),
-      review: jest.fn(),
-      remove: jest.fn(),
-      setEnabled: jest.fn(),
-      collectEnums: jest.fn(),
-    };
+    service = mockService(SemanticService);
     importService = {
       exportAll: jest.fn(),
       importExcel: jest.fn(),
     };
     controller = new SemanticController(
-      service as unknown as SemanticService,
+      service,
       importService as unknown as SemanticImportService,
     );
   });

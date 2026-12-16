@@ -6,6 +6,7 @@
 import type { McpIntegration } from '@prisma/client';
 import { McpIntegrationController } from './mcp-integration.controller';
 import { McpIntegrationService } from './mcp-integration.service';
+import { mockService, type ServiceMock } from '../testing/service-mock';
 
 function row(overrides: Partial<McpIntegration> = {}): McpIntegration {
   return {
@@ -25,28 +26,12 @@ function row(overrides: Partial<McpIntegration> = {}): McpIntegration {
 }
 
 describe('McpIntegrationController', () => {
-  let service: {
-    list: jest.Mock;
-    create: jest.Mock;
-    update: jest.Mock;
-    remove: jest.Mock;
-    revealToken: jest.Mock;
-    rotateToken: jest.Mock;
-  };
+  let service: ServiceMock<McpIntegrationService>;
   let controller: McpIntegrationController;
 
   beforeEach(() => {
-    service = {
-      list: jest.fn(),
-      create: jest.fn(),
-      update: jest.fn(),
-      remove: jest.fn(),
-      revealToken: jest.fn(),
-      rotateToken: jest.fn(),
-    };
-    controller = new McpIntegrationController(
-      service as unknown as McpIntegrationService,
-    );
+    service = mockService(McpIntegrationService);
+    controller = new McpIntegrationController(service);
   });
 
   it('list maps rows to snake shape with an empty token', async () => {

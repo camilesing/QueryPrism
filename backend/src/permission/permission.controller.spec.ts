@@ -4,24 +4,15 @@
 // Prisma cascades live in permission.service.spec.
 import { PermissionController } from './permission.controller';
 import { PermissionService } from './permission.service';
+import { mockService, type ServiceMock } from '../testing/service-mock';
 
 describe('PermissionController', () => {
-  let permissionService: {
-    list: jest.Mock;
-    save: jest.Mock;
-    remove: jest.Mock;
-  };
+  let permissionService: ServiceMock<PermissionService>;
   let controller: PermissionController;
 
   beforeEach(() => {
-    permissionService = {
-      list: jest.fn(),
-      save: jest.fn(),
-      remove: jest.fn(),
-    };
-    controller = new PermissionController(
-      permissionService as unknown as PermissionService,
-    );
+    permissionService = mockService(PermissionService);
+    controller = new PermissionController(permissionService);
   });
 
   it('list delegates to the service', async () => {

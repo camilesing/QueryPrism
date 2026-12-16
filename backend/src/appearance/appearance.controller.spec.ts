@@ -5,28 +5,15 @@
 import { AppearanceController } from './appearance.controller';
 import { AppearanceService } from './appearance.service';
 import type { Response } from 'express';
+import { mockService, type ServiceMock } from '../testing/service-mock';
 
 describe('AppearanceController', () => {
-  let appearanceService: {
-    getUi: jest.Mock;
-    exists: jest.Mock;
-    pathFor: jest.Mock;
-    mediaType: jest.Mock;
-    save: jest.Mock;
-  };
+  let appearanceService: ServiceMock<AppearanceService>;
   let controller: AppearanceController;
 
   beforeEach(() => {
-    appearanceService = {
-      getUi: jest.fn(),
-      exists: jest.fn(),
-      pathFor: jest.fn(),
-      mediaType: jest.fn(),
-      save: jest.fn(),
-    };
-    controller = new AppearanceController(
-      appearanceService as unknown as AppearanceService,
-    );
+    appearanceService = mockService(AppearanceService);
+    controller = new AppearanceController(appearanceService);
   });
 
   it('getUi delegates to the service', async () => {

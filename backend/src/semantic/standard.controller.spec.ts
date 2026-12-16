@@ -5,28 +5,15 @@
 // integers, and the enable flag accepts both 'true' and '1' spellings.
 import { StandardController } from './standard.controller';
 import { DataStandardService } from './standard.service';
+import { mockService, type ServiceMock } from '../testing/service-mock';
 
 describe('StandardController', () => {
-  let service: {
-    page: jest.Mock;
-    versions: jest.Mock;
-    upsert: jest.Mock;
-    remove: jest.Mock;
-    setEnabled: jest.Mock;
-  };
+  let service: ServiceMock<DataStandardService>;
   let controller: StandardController;
 
   beforeEach(() => {
-    service = {
-      page: jest.fn(),
-      versions: jest.fn(),
-      upsert: jest.fn(),
-      remove: jest.fn(),
-      setEnabled: jest.fn(),
-    };
-    controller = new StandardController(
-      service as unknown as DataStandardService,
-    );
+    service = mockService(DataStandardService);
+    controller = new StandardController(service);
   });
 
   it('page forwards kind, pager and the optional filters', async () => {

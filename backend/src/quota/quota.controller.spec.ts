@@ -4,22 +4,15 @@
 // subject's sentinel). Budget math and reservation live in quota specs.
 import { QuotaController } from './quota.controller';
 import { QuotaService } from './quota.service';
+import { mockService, type ServiceMock } from '../testing/service-mock';
 
 describe('QuotaController', () => {
-  let quota: {
-    overview: jest.Mock;
-    upsertBudget: jest.Mock;
-    removeBudget: jest.Mock;
-  };
+  let quota: ServiceMock<QuotaService>;
   let controller: QuotaController;
 
   beforeEach(() => {
-    quota = {
-      overview: jest.fn(),
-      upsertBudget: jest.fn(),
-      removeBudget: jest.fn(),
-    };
-    controller = new QuotaController(quota as unknown as QuotaService);
+    quota = mockService(QuotaService);
+    controller = new QuotaController(quota);
   });
 
   it('overview is scoped to the caller oid', async () => {

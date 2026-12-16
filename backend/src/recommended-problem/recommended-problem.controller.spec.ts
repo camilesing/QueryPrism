@@ -4,24 +4,15 @@
 // service spec.
 import { RecommendedProblemController } from './recommended-problem.controller';
 import { RecommendedProblemService } from './recommended-problem.service';
+import { mockService, type ServiceMock } from '../testing/service-mock';
 
 describe('RecommendedProblemController', () => {
-  let recommendedProblemService: {
-    listByDatasource: jest.Mock;
-    getBase: jest.Mock;
-    save: jest.Mock;
-  };
+  let recommendedProblemService: ServiceMock<RecommendedProblemService>;
   let controller: RecommendedProblemController;
 
   beforeEach(() => {
-    recommendedProblemService = {
-      listByDatasource: jest.fn(),
-      getBase: jest.fn(),
-      save: jest.fn(),
-    };
-    controller = new RecommendedProblemController(
-      recommendedProblemService as unknown as RecommendedProblemService,
-    );
+    recommendedProblemService = mockService(RecommendedProblemService);
+    controller = new RecommendedProblemController(recommendedProblemService);
   });
 
   it('listByDatasource forwards the parsed datasource id', async () => {

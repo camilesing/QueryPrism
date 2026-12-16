@@ -17,6 +17,7 @@ import type {
   FieldRow,
   TableRow,
 } from './datasource-snake-mapper';
+import { mockService, type ServiceMock } from '../testing/service-mock';
 
 const T0 = new Date('2026-01-02T03:04:05.678Z');
 
@@ -62,11 +63,7 @@ const fieldRow: FieldRow = {
 
 describe('DatasourceController', () => {
   let ds: Record<string, jest.Mock>;
-  let excelStore: {
-    receive: jest.Mock;
-    importWholeFile: jest.Mock;
-    importToDb: jest.Mock;
-  };
+  let excelStore: ServiceMock<ExcelStoreService>;
   let controller: DatasourceController;
 
   beforeEach(() => {
@@ -93,14 +90,10 @@ describe('DatasourceController', () => {
       execSql: jest.fn(),
       exportDsSchema: jest.fn(),
     };
-    excelStore = {
-      receive: jest.fn(),
-      importWholeFile: jest.fn(),
-      importToDb: jest.fn(),
-    };
+    excelStore = mockService(ExcelStoreService);
     controller = new DatasourceController(
       ds as unknown as DatasourceService,
-      excelStore as unknown as ExcelStoreService,
+      excelStore,
     );
   });
 
