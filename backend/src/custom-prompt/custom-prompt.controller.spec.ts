@@ -10,8 +10,6 @@ import type { Response } from 'express';
 import { BadRequestException } from '@nestjs/common';
 import { CustomPromptController } from './custom-prompt.controller';
 import { CustomPromptService } from './custom-prompt.service';
-import { setI18n } from '../common/i18n/translate';
-import { createTestI18n } from '../common/i18n/test-i18n';
 import { SYSTEMLOG_KEY } from '../audit/system-log.decorator';
 
 const XLSX_TYPE =
@@ -36,7 +34,6 @@ describe('CustomPromptController', () => {
   let controller: CustomPromptController;
 
   beforeEach(() => {
-    setI18n(createTestI18n());
     service = {
       getTemplate: jest.fn(),
       upsert: jest.fn(),

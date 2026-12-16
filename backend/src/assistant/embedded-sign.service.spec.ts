@@ -18,14 +18,14 @@
 import * as crypto from 'node:crypto';
 import { UnauthorizedException } from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
-import { ConfigService } from '@nestjs/config';
 import {
   EmbeddedSignService,
   signEnvelope,
   getOriginFromReferer,
   type SignPayload,
 } from './embedded-sign.service';
-import { PrismaService } from '../database/prisma.service';
+import { asPrisma, createPrismaMock } from '../testing/prisma-mock';
+import { configFrom } from '../testing/config-mock';
 
 const SECRET = 'test-embedded-sign-secret';
 
@@ -53,18 +53,12 @@ function makeService() {
   const jwtService = {
     signAsync: jest.fn().mockResolvedValue('assistant-jwt'),
   };
-  const config = {
-    get: jest.fn((k: string) =>
-      k === 'embeddedSign.secret' ? SECRET : undefined,
-    ),
-  };
-  const prisma = {
-    assistant: { findFirst: jest.fn() },
-  };
+  const config = configFrom({ 'embeddedSign.secret': SECRET });
+  const prisma = createPrismaMock({ assistant: ['findFirst'] });
   const service = new EmbeddedSignService(
-    prisma as unknown as PrismaService,
+    asPrisma(prisma),
     jwtService as unknown as JwtService,
-    config as unknown as ConfigService,
+    config,
   );
   return { service, jwtService, config, prisma };
 }
@@ -495,11 +489,11 @@ describe('EmbeddedSignService — residual arms (coverage tail)', () => {
   describe('secret fallback', () => {
     it('falls back to EMBEDDED_SIGN_DEV_SECRET when config has no key', () => {
       const jwtService = { signAsync: jest.fn().mockResolvedValue('t') };
-      const config = { get: jest.fn(() => undefined) };
+      const config = configFrom({});
       const service = new EmbeddedSignService(
-        {} as unknown as PrismaService,
+        asPrisma({}),
         jwtService as unknown as JwtService,
-        config as unknown as ConfigService,
+        config,
       );
       const sign = signEnvelope(validPayload(), EMBEDDED_SIGN_DEV_SECRET);
       expect(() =>

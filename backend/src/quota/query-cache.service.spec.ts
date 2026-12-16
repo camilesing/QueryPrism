@@ -7,29 +7,25 @@
 //     swallowed (best-effort — the caller already holds the fresh result).
 import { Test } from '@nestjs/testing';
 import { PrismaService } from '../database/prisma.service';
+import { createPrismaMock } from '../testing/prisma-mock';
 import { QueryCacheService } from './query-cache.service';
 import type { QueryResult } from '../datasource/db-connector/db-connector.interface';
 
+function makePrisma() {
+  const prisma = createPrismaMock({
+    systemVariable: ['findUnique', 'upsert'],
+    queryCacheEntry: ['findUnique', 'upsert', 'deleteMany'],
+  });
+  prisma.queryCacheEntry.deleteMany.mockResolvedValue({ count: 0 });
+  return prisma;
+}
+
 describe('QueryCacheService', () => {
   let service: QueryCacheService;
-  let prisma: {
-    systemVariable: { findUnique: jest.Mock; upsert: jest.Mock };
-    queryCacheEntry: {
-      findUnique: jest.Mock;
-      upsert: jest.Mock;
-      deleteMany: jest.Mock;
-    };
-  };
+  let prisma: ReturnType<typeof makePrisma>;
 
   beforeEach(async () => {
-    prisma = {
-      systemVariable: { findUnique: jest.fn(), upsert: jest.fn() },
-      queryCacheEntry: {
-        findUnique: jest.fn(),
-        upsert: jest.fn(),
-        deleteMany: jest.fn().mockResolvedValue({ count: 0 }),
-      },
-    };
+    prisma = makePrisma();
     const module = await Test.createTestingModule({
       providers: [
         QueryCacheService,

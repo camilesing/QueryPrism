@@ -10,18 +10,11 @@ import { AppModule } from './../src/app.module';
 import { PrismaService } from './../src/database/prisma.service';
 import { GeneratorService } from './../src/llm/generator.service';
 import type { AiModelQuestion } from './../src/llm/ai-question';
+import { TOKEN_HEADER, type ApiEnvelope } from './helpers/e2e-app';
 
-const TOKEN_HEADER = 'X-QUERYPRISM-TOKEN';
 const OUTSIDER_PWD = 'Outsider@1234';
 const RESTYLE_ANSWER =
   '{"type":"line","title":"销量趋势","style":{"palette":["#2563eb"],"label":{"enabled":true}}}';
-
-interface ApiEnvelope<T = unknown> {
-  success: boolean;
-  code: number;
-  msg: string;
-  data: T;
-}
 
 interface PresetSnake {
   id: number;

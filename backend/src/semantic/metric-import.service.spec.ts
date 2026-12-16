@@ -3,15 +3,11 @@
 // by_scope summary.
 import ExcelJS from 'exceljs';
 import { requestContextStorage } from '../common/context/request-context';
-import { setI18n } from '../common/i18n/translate';
-import { createTestI18n } from '../common/i18n/test-i18n';
 import {
   MetricImportService,
   type MetricImportRow,
   type StandardImportRow,
 } from './metric-import.service';
-
-setI18n(createTestI18n());
 
 function withUser<T>(
   user: { id: number; oid: number; weight?: number },

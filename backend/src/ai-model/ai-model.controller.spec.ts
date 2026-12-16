@@ -14,8 +14,6 @@ import { AiModelController } from './ai-model.controller';
 import { AiModelService } from './ai-model.service';
 import { SYSTEMLOG_KEY } from '../audit/system-log.decorator';
 import type { LogConfig } from '../audit/log-config.interface';
-import { setI18n } from '../common/i18n/translate';
-import { createTestI18n } from '../common/i18n/test-i18n';
 
 const T0 = new Date('2026-03-04T05:06:07.890Z');
 
@@ -92,7 +90,6 @@ describe('AiModelController', () => {
   let controller: AiModelController;
 
   beforeEach(() => {
-    setI18n(createTestI18n());
     service = {
       findAll: jest.fn(),
       findDefault: jest.fn(),

@@ -5,6 +5,8 @@
 import { NotFoundException } from '@nestjs/common';
 import { decrypt, encrypt } from '../common/utils/aes';
 import { ApiKeyService } from './apikey.service';
+import { asPrisma, createPrismaMock } from '../testing/prisma-mock';
+import { configFrom } from '../testing/config-mock';
 
 const AES_KEY = 'unit-test-aes-key';
 
@@ -20,20 +22,12 @@ function makeRow(id: number, secretPlain: string, uid = 7) {
 }
 
 function makeService(rows: ReturnType<typeof makeRow>[]) {
-  const prisma = {
-    apiKey: {
-      findMany: jest.fn().mockResolvedValue(rows),
-      findFirst: jest.fn(),
-      count: jest.fn(),
-      create: jest.fn(),
-      update: jest.fn(),
-      delete: jest.fn(),
-    },
-  };
-  const config = {
-    get: (k: string) => (k === 'aes.key' ? AES_KEY : undefined),
-  };
-  const service = new ApiKeyService(prisma as never, config as never);
+  const prisma = createPrismaMock({
+    apiKey: ['findMany', 'findFirst', 'count', 'create', 'update', 'delete'],
+  });
+  prisma.apiKey.findMany.mockResolvedValue(rows);
+  const config = configFrom({ 'aes.key': AES_KEY });
+  const service = new ApiKeyService(asPrisma(prisma), config);
   return { service, prisma };
 }
 

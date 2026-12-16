@@ -15,6 +15,7 @@ import {
 } from './clarify-pause';
 import type { ClarifyOption } from './prompt-rounds';
 import type { DomainViolation } from './sql-filter-domain-verify';
+import { asPrisma, createPrismaMockWithTx } from '../testing/prisma-mock';
 
 const V: DomainViolation = {
   table: 'users',
@@ -124,18 +125,15 @@ describe('clarify-pause · confirmed filters', () => {
 
 describe('clarify-pause · commitClarifyPause', () => {
   it('increments the round and persists the payload with the token in one transaction', async () => {
-    const tx = {
-      chatRecord: {
-        update: jest
-          .fn()
-          .mockResolvedValueOnce({ clarifyRound: 3 })
-          .mockResolvedValueOnce({}),
-      },
-    };
-    const prisma = {
-      $transaction: jest.fn((fn: (t: typeof tx) => Promise<unknown>) => fn(tx)),
-    } as never;
-    const out = await commitClarifyPause(prisma, 7, {
+    // The transaction callback receives its own client (tx).
+    const { prisma, tx } = createPrismaMockWithTx(
+      {},
+      { chatRecord: ['update'] },
+    );
+    tx.chatRecord.update
+      .mockResolvedValueOnce({ clarifyRound: 3 })
+      .mockResolvedValueOnce({});
+    const out = await commitClarifyPause(asPrisma(prisma), 7, {
       kind: 'values',
       question: 'q',
     });

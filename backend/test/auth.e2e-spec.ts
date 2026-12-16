@@ -4,20 +4,14 @@
 //   backend receives plaintext). Resolves to {access_token, token_type,
 //   platform_info} (frontend UserStore.login reads `res.access_token`).
 // - Error bodies are plain strings (§60); success envelope is {code:0,msg,data}.
-import { Test, TestingModule } from '@nestjs/testing';
 import { INestApplication } from '@nestjs/common';
 import request from 'supertest';
 import { App } from 'supertest/types';
-import { AppModule } from './../src/app.module';
-
-const TOKEN_HEADER = 'X-QUERYPRISM-TOKEN';
-
-interface ApiEnvelope<T = unknown> {
-  success: boolean;
-  code: number;
-  msg: string;
-  data: T;
-}
+import {
+  TOKEN_HEADER,
+  bootstrapApp,
+  type ApiEnvelope,
+} from './helpers/e2e-app';
 
 interface LoginData {
   access_token: string;
@@ -44,12 +38,7 @@ describe('Auth flow (e2e)', () => {
   let app: INestApplication<App>;
 
   beforeAll(async () => {
-    const moduleFixture: TestingModule = await Test.createTestingModule({
-      imports: [AppModule],
-    }).compile();
-    app = moduleFixture.createNestApplication();
-    app.setGlobalPrefix('api/v1');
-    await app.init();
+    app = await bootstrapApp();
   });
 
   afterAll(async () => {

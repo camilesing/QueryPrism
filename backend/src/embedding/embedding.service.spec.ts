@@ -2,7 +2,7 @@
 // + a model download, so it's left untested here; we cover the openai path
 // (mocked) and the not-configured degradation that lets recall fall back to
 // ILIKE.
-import { ConfigService } from '@nestjs/config';
+import { configFrom } from '../testing/config-mock';
 
 jest.mock('@langchain/openai', () => {
   const embedQuery = jest.fn();
@@ -25,12 +25,6 @@ function embedMocks() {
   return mod.__embedMocks;
 }
 
-function makeConfig(values: Record<string, unknown>): ConfigService {
-  return {
-    get: <K extends string>(key: K) => values[key],
-  } as unknown as ConfigService;
-}
-
 import { EmbeddingService } from './embedding.service';
 
 describe('EmbeddingService', () => {
@@ -40,7 +34,7 @@ describe('EmbeddingService', () => {
 
   it('is not available when openai provider has no apiKey', () => {
     const svc = new EmbeddingService(
-      makeConfig({
+      configFrom({
         'embedding.provider': 'openai',
         'embedding.apiKey': '',
       }),
@@ -50,7 +44,7 @@ describe('EmbeddingService', () => {
 
   it('is available when openai provider has an apiKey', () => {
     const svc = new EmbeddingService(
-      makeConfig({
+      configFrom({
         'embedding.provider': 'openai',
         'embedding.apiKey': 'sk-test',
       }),
@@ -60,14 +54,14 @@ describe('EmbeddingService', () => {
 
   it('is always available for the local provider (model downloads on use)', () => {
     const svc = new EmbeddingService(
-      makeConfig({ 'embedding.provider': 'local' }),
+      configFrom({ 'embedding.provider': 'local' }),
     );
     expect(svc.available).toBe(true);
   });
 
   it('embed throws when not configured', async () => {
     const svc = new EmbeddingService(
-      makeConfig({
+      configFrom({
         'embedding.provider': 'openai',
         'embedding.apiKey': '',
       }),
@@ -77,7 +71,7 @@ describe('EmbeddingService', () => {
 
   it('embedBatch returns [] for an empty input without calling the client', async () => {
     const svc = new EmbeddingService(
-      makeConfig({
+      configFrom({
         'embedding.provider': 'openai',
         'embedding.apiKey': 'sk-test',
       }),
@@ -90,7 +84,7 @@ describe('EmbeddingService', () => {
     const mocks = embedMocks();
     mocks.embedQuery.mockResolvedValue([0.1, 0.2, 0.3]);
     const svc = new EmbeddingService(
-      makeConfig({
+      configFrom({
         'embedding.provider': 'openai',
         'embedding.apiKey': 'sk-test',
         'embedding.model': 'text-embedding-3-small',
@@ -109,7 +103,7 @@ describe('EmbeddingService', () => {
       [0.3, 0.4],
     ]);
     const svc = new EmbeddingService(
-      makeConfig({
+      configFrom({
         'embedding.provider': 'openai',
         'embedding.apiKey': 'sk-test',
       }),
@@ -131,7 +125,7 @@ function localService(
   pipe: (text: string, opts: unknown) => Promise<{ data: Float32Array }>,
 ) {
   const svc = new EmbeddingService(
-    makeConfig({
+    configFrom({
       'embedding.provider': 'local',
       'embedding.localModel': 'Xenova/test-model',
     }),
@@ -148,7 +142,7 @@ describe('EmbeddingService residual arms', () => {
 
   it('defaults the provider to openai when config has none', async () => {
     const svc = new EmbeddingService(
-      makeConfig({ 'embedding.apiKey': 'sk-x' }),
+      configFrom({ 'embedding.apiKey': 'sk-x' }),
     );
     expect(svc.available).toBe(true);
     const mocks = embedMocks();
@@ -158,7 +152,7 @@ describe('EmbeddingService residual arms', () => {
 
   it('embedBatch throws when not configured', async () => {
     const svc = new EmbeddingService(
-      makeConfig({ 'embedding.provider': 'openai', 'embedding.apiKey': '' }),
+      configFrom({ 'embedding.provider': 'openai', 'embedding.apiKey': '' }),
     );
     await expect(svc.embedBatch(['a'])).rejects.toThrow('not configured');
   });
@@ -171,7 +165,7 @@ describe('EmbeddingService residual arms', () => {
       OpenAIEmbeddings: jest.Mock;
     };
     const svc = new EmbeddingService(
-      makeConfig({ 'embedding.provider': 'openai', 'embedding.apiKey': 'sk' }),
+      configFrom({ 'embedding.provider': 'openai', 'embedding.apiKey': 'sk' }),
     );
     await svc.embed('one');
     await svc.embed('two');

@@ -14,22 +14,10 @@ import type {
   ChatSseEventType,
 } from '../chat/chat-sse-event';
 import { collectPipeline } from './pipeline-collector';
+import { asyncFrom } from '../testing/async-iterable';
 
-// Object-style async iterable (decision §15) — mirrors the chat.service.spec
-// asyncFrom so we can feed a fake runPipeline to the collector.
-function asyncFrom<T>(items: readonly T[]): AsyncIterable<T> {
-  return {
-    [Symbol.asyncIterator]: (): AsyncIterator<T> => {
-      let i = 0;
-      return {
-        next: () =>
-          i >= items.length
-            ? Promise.resolve({ done: true as const, value: undefined })
-            : Promise.resolve({ done: false as const, value: items[i++] }),
-      };
-    },
-  };
-}
+// asyncFrom (shared object-style async iterable, decision §15) feeds a fake
+// runPipeline to the collector.
 
 function ev<K extends ChatSseEventType>(
   type: K,

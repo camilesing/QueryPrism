@@ -4,22 +4,17 @@
 // it, a record of another workspace is a 404 that writes nothing, an invalid
 // rating is refused by the DTO and a missing token is a 401. The chat and its
 // records are seeded directly (no LLM run is needed to vote).
-import { Test, TestingModule } from '@nestjs/testing';
 import { INestApplication } from '@nestjs/common';
 import request from 'supertest';
 import { App } from 'supertest/types';
-import { AppModule } from './../src/app.module';
 import { PrismaService } from './../src/database/prisma.service';
+import {
+  TOKEN_HEADER,
+  bootstrapApp,
+  type ApiEnvelope,
+} from './helpers/e2e-app';
 
-const TOKEN_HEADER = 'X-QUERYPRISM-TOKEN';
 const OUTSIDER_PWD = 'Outsider@1234';
-
-interface ApiEnvelope<T = unknown> {
-  success: boolean;
-  code: number;
-  msg: string;
-  data: T;
-}
 
 interface FeedbackView {
   up: number;
@@ -38,12 +33,7 @@ describe('Chat feedback (e2e)', () => {
   let chatId: number;
 
   beforeAll(async () => {
-    const moduleFixture: TestingModule = await Test.createTestingModule({
-      imports: [AppModule],
-    }).compile();
-    app = moduleFixture.createNestApplication();
-    app.setGlobalPrefix('api/v1');
-    await app.init();
+    app = await bootstrapApp();
     prisma = app.get(PrismaService);
 
     const login = await request(app.getHttpServer())

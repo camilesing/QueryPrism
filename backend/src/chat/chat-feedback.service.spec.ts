@@ -1,21 +1,22 @@
 import { ForbiddenException, NotFoundException } from '@nestjs/common';
 import { RequestContext } from '../common/context/request-context';
 import { ChatFeedbackService } from './chat-feedback.service';
+import { asPrisma, createPrismaMock } from '../testing/prisma-mock';
 
 const USER = { id: 7, account: 'ada', oid: 3, language: 'en' };
 
 function makeService(
   rows: Array<{ uid: number; rating: number; comment: string | null }> = [],
 ) {
-  const prisma = {
-    chatRecord: { findFirst: jest.fn().mockResolvedValue({ id: 100 }) },
-    chatFeedback: {
-      upsert: jest.fn().mockResolvedValue({}),
-      deleteMany: jest.fn().mockResolvedValue({ count: 1 }),
-      findMany: jest.fn().mockResolvedValue(rows),
-    },
-  };
-  return { prisma, service: new ChatFeedbackService(prisma as never) };
+  const prisma = createPrismaMock({
+    chatRecord: ['findFirst'],
+    chatFeedback: ['upsert', 'deleteMany', 'findMany'],
+  });
+  prisma.chatRecord.findFirst.mockResolvedValue({ id: 100 });
+  prisma.chatFeedback.upsert.mockResolvedValue({});
+  prisma.chatFeedback.deleteMany.mockResolvedValue({ count: 1 });
+  prisma.chatFeedback.findMany.mockResolvedValue(rows);
+  return { prisma, service: new ChatFeedbackService(asPrisma(prisma)) };
 }
 
 describe('ChatFeedbackService (item 19)', () => {

@@ -5,35 +5,15 @@
 // actor comes from the real RequestContext ALS (semantic.service.spec
 // pattern). The pure matching/rendering rules live in metric-policy.spec.
 import { BadRequestException } from '@nestjs/common';
-import { requestContextStorage } from '../common/context/request-context';
-import { setI18n } from '../common/i18n/translate';
-import { createTestI18n } from '../common/i18n/test-i18n';
+import { runAs, TEST_USERS } from '../testing/request-context';
 import { MetricService, type MetricUpsertInfo } from './metric.service';
 import { DataStandardService } from './standard.service';
 import type { MetricDef } from '@prisma/client';
 
-setI18n(createTestI18n());
-
-function withUser(
-  user: { id: number; oid: number; weight?: number; account?: string },
-  fn: () => Promise<unknown>,
-): Promise<unknown> {
-  return requestContextStorage.run(
-    {
-      user: {
-        id: user.id,
-        account: user.account ?? 'tester',
-        oid: user.oid,
-        language: 'zh-CN',
-        weight: user.weight ?? 0,
-      },
-    },
-    fn,
-  );
-}
-
-const MEMBER = { id: 7, oid: 1, weight: 0, account: 'member' };
-const WS_ADMIN = { id: 5, oid: 1, weight: 1, account: 'wsadmin' };
+// Every call runs via runAs (= uid-1 'tester' identity merged with the
+// actor); MEMBER / WS_ADMIN are the shared canonical identities.
+const MEMBER = TEST_USERS.member;
+const WS_ADMIN = TEST_USERS.wsAdmin;
 
 /** Explicit mock shape — jest.fn's inference on the self-referencing
  *  $transaction callback degrades to any, tripping the typed-lint rules. */
@@ -150,7 +130,7 @@ describe('MetricService.upsert authority routing', () => {
         ...data,
       }),
     );
-    const result = await withUser(WS_ADMIN, () => metric.upsert(ATOMIC_INFO));
+    const result = await runAs(WS_ADMIN, () => metric.upsert(ATOMIC_INFO));
     expect(result).toEqual({ applied: true, id: 11 });
     expect(prisma.metricDef.create).toHaveBeenCalledWith({
       data: expect.objectContaining({
@@ -186,7 +166,7 @@ describe('MetricService.upsert authority routing', () => {
           ...data,
         }),
       );
-    const result = await withUser(WS_ADMIN, () => metric.upsert(ATOMIC_INFO));
+    const result = await runAs(WS_ADMIN, () => metric.upsert(ATOMIC_INFO));
     expect(result).toEqual({ applied: true, id: 41 });
     expect(prisma.$transaction).toHaveBeenCalledTimes(2);
     expect(prisma.metricDef.create).toHaveBeenCalledTimes(2);
@@ -194,7 +174,7 @@ describe('MetricService.upsert authority routing', () => {
 
   it('member → WORKSPACE becomes a pending request (no direct write)', async () => {
     const { metric, prisma } = makeServices();
-    const result = await withUser(MEMBER, () => metric.upsert(ATOMIC_INFO));
+    const result = await runAs(MEMBER, () => metric.upsert(ATOMIC_INFO));
     expect(result).toEqual({ applied: false, request_id: 999 });
     expect(prisma.metricDef.create).not.toHaveBeenCalled();
     expect(prisma.semanticChangeRequest.create).toHaveBeenCalledWith({
@@ -214,12 +194,12 @@ describe('MetricService.upsert authority routing', () => {
   it('rejects bad codes and malformed/composite-invalid definitions', async () => {
     const { metric } = makeServices();
     await expect(
-      withUser(WS_ADMIN, () =>
+      runAs(WS_ADMIN, () =>
         metric.upsert({ ...ATOMIC_INFO, code: 'bad-code' }),
       ),
     ).rejects.toBeInstanceOf(BadRequestException);
     await expect(
-      withUser(WS_ADMIN, () =>
+      runAs(WS_ADMIN, () =>
         metric.upsert({
           ...ATOMIC_INFO,
           kind: 'atomic',
@@ -228,7 +208,7 @@ describe('MetricService.upsert authority routing', () => {
       ),
     ).rejects.toBeInstanceOf(BadRequestException);
     await expect(
-      withUser(WS_ADMIN, () =>
+      runAs(WS_ADMIN, () =>
         metric.upsert({
           kind: 'composite',
           scope: 'WORKSPACE',
@@ -270,7 +250,7 @@ describe('MetricService governance flow', () => {
         definition: {},
       },
     ]);
-    const result = await withUser(WS_ADMIN, () => metric.remove([1, 2]));
+    const result = await runAs(WS_ADMIN, () => metric.remove([1, 2]));
     expect(result).toEqual({ removed: 1, requested: 1 });
     expect(prisma.metricDef.delete).toHaveBeenCalledWith(
       expect.objectContaining({ where: { id: 1 } }),
@@ -309,7 +289,7 @@ describe('MetricService governance flow', () => {
         ...data,
       }),
     );
-    await withUser(WS_ADMIN, () => metric.review(55, true, 'ok'));
+    await runAs(WS_ADMIN, () => metric.review(55, true, 'ok'));
     expect(prisma.metricDef.create).toHaveBeenCalledWith({
       data: expect.objectContaining({ code: 'pay_amount', scope: 'WORKSPACE' }),
     });
@@ -338,7 +318,7 @@ describe('MetricService governance flow', () => {
     // the claim matched 0 rows: the other reviewer committed first
     prisma.semanticChangeRequest.updateMany.mockResolvedValue({ count: 0 });
     await expect(
-      withUser(WS_ADMIN, () => metric.review(55, true)),
+      runAs(WS_ADMIN, () => metric.review(55, true)),
     ).rejects.toBeInstanceOf(BadRequestException);
     expect(prisma.metricDef.create).not.toHaveBeenCalled();
     expect(prisma.metricDefVersion.create).not.toHaveBeenCalled();
@@ -348,7 +328,7 @@ describe('MetricService governance flow', () => {
     const { metric, prisma } = makeServices();
     prisma.semanticChangeRequest.findMany.mockResolvedValue([]);
     // the controller's shared inbox covers BOTH dictionaries
-    await withUser(WS_ADMIN, () =>
+    await runAs(WS_ADMIN, () =>
       metric.pageRequests('pending', 1, 10, ['metric', 'standard']),
     );
     expect(prisma.semanticChangeRequest.findMany).toHaveBeenCalledWith(
@@ -427,7 +407,7 @@ describe('MetricService.matchDefinitions', () => {
       },
     ]);
     // keywords for "母婴支付金额趋势" — the derived metric's own name
-    const r = await withUser(MEMBER, () =>
+    const r = await runAs(MEMBER, () =>
       metric.matchDefinitions(3, new Set(['母婴支付金额']), 5),
     );
     expect(r.matched).toBe(1);
@@ -441,7 +421,7 @@ describe('DataStandardService', () => {
   it('routes upsert by authority and renders naming rules at runtime', async () => {
     const { standard, prisma } = makeServices();
     // member proposes a naming entry
-    const result = await withUser(MEMBER, () =>
+    const result = await runAs(MEMBER, () =>
       standard.upsert({
         kind: 'naming',
         scope: 'WORKSPACE',
@@ -474,13 +454,13 @@ describe('DataStandardService', () => {
       },
     ]);
     // runtime: the naming dictionary matches the extracted keyword
-    const text = await withUser(MEMBER, () =>
+    const text = await runAs(MEMBER, () =>
       standard.namingTemplateFor(new Set(['年营收']), 5),
     );
     expect(text).toContain('term="年营收"');
     expect(text).toContain('standard="年度总营业额"');
     // units never render into the prompt block
-    const none = await withUser(MEMBER, () =>
+    const none = await runAs(MEMBER, () =>
       standard.namingTemplateFor(new Set(['件']), 5),
     );
     expect(none).toBe('');
@@ -489,7 +469,7 @@ describe('DataStandardService', () => {
   it('rejects a category foreign to the kind', async () => {
     const { standard } = makeServices();
     await expect(
-      withUser(WS_ADMIN, () =>
+      runAs(WS_ADMIN, () =>
         standard.upsert({
           kind: 'unit',
           scope: 'WORKSPACE',
@@ -541,14 +521,14 @@ describe('MetricService.reviewShared', () => {
     const { metric, prisma } = makeServices();
     prisma.semanticChangeRequest.findUnique.mockResolvedValue(null);
     await expect(
-      withUser(WS_ADMIN, () => metric.reviewShared(55, true)),
+      runAs(WS_ADMIN, () => metric.reviewShared(55, true)),
     ).rejects.toThrow('该变更提案不在待审批状态');
     prisma.semanticChangeRequest.findUnique.mockResolvedValue({
       entityType: 'metric',
       status: 'approved',
     });
     await expect(
-      withUser(WS_ADMIN, () => metric.reviewShared(55, true)),
+      runAs(WS_ADMIN, () => metric.reviewShared(55, true)),
     ).rejects.toThrow('该变更提案不在待审批状态');
   });
 
@@ -559,7 +539,7 @@ describe('MetricService.reviewShared', () => {
       status: 'pending',
     });
     const review = jest.spyOn(standard, 'review').mockResolvedValue();
-    await withUser(WS_ADMIN, () => metric.reviewShared(57, true, 'go'));
+    await runAs(WS_ADMIN, () => metric.reviewShared(57, true, 'go'));
     expect(review).toHaveBeenCalledWith(57, true, 'go');
   });
 
@@ -570,7 +550,7 @@ describe('MetricService.reviewShared', () => {
       status: 'pending',
     });
     const review = jest.spyOn(metric, 'review').mockResolvedValue();
-    await withUser(WS_ADMIN, () => metric.reviewShared(58, false, 'no'));
+    await runAs(WS_ADMIN, () => metric.reviewShared(58, false, 'no'));
     expect(review).toHaveBeenCalledWith(58, false, 'no');
   });
 });
@@ -589,7 +569,7 @@ describe('MetricService.page', () => {
       }),
     ]);
     prisma.table.findFirst.mockResolvedValue(null); // the binding dangles
-    const page = await withUser(WS_ADMIN, () =>
+    const page = await runAs(WS_ADMIN, () =>
       metric.page('atomic', 1, 10, { datasourceId: 3 }),
     );
     // the datasource filter drops the ds9 row, keeps the unparseable one
@@ -616,7 +596,7 @@ describe('MetricService.page', () => {
       defRow({ id: 1, code: 'pay_amount', definition: ATOMIC_DEF }),
     ]);
     prisma.table.findFirst.mockResolvedValue({ id: 99 });
-    const page = await withUser(WS_ADMIN, () => metric.page('atomic', 1, 10));
+    const page = await runAs(WS_ADMIN, () => metric.page('atomic', 1, 10));
     expect(page.data[0].table_exists).toBe(true);
   });
 
@@ -660,7 +640,7 @@ describe('MetricService.page', () => {
         definition: 'oops',
       }),
     ]);
-    const page = await withUser(WS_ADMIN, () =>
+    const page = await runAs(WS_ADMIN, () =>
       metric.page('modifier', 1, 10, { datasourceId: 3 }),
     );
     expect((page.data as Array<{ code: string }>).map((r) => r.code)).toEqual([
@@ -682,7 +662,7 @@ describe('MetricService.page', () => {
         }),
       ),
     );
-    const page = await withUser(WS_ADMIN, () =>
+    const page = await runAs(WS_ADMIN, () =>
       metric.page('period', 2, 5, { keyword: '  p1  ', scope: 'PERSONAL' }),
     );
     expect(prisma.metricDef.findMany).toHaveBeenCalledWith(
@@ -718,7 +698,7 @@ describe('MetricService.page', () => {
       'p12',
     ]);
     // a non-positive page clamps to 1
-    const first = await withUser(WS_ADMIN, () => metric.page('period', 0, 10));
+    const first = await runAs(WS_ADMIN, () => metric.page('period', 0, 10));
     expect(first.current_page).toBe(1);
   });
 });
@@ -748,7 +728,7 @@ describe('MetricService.versions', () => {
         createdAt: when,
       },
     ]);
-    const out = await withUser(WS_ADMIN, () => metric.versions(9));
+    const out = await runAs(WS_ADMIN, () => metric.versions(9));
     expect(out).toEqual([
       {
         id: 31,
@@ -778,7 +758,7 @@ describe('MetricService.versions', () => {
     prisma.metricDef.findUnique.mockResolvedValue(
       defRow({ id: 9, scope: 'WORKSPACE', oid: 2, ownerUid: null }),
     );
-    await expect(withUser(WS_ADMIN, () => metric.versions(9))).rejects.toThrow(
+    await expect(runAs(WS_ADMIN, () => metric.versions(9))).rejects.toThrow(
       '指标条目不存在',
     );
   });
@@ -788,7 +768,7 @@ describe('MetricService.validateInfo / payload mapping', () => {
   it('rejects unknown kinds and missing names', async () => {
     const { metric } = makeServices();
     await expect(
-      withUser(WS_ADMIN, () =>
+      runAs(WS_ADMIN, () =>
         metric.upsert({
           ...ATOMIC_INFO,
           kind: 'bogus' as never,
@@ -796,13 +776,13 @@ describe('MetricService.validateInfo / payload mapping', () => {
       ),
     ).rejects.toThrow('未知的指标类型');
     await expect(
-      withUser(WS_ADMIN, () => metric.upsert({ ...ATOMIC_INFO, name: '   ' })),
+      runAs(WS_ADMIN, () => metric.upsert({ ...ATOMIC_INFO, name: '   ' })),
     ).rejects.toThrow('指标编码与名称为必填');
   });
 
   it('carries trimmed aliases/description/unit and the enabled flag into proposals', async () => {
     const { metric, prisma } = makeServices();
-    await withUser(MEMBER, () =>
+    await runAs(MEMBER, () =>
       metric.upsert({
         ...ATOMIC_INFO,
         aliases: [' 支付 ', '', '付款 '],
@@ -832,7 +812,7 @@ describe('MetricService.validateInfo / payload mapping', () => {
       payload: { kind: 'atomic', code: 'pay_amount' },
     });
     await expect(
-      withUser(MEMBER, () => metric.upsert(ATOMIC_INFO)),
+      runAs(MEMBER, () => metric.upsert(ATOMIC_INFO)),
     ).rejects.toThrow('该条目已存在待审批的变更提案');
     expect(prisma.semanticChangeRequest.create).not.toHaveBeenCalled();
 
@@ -840,7 +820,7 @@ describe('MetricService.validateInfo / payload mapping', () => {
       id: 901,
       payload: { kind: 'atomic', code: 'another' },
     });
-    const ok = await withUser(MEMBER, () =>
+    const ok = await runAs(MEMBER, () =>
       metric.upsert({ ...ATOMIC_INFO, code: 'pay_amount' }),
     );
     expect(ok).toEqual({ applied: false, request_id: 999 });
@@ -857,7 +837,7 @@ describe('MetricService.validateInfo / payload mapping', () => {
       payload: null,
     });
     await expect(
-      withUser(WS_ADMIN, () => metric.review(55, true)),
+      runAs(WS_ADMIN, () => metric.review(55, true)),
     ).rejects.toThrow('变更提案的载荷格式非法');
     expect(prisma.metricDef.create).not.toHaveBeenCalled();
 
@@ -870,7 +850,7 @@ describe('MetricService.validateInfo / payload mapping', () => {
       payload: { kind: 'bogus', code: 'x', name: 'x' },
     });
     await expect(
-      withUser(WS_ADMIN, () => metric.review(55, true)),
+      runAs(WS_ADMIN, () => metric.review(55, true)),
     ).rejects.toThrow('变更提案的载荷格式非法');
     expect(prisma.metricDef.create).not.toHaveBeenCalled();
   });
@@ -899,7 +879,7 @@ describe('MetricService.validateInfo / payload mapping', () => {
         ...data,
       }),
     );
-    await withUser(WS_ADMIN, () => metric.review(55, true));
+    await runAs(WS_ADMIN, () => metric.review(55, true));
     expect(prisma.metricDef.create).toHaveBeenCalledWith({
       data: expect.objectContaining({
         kind: 'period',
@@ -930,7 +910,7 @@ describe('MetricService direct-write arms', () => {
         version: 3,
       }),
     );
-    const result = await withUser(WS_ADMIN, () =>
+    const result = await runAs(WS_ADMIN, () =>
       metric.upsert({ ...ATOMIC_INFO, aliases: ['x'] }),
     );
     expect(result).toEqual({ applied: true, id: 44 });
@@ -953,7 +933,7 @@ describe('MetricService direct-write arms', () => {
     });
 
     // an explicit enabled overrides the stored flag
-    await withUser(WS_ADMIN, () =>
+    await runAs(WS_ADMIN, () =>
       metric.upsert({ ...ATOMIC_INFO, enabled: true }),
     );
     expect(prisma.metricDef.update).toHaveBeenLastCalledWith(
@@ -979,14 +959,14 @@ describe('MetricService direct-write arms', () => {
       },
     });
     prisma.metricDef.findFirst.mockResolvedValueOnce({ id: 77 });
-    await withUser(WS_ADMIN, () => metric.review(56, true));
+    await runAs(WS_ADMIN, () => metric.review(56, true));
     expect(prisma.metricDef.delete).toHaveBeenCalledWith({
       where: { id: 77 },
     });
 
     // approving the same removal again: the row is already gone → no write
     prisma.metricDef.findFirst.mockResolvedValueOnce(null);
-    await withUser(WS_ADMIN, () => metric.review(56, true));
+    await runAs(WS_ADMIN, () => metric.review(56, true));
     expect(prisma.metricDef.delete).toHaveBeenCalledTimes(1);
   });
 
@@ -1005,7 +985,7 @@ describe('MetricService direct-write arms', () => {
         definition: { mode: 'anchor', anchor: 'ytd' },
       },
     });
-    await withUser(WS_ADMIN, () => metric.review(57, false, 'nope'));
+    await runAs(WS_ADMIN, () => metric.review(57, false, 'nope'));
     expect(prisma.semanticChangeRequest.updateMany).toHaveBeenCalledWith({
       where: { id: 57, status: 'pending' },
       data: expect.objectContaining({ status: 'rejected', reviewerUid: 5 }),
@@ -1033,7 +1013,7 @@ describe('MetricService direct-write arms', () => {
         version: 4,
       }),
     );
-    await withUser(WS_ADMIN, () => metric.setEnabled(9, false));
+    await runAs(WS_ADMIN, () => metric.setEnabled(9, false));
     expect(prisma.metricDef.update).toHaveBeenCalledWith({
       where: { id: 9 },
       data: { enabled: false, version: { increment: 1 } },
@@ -1061,14 +1041,14 @@ describe('MetricService.matchDefinitions — exact keyword matching', () => {
   it('matches an exact keyword, never a substring of one', async () => {
     const { metric, prisma } = makeServices();
     prisma.metricDef.findMany.mockResolvedValue([exactAtomic({ id: 11 })]);
-    const hit = await withUser(MEMBER, () =>
+    const hit = await runAs(MEMBER, () =>
       metric.matchDefinitions(3, new Set(['支付金额']), 5),
     );
     expect(hit).toEqual(
       expect.objectContaining({ matched: 1, atomicTableNames: ['orders'] }),
     );
     // the raw question "支付金额趋势" is NOT a keyword → nothing renders
-    const miss = await withUser(MEMBER, () =>
+    const miss = await runAs(MEMBER, () =>
       metric.matchDefinitions(3, new Set(['支付金额趋势']), 5),
     );
     expect(miss).toEqual({ text: '', atomicTableNames: [], matched: 0 });
@@ -1077,7 +1057,7 @@ describe('MetricService.matchDefinitions — exact keyword matching', () => {
   it('reads the dictionary and the time fields only — no vector stage', async () => {
     const { metric, prisma } = makeServices();
     prisma.metricDef.findMany.mockResolvedValue([exactAtomic({ id: 11 })]);
-    const r = await withUser(MEMBER, () =>
+    const r = await runAs(MEMBER, () =>
       metric.matchDefinitions(3, new Set(['支付金额']), 5),
     );
     expect(r).not.toHaveProperty('degradeReason');

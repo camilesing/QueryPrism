@@ -1,3 +1,9 @@
+// Asserts raw i18n keys on purpose (pre-bootstrap behaviour). The Jest
+// setupFiles wires the test dictionary for every spec, so opt out explicitly.
+import { setI18n } from '../common/i18n/translate';
+
+setI18n(null);
+
 // AssistantTokenGuard spec — TDD red for Phase 11F.
 //
 // Verifies the two assistant-token schemes:
@@ -14,14 +20,14 @@
 import type { ExecutionContext } from '@nestjs/common';
 import { UnauthorizedException } from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
-import { ConfigService } from '@nestjs/config';
 import { AssistantTokenGuard } from './assistant-token.guard';
 import { AssistantService } from '../assistant/assistant.service';
-import { PrismaService } from '../database/prisma.service';
 import {
   requestContextStorage,
   type RequestContextData,
 } from '../common/context/request-context';
+import { asPrisma, createPrismaMock } from '../testing/prisma-mock';
+import { configFrom } from '../testing/config-mock';
 
 function makeContext(headers: Record<string, string | undefined>): {
   ctx: ExecutionContext;
@@ -50,28 +56,26 @@ function makeGuard() {
     decode: jest.fn(),
     signAsync: jest.fn(),
   };
-  const config = {
-    get: jest.fn((k: string) => {
-      if (k === 'jwt.secret') return 'jwt-secret';
-      if (k === 'aes.key') return 'aes-key';
-      return undefined;
-    }),
-  };
+  const config = configFrom({
+    'jwt.secret': 'jwt-secret',
+    'aes.key': 'aes-key',
+  });
   const assistantService = {
     decryptAppSecret: jest.fn(),
   };
-  const prisma = {
-    assistant: { findFirst: jest.fn() },
-    user: { findUnique: jest.fn() },
-    // Embedded scheme: the asserted account's membership of the assistant's
-    // workspace. A member by default; tests narrow it with mockResolvedValue.
-    userWs: { findFirst: jest.fn().mockResolvedValue({ oid: 1 }) },
-  };
+  const prisma = createPrismaMock({
+    assistant: ['findFirst'],
+    user: ['findUnique'],
+    userWs: ['findFirst'],
+  });
+  // Embedded scheme: the asserted account's membership of the assistant's
+  // workspace. A member by default; tests narrow it with mockResolvedValue.
+  prisma.userWs.findFirst.mockResolvedValue({ oid: 1 });
   const guard = new AssistantTokenGuard(
     jwtService as unknown as JwtService,
-    config as unknown as ConfigService,
+    config,
     assistantService as unknown as AssistantService,
-    prisma as unknown as PrismaService,
+    asPrisma(prisma),
   );
   return { guard, jwtService, config, assistantService, prisma };
 }

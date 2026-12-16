@@ -25,7 +25,7 @@ export default tseslint.config(
   // Batch 7: jest globals only where tests live — the old blanket block
   // injected describe/it/expect into PRODUCTION lint scope.
   {
-    files: ['src/**/*.spec.ts', 'test/**/*.ts'],
+    files: ['src/**/*.spec.ts', 'src/testing/**/*.ts', 'test/**/*.ts'],
     languageOptions: {
       globals: {
         ...globals.jest,
@@ -97,7 +97,9 @@ export default tseslint.config(
     files: ['src/chat/chat.service.spec.ts'],
     // 7630 → 7674 (item 10): the analysis/predict tests now assert the
     // persisted consistency report and the two ChatLog updates.
-    rules: { 'max-lines': ['error', { max: 7674 }] },
+    // 7674 → 7590: asyncFrom/collect/run, the prisma mock bag, the ConfigService
+    // stub and the i18n wiring moved to src/testing (test-decoupling tier 1).
+    rules: { 'max-lines': ['error', { max: 7590 }] },
   },
   {
     files: ['src/datasource/datasource.service.ts'],
@@ -105,11 +107,27 @@ export default tseslint.config(
   },
   {
     files: ['src/datasource/datasource.service.spec.ts'],
-    rules: { 'max-lines': ['error', { max: 2572 }] },
+    // 2572 → 2509: i18n wiring, the ALS Proxy wrapper and the ConfigService
+    // stub moved to src/testing (test-decoupling tier 1).
+    rules: { 'max-lines': ['error', { max: 2509 }] },
   },
   {
     files: ['src/semantic/semantic.service.ts'],
     rules: { 'max-lines': ['error', { max: 1351 }] },
+  },
+  // Test infrastructure (src/testing) is spec-only. Guards against a
+  // production module importing a helper and shipping it in dist —
+  // tsconfig.build.json excludes the folder, so such an import would also
+  // break the build.
+  {
+    files: ['src/**/*.ts'],
+    ignores: ['src/**/*.spec.ts', 'src/testing/**/*.ts'],
+    rules: {
+      'no-restricted-imports': [
+        'error',
+        { patterns: [{ group: ['**/testing', '**/testing/*'] }] },
+      ],
+    },
   },
   // Import boundaries: lower layers must not reach upward into feature
   // modules. Verified clean at introduction (2026-12): llm→chat and

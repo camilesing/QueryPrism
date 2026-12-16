@@ -1,3 +1,9 @@
+// Asserts raw i18n keys on purpose (pre-bootstrap behaviour). The Jest
+// setupFiles wires the test dictionary for every spec, so opt out explicitly.
+import { setI18n } from '../../common/i18n/translate';
+
+setI18n(null);
+
 import { PostgresConnector } from './postgres.connector';
 
 describe('PostgresConnector.getSchemas', () => {

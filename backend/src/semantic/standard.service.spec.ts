@@ -15,14 +15,11 @@ import {
 } from '@nestjs/common';
 import type { DataStandard } from '@prisma/client';
 import { requestContextStorage } from '../common/context/request-context';
-import { setI18n } from '../common/i18n/translate';
-import { createTestI18n } from '../common/i18n/test-i18n';
+import { TEST_USERS } from '../testing/request-context';
 import {
   DataStandardService,
   type StandardUpsertInfo,
 } from './standard.service';
-
-setI18n(createTestI18n());
 
 function withUser<T>(
   user: { id: number; oid: number; weight?: number; account?: string },
@@ -43,8 +40,11 @@ function withUser<T>(
   );
 }
 
-const MEMBER = { id: 7, oid: 1, weight: 0, account: 'member' };
-const WS_ADMIN = { id: 5, oid: 1, weight: 1, account: 'wsadmin' };
+// MEMBER / WS_ADMIN are the shared canonical identities (withUser only reads
+// id / oid / weight / account and forces language 'en'); SYS_ADMIN keeps its
+// own 'root' account.
+const MEMBER = TEST_USERS.member;
+const WS_ADMIN = TEST_USERS.wsAdmin;
 const SYS_ADMIN = { id: 1, oid: 1, weight: 0, account: 'root' };
 const FOREIGN_WS_ADMIN = { id: 6, oid: 2, weight: 1, account: 'foreign' };
 

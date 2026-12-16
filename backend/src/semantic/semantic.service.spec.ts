@@ -9,38 +9,14 @@ import {
   ForbiddenException,
   NotFoundException,
 } from '@nestjs/common';
-import { requestContextStorage } from '../common/context/request-context';
-import { setI18n } from '../common/i18n/translate';
-import { createTestI18n } from '../common/i18n/test-i18n';
-import { SemanticService, type EnumCollectSummary } from './semantic.service';
-import type {
-  SemanticEntitySnake,
-  SemanticPage,
-} from './semantic-snake-mapper';
+import { runAs, TEST_USERS } from '../testing/request-context';
+import { SemanticService } from './semantic.service';
 
-setI18n(createTestI18n());
-
-function withUser(
-  user: { id: number; oid: number; weight?: number; account?: string },
-  fn: () => Promise<unknown>,
-): Promise<unknown> {
-  return requestContextStorage.run(
-    {
-      user: {
-        id: user.id,
-        account: user.account ?? 'tester',
-        oid: user.oid,
-        language: 'zh-CN',
-        weight: user.weight ?? 0,
-      },
-    },
-    fn,
-  );
-}
-
-const MEMBER = { id: 7, oid: 1, weight: 0, account: 'member' };
-const WS_ADMIN = { id: 5, oid: 1, weight: 1, account: 'wsadmin' };
-const SYS_ADMIN = { id: 1, oid: 1, weight: 0, account: 'admin' };
+// Every call runs via runAs (= uid-1 'tester' identity merged with the
+// actor); MEMBER / WS_ADMIN / SYS_ADMIN are the shared canonical identities.
+const MEMBER = TEST_USERS.member;
+const WS_ADMIN = TEST_USERS.wsAdmin;
+const SYS_ADMIN = TEST_USERS.sysAdmin;
 
 /** Explicit mock shape — jest.fn's inference on the self-referencing
  *  $transaction callback degrades to any, tripping the typed-lint rules. */
@@ -169,7 +145,7 @@ const TABLE_INFO = {
 describe('SemanticService.upsert authority routing', () => {
   it('member → WORKSPACE becomes a pending request (no direct write)', async () => {
     const { service, prisma } = makeService();
-    const result = await withUser(MEMBER, () => service.upsert(TABLE_INFO));
+    const result = await runAs(MEMBER, () => service.upsert(TABLE_INFO));
     expect(result).toEqual({ applied: false, request_id: expect.any(Number) });
     expect(prisma.tableSemantic.create).not.toHaveBeenCalled();
     expect(prisma.semanticChangeRequest.create).toHaveBeenCalledWith(
@@ -186,7 +162,7 @@ describe('SemanticService.upsert authority routing', () => {
 
   it('member → GLOBAL also becomes a request; ws admin → GLOBAL too', async () => {
     const { service, prisma } = makeService();
-    await withUser(MEMBER, () =>
+    await runAs(MEMBER, () =>
       service.upsert({ ...TABLE_INFO, scope: 'GLOBAL' }),
     );
     expect(
@@ -194,7 +170,7 @@ describe('SemanticService.upsert authority routing', () => {
     ).toBe('GLOBAL');
 
     prisma.semanticChangeRequest.create.mockClear();
-    await withUser(WS_ADMIN, () =>
+    await runAs(WS_ADMIN, () =>
       service.upsert({ ...TABLE_INFO, scope: 'GLOBAL' }),
     );
     // ws admin cannot write GLOBAL either — also a request
@@ -212,7 +188,7 @@ describe('SemanticService.upsert authority routing', () => {
         version: 1,
       }),
     );
-    const result = await withUser(WS_ADMIN, () => service.upsert(TABLE_INFO));
+    const result = await runAs(WS_ADMIN, () => service.upsert(TABLE_INFO));
     expect(result).toEqual({ applied: true, id: 11 });
     expect(prisma.tableSemantic.create).toHaveBeenCalledWith({
       data: expect.objectContaining({
@@ -243,7 +219,7 @@ describe('SemanticService.upsert authority routing', () => {
           version: 1,
         }),
       );
-    const result = await withUser(WS_ADMIN, () => service.upsert(TABLE_INFO));
+    const result = await runAs(WS_ADMIN, () => service.upsert(TABLE_INFO));
     expect(result).toEqual({ applied: true, id: 31 });
     expect(prisma.$transaction).toHaveBeenCalledTimes(2);
     expect(prisma.tableSemantic.create).toHaveBeenCalledTimes(2);
@@ -263,7 +239,7 @@ describe('SemanticService.upsert authority routing', () => {
         version: 3,
       }),
     );
-    const result = await withUser(WS_ADMIN, () =>
+    const result = await runAs(WS_ADMIN, () =>
       service.upsert({ ...TABLE_INFO, meaning: '新含义' }),
     );
     expect(result).toEqual({ applied: true, id: 12 });
@@ -289,7 +265,7 @@ describe('SemanticService.upsert authority routing', () => {
         version: 1,
       }),
     );
-    const result = await withUser(MEMBER, () =>
+    const result = await runAs(MEMBER, () =>
       service.upsert({ ...TABLE_INFO, scope: 'PERSONAL' }),
     );
     expect(result).toEqual({ applied: true, id: 21 });
@@ -322,7 +298,7 @@ describe('SemanticService.review', () => {
     const { service, prisma } = makeService();
     prisma.semanticChangeRequest.findUnique.mockResolvedValue(pendingRequest);
     await expect(
-      withUser(MEMBER, () => service.review(100, true)),
+      runAs(MEMBER, () => service.review(100, true)),
     ).rejects.toBeInstanceOf(ForbiddenException);
 
     prisma.tableSemantic.findFirst.mockResolvedValue(null);
@@ -333,7 +309,7 @@ describe('SemanticService.review', () => {
         version: 1,
       }),
     );
-    await withUser(WS_ADMIN, () => service.review(100, true));
+    await runAs(WS_ADMIN, () => service.review(100, true));
     expect(prisma.tableSemantic.create).toHaveBeenCalled();
     expect(prisma.semanticChangeRequest.updateMany).toHaveBeenCalledWith({
       where: { id: 100, status: 'pending' },
@@ -346,7 +322,7 @@ describe('SemanticService.review', () => {
     prisma.semanticChangeRequest.findUnique.mockResolvedValue(pendingRequest);
     prisma.semanticChangeRequest.updateMany.mockResolvedValue({ count: 0 });
     await expect(
-      withUser(WS_ADMIN, () => service.review(100, true)),
+      runAs(WS_ADMIN, () => service.review(100, true)),
     ).rejects.toBeInstanceOf(BadRequestException);
     expect(prisma.tableSemantic.create).not.toHaveBeenCalled();
   });
@@ -355,7 +331,7 @@ describe('SemanticService.review', () => {
     const { service, prisma } = makeService();
     prisma.semanticChangeRequest.findUnique.mockResolvedValue(pendingRequest);
     await expect(
-      withUser({ id: 9, oid: 2, weight: 1 }, () => service.review(100, true)),
+      runAs({ id: 9, oid: 2, weight: 1 }, () => service.review(100, true)),
     ).rejects.toBeInstanceOf(ForbiddenException);
   });
 
@@ -366,7 +342,7 @@ describe('SemanticService.review', () => {
       action: 'remove',
     });
     prisma.tableSemantic.findFirst.mockResolvedValue({ id: 41 });
-    await withUser(WS_ADMIN, () => service.review(100, true));
+    await runAs(WS_ADMIN, () => service.review(100, true));
     expect(prisma.tableSemantic.delete).toHaveBeenCalledWith({
       where: { id: 41 },
     });
@@ -379,7 +355,7 @@ describe('SemanticService.review', () => {
   it('reject only closes the request (no entity write)', async () => {
     const { service, prisma } = makeService();
     prisma.semanticChangeRequest.findUnique.mockResolvedValue(pendingRequest);
-    await withUser(WS_ADMIN, () => service.review(100, false, '不需要'));
+    await runAs(WS_ADMIN, () => service.review(100, false, '不需要'));
     expect(prisma.tableSemantic.create).not.toHaveBeenCalled();
     expect(prisma.semanticChangeRequest.updateMany).toHaveBeenCalledWith({
       where: { id: 100, status: 'pending' },
@@ -397,7 +373,7 @@ describe('SemanticService.review', () => {
       status: 'approved',
     });
     await expect(
-      withUser(WS_ADMIN, () => service.review(100, true)),
+      runAs(WS_ADMIN, () => service.review(100, true)),
     ).rejects.toThrow();
   });
 });
@@ -446,7 +422,7 @@ describe('SemanticService.effectiveAnnotations', () => {
         enumValues: [{ value: 'paid', label: '已支付' }, { value: 'refunded' }],
       },
     ]);
-    const out = await withUser(MEMBER, () =>
+    const out = await runAs(MEMBER, () =>
       service.effectiveAnnotations(3, ['a', 'b']),
     );
     expect(out.tableMeanings).toEqual({ a: '个人含义', b: '仅全局' });
@@ -499,7 +475,7 @@ describe('SemanticService.effectiveAnnotations', () => {
         aliases: ['状态'],
       },
     ]);
-    const out = await withUser(MEMBER, () =>
+    const out = await runAs(MEMBER, () =>
       service.effectiveAnnotations(3, ['a', 'b']),
     );
     expect(out.tableAliases).toEqual({ a: ['个人别名'] });
@@ -518,7 +494,7 @@ describe('SemanticService.effectiveAnnotations', () => {
         updatedAt: new Date(),
       },
     ]);
-    const out = await withUser(MEMBER, () =>
+    const out = await runAs(MEMBER, () =>
       service.effectiveAnnotations(3, ['a']),
     );
     expect(out.tableMeanings).toEqual({ a: '空间含义' });
@@ -547,7 +523,7 @@ describe('SemanticService.remove routing', () => {
     };
     prisma.tableSemantic.findMany.mockResolvedValue([globalRow]);
 
-    const sysResult = await withUser(SYS_ADMIN, () =>
+    const sysResult = await runAs(SYS_ADMIN, () =>
       service.remove('table', [51]),
     );
     expect(sysResult).toEqual({ removed: 1, requested: 0 });
@@ -556,7 +532,7 @@ describe('SemanticService.remove routing', () => {
     });
 
     prisma.tableSemantic.delete.mockClear();
-    const memberResult = await withUser(MEMBER, () =>
+    const memberResult = await runAs(MEMBER, () =>
       service.remove('table', [51]),
     );
     expect(memberResult).toEqual({ removed: 0, requested: 1 });
@@ -605,9 +581,7 @@ describe('SemanticService.collectEnums (MetaDataImprove M3.3)', () => {
       enumValues: [{ value: 'paid' }, { value: 'refunded' }],
     });
 
-    const summary = (await withUser(WS_ADMIN, () =>
-      service.collectEnums(3),
-    )) as EnumCollectSummary;
+    const summary = await runAs(WS_ADMIN, () => service.collectEnums(3));
 
     expect(sampleDistinct).toHaveBeenCalledWith(
       'sales_order',
@@ -658,7 +632,7 @@ describe('SemanticService.collectEnums (MetaDataImprove M3.3)', () => {
     ]);
     prisma.fieldSemantic.update.mockResolvedValue(dimensionRow());
 
-    await withUser(WS_ADMIN, () => service.collectEnums(3));
+    await runAs(WS_ADMIN, () => service.collectEnums(3));
 
     // paid keeps its curated label; refunded is new; void was not sampled.
     expect(prisma.fieldSemantic.update).toHaveBeenCalledWith({
@@ -679,9 +653,7 @@ describe('SemanticService.collectEnums (MetaDataImprove M3.3)', () => {
     );
     prisma.fieldSemantic.findMany.mockResolvedValue([dimensionRow()]);
 
-    const summary = (await withUser(WS_ADMIN, () =>
-      service.collectEnums(3),
-    )) as EnumCollectSummary;
+    const summary = await runAs(WS_ADMIN, () => service.collectEnums(3));
 
     expect(summary.collected).toEqual([]);
     expect(summary.skipped).toHaveLength(1);
@@ -700,9 +672,7 @@ describe('SemanticService.collectEnums (MetaDataImprove M3.3)', () => {
       dimensionRow({ id: 88, scope: 'GLOBAL', oid: null }),
     ]);
 
-    const summary = (await withUser(MEMBER, () =>
-      service.collectEnums(3),
-    )) as EnumCollectSummary;
+    const summary = await runAs(MEMBER, () => service.collectEnums(3));
 
     expect(summary.collected).toEqual([]);
     expect(summary.skipped).toHaveLength(1);
@@ -721,9 +691,7 @@ describe('SemanticService.collectEnums (MetaDataImprove M3.3)', () => {
       dimensionRow({ id: 91, fieldName: 'gone_field' }),
     ]);
 
-    const summary = (await withUser(WS_ADMIN, () =>
-      service.collectEnums(3),
-    )) as EnumCollectSummary;
+    const summary = await runAs(WS_ADMIN, () => service.collectEnums(3));
 
     expect(summary.collected).toEqual([]);
     expect(summary.skipped).toHaveLength(2);
@@ -739,9 +707,9 @@ describe('SemanticService.collectEnums (MetaDataImprove M3.3)', () => {
     prisma.fieldSemantic.findMany.mockResolvedValue([dimensionRow()]);
     prisma.fieldSemantic.update.mockResolvedValue(dimensionRow());
 
-    await withUser(WS_ADMIN, () => service.collectEnums(3));
+    await runAs(WS_ADMIN, () => service.collectEnums(3));
     await expect(
-      withUser(WS_ADMIN, () => service.collectEnums(3)),
+      runAs(WS_ADMIN, () => service.collectEnums(3)),
     ).rejects.toThrow();
   });
 });
@@ -784,9 +752,7 @@ describe('SemanticService.page (admin entity list)', () => {
       { tableName: 'global_t' },
     ]);
 
-    const out = (await withUser(MEMBER, () =>
-      service.page('table', 1, 10),
-    )) as SemanticPage<SemanticEntitySnake>;
+    const out = await runAs(MEMBER, () => service.page('table', 1, 10));
     expect(out.total_count).toBe(3);
     expect(out.total_pages).toBe(1);
     // The existence probe is scoped to the actor's workspace.
@@ -810,7 +776,7 @@ describe('SemanticService.page (admin entity list)', () => {
   it('applies keyword/scope/datasource filters as separate AND clauses', async () => {
     const { service, prisma } = makeService();
     prisma.tableSemantic.findMany.mockResolvedValue([]);
-    await withUser(MEMBER, () =>
+    await runAs(MEMBER, () =>
       service.page('table', 1, 10, {
         keyword: '订单',
         scope: 'PERSONAL',
@@ -830,7 +796,7 @@ describe('SemanticService.page (admin entity list)', () => {
 
     // unknown scope values and blank keywords narrow nothing
     prisma.tableSemantic.findMany.mockClear();
-    await withUser(MEMBER, () =>
+    await runAs(MEMBER, () =>
       service.page('table', 1, 10, { keyword: '   ', scope: 'TEAM' }),
     );
     const where2 = prisma.tableSemantic.findMany.mock.calls[0][0]
@@ -845,7 +811,7 @@ describe('SemanticService.page (admin entity list)', () => {
     prisma.tableSemantic.findMany.mockResolvedValue(
       Array.from({ length: 25 }, (_, i) => tableRow({ id: i + 1 })),
     );
-    const out = await withUser(MEMBER, () => service.page('table', 99, 5));
+    const out = await runAs(MEMBER, () => service.page('table', 99, 5));
     expect(out).toMatchObject({
       current_page: 3,
       page_size: 10,
@@ -856,7 +822,7 @@ describe('SemanticService.page (admin entity list)', () => {
 
     const emptyService = makeService();
     emptyService.prisma.tableSemantic.findMany.mockResolvedValue([]);
-    const empty = await withUser(MEMBER, () =>
+    const empty = await runAs(MEMBER, () =>
       emptyService.service.page('table', 4, 10),
     );
     expect(empty).toMatchObject({
@@ -891,7 +857,7 @@ describe('SemanticService.page (admin entity list)', () => {
     ]);
     prisma.table.findMany.mockResolvedValue([{ tableName: 'sales_order' }]);
 
-    const out = await withUser(WS_ADMIN, () => service.page('field', 1, 10));
+    const out = await runAs(WS_ADMIN, () => service.page('field', 1, 10));
     expect(prisma.fieldSemantic.findMany).toHaveBeenCalled();
     expect(prisma.tableSemantic.findMany).not.toHaveBeenCalled();
     expect(out.data[0]).toMatchObject({
@@ -930,7 +896,7 @@ describe('SemanticService.versions (append-only history)', () => {
         createdAt: new Date('2026-01-01T00:00:00Z'),
       },
     ]);
-    const out = await withUser(WS_ADMIN, () => service.versions('table', 12));
+    const out = await runAs(WS_ADMIN, () => service.versions('table', 12));
     expect(out).toHaveLength(2);
     expect(out[0]).toMatchObject({
       id: 71,
@@ -959,7 +925,7 @@ describe('SemanticService.versions (append-only history)', () => {
         createdAt: new Date('2026-01-01T00:00:00Z'),
       },
     ]);
-    const out = await withUser(MEMBER, () => service.versions('field', 13));
+    const out = await runAs(MEMBER, () => service.versions('field', 13));
     expect(out[0]).toMatchObject({ id: 80, version: 1, changed_by: 7 });
   });
 
@@ -967,7 +933,7 @@ describe('SemanticService.versions (append-only history)', () => {
     const { service, prisma } = makeService();
     prisma.tableSemantic.findUnique.mockResolvedValue(null);
     await expect(
-      withUser(WS_ADMIN, () => service.versions('table', 404)),
+      runAs(WS_ADMIN, () => service.versions('table', 404)),
     ).rejects.toBeInstanceOf(NotFoundException);
 
     prisma.tableSemantic.findUnique.mockResolvedValue({
@@ -977,7 +943,7 @@ describe('SemanticService.versions (append-only history)', () => {
       ownerUid: null,
     });
     await expect(
-      withUser(WS_ADMIN, () => service.versions('table', 14)),
+      runAs(WS_ADMIN, () => service.versions('table', 14)),
     ).rejects.toBeInstanceOf(NotFoundException);
     expect(prisma.tableSemanticVersion.findMany).not.toHaveBeenCalled();
   });
@@ -1001,7 +967,7 @@ describe('SemanticService.setEnabled', () => {
         version: 4,
       }),
     );
-    await withUser(WS_ADMIN, () => service.setEnabled('table', 12, false));
+    await runAs(WS_ADMIN, () => service.setEnabled('table', 12, false));
     expect(prisma.tableSemantic.update).toHaveBeenCalledWith({
       where: { id: 12 },
       data: { enabled: false, version: { increment: 1 } },
@@ -1039,7 +1005,7 @@ describe('SemanticService.setEnabled', () => {
         version: 3,
       }),
     );
-    await withUser(WS_ADMIN, () => service.setEnabled('field', 13, true));
+    await runAs(WS_ADMIN, () => service.setEnabled('field', 13, true));
     expect(prisma.fieldSemantic.update).toHaveBeenCalledWith({
       where: { id: 13 },
       data: { enabled: true, version: { increment: 1 } },
@@ -1067,7 +1033,7 @@ describe('SemanticService.setEnabled', () => {
       ownerUid: null,
     });
     await expect(
-      withUser(MEMBER, () => service.setEnabled('table', 12, true)),
+      runAs(MEMBER, () => service.setEnabled('table', 12, true)),
     ).rejects.toBeInstanceOf(ForbiddenException);
     expect(prisma.tableSemantic.update).not.toHaveBeenCalled();
   });
@@ -1090,7 +1056,7 @@ describe('SemanticService.setEnabled', () => {
         version: 2,
       }),
     );
-    await withUser(SYS_ADMIN, () => service.setEnabled('table', 20, true));
+    await runAs(SYS_ADMIN, () => service.setEnabled('table', 20, true));
     expect(prisma.tableSemantic.update).toHaveBeenCalled();
     expect(prisma.tableSemanticVersion.create).not.toHaveBeenCalled();
   });
@@ -1117,9 +1083,7 @@ describe('SemanticService.pageRequests (approval inbox)', () => {
   it('"mine" lists only the actor own proposals (snake wire)', async () => {
     const { service, prisma } = makeService();
     prisma.semanticChangeRequest.findMany.mockResolvedValue([reqRow()]);
-    const out = await withUser(MEMBER, () =>
-      service.pageRequests('mine', 1, 10),
-    );
+    const out = await runAs(MEMBER, () => service.pageRequests('mine', 1, 10));
     expect(prisma.semanticChangeRequest.findMany).toHaveBeenCalledWith(
       expect.objectContaining({
         where: expect.objectContaining({ proposerUid: 7 }),
@@ -1138,7 +1102,7 @@ describe('SemanticService.pageRequests (approval inbox)', () => {
   it('"pending" for a ws admin narrows to their workspace WORKSPACE queue', async () => {
     const { service, prisma } = makeService();
     prisma.semanticChangeRequest.findMany.mockResolvedValue([]);
-    await withUser(WS_ADMIN, () => service.pageRequests('pending', 1, 10));
+    await runAs(WS_ADMIN, () => service.pageRequests('pending', 1, 10));
     expect(prisma.semanticChangeRequest.findMany).toHaveBeenCalledWith(
       expect.objectContaining({
         where: expect.objectContaining({
@@ -1153,7 +1117,7 @@ describe('SemanticService.pageRequests (approval inbox)', () => {
   it('"pending" for the system admin sees every pending request', async () => {
     const { service, prisma } = makeService();
     prisma.semanticChangeRequest.findMany.mockResolvedValue([]);
-    await withUser(SYS_ADMIN, () => service.pageRequests('pending', 1, 10));
+    await runAs(SYS_ADMIN, () => service.pageRequests('pending', 1, 10));
     expect(prisma.semanticChangeRequest.findMany).toHaveBeenCalledWith(
       expect.objectContaining({
         where: {
@@ -1169,9 +1133,7 @@ describe('SemanticService.pageRequests (approval inbox)', () => {
     prisma.semanticChangeRequest.findMany.mockResolvedValue(
       Array.from({ length: 12 }, (_, i) => reqRow({ id: i + 1 })),
     );
-    const out = await withUser(MEMBER, () =>
-      service.pageRequests('mine', 99, 5),
-    );
+    const out = await runAs(MEMBER, () => service.pageRequests('mine', 99, 5));
     expect(out).toMatchObject({
       current_page: 2,
       page_size: 10,
@@ -1188,17 +1150,15 @@ describe('SemanticService.upsert validation + field entities', () => {
   it('rejects invalid scope / blank meaning / missing field_name / bad role', async () => {
     const { service, prisma } = makeService();
     await expect(
-      withUser(WS_ADMIN, () =>
+      runAs(WS_ADMIN, () =>
         service.upsert({ ...TABLE_INFO, scope: 'TEAM' as never }),
       ),
     ).rejects.toThrow('未知的语义层级');
     await expect(
-      withUser(WS_ADMIN, () =>
-        service.upsert({ ...TABLE_INFO, meaning: '   ' }),
-      ),
+      runAs(WS_ADMIN, () => service.upsert({ ...TABLE_INFO, meaning: '   ' })),
     ).rejects.toThrow('必填');
     await expect(
-      withUser(WS_ADMIN, () =>
+      runAs(WS_ADMIN, () =>
         service.upsert({
           ...TABLE_INFO,
           entity_type: 'field',
@@ -1207,7 +1167,7 @@ describe('SemanticService.upsert validation + field entities', () => {
       ),
     ).rejects.toThrow('必填');
     await expect(
-      withUser(WS_ADMIN, () =>
+      runAs(WS_ADMIN, () =>
         service.upsert({
           ...TABLE_INFO,
           entity_type: 'field',
@@ -1227,7 +1187,7 @@ describe('SemanticService.upsert validation + field entities', () => {
     );
     const { service, prisma } = makeService(makePrisma(), ds);
     await expect(
-      withUser(WS_ADMIN, () => service.upsert(TABLE_INFO)),
+      runAs(WS_ADMIN, () => service.upsert(TABLE_INFO)),
     ).rejects.toBeInstanceOf(NotFoundException);
     expect(prisma.tableSemantic.create).not.toHaveBeenCalled();
   });
@@ -1242,7 +1202,7 @@ describe('SemanticService.upsert validation + field entities', () => {
         version: 1,
       }),
     );
-    const result = await withUser(WS_ADMIN, () =>
+    const result = await runAs(WS_ADMIN, () =>
       service.upsert({
         entity_type: 'field',
         scope: 'WORKSPACE',
@@ -1290,7 +1250,7 @@ describe('SemanticService.upsert validation + field entities', () => {
         version: 5,
       }),
     );
-    const result = await withUser(WS_ADMIN, () =>
+    const result = await runAs(WS_ADMIN, () =>
       service.upsert({
         entity_type: 'field',
         scope: 'WORKSPACE',
@@ -1327,7 +1287,7 @@ describe('SemanticService.upsert validation + field entities', () => {
         version: 3,
       }),
     );
-    await withUser(WS_ADMIN, () =>
+    await runAs(WS_ADMIN, () =>
       service.upsert({ ...TABLE_INFO, meaning: '新含义' }),
     );
     expect(prisma.tableSemantic.update).toHaveBeenCalledWith({
@@ -1346,7 +1306,7 @@ describe('SemanticService.upsert validation + field entities', () => {
         version: 1,
       }),
     );
-    await withUser(WS_ADMIN, () =>
+    await runAs(WS_ADMIN, () =>
       service.upsert({ ...TABLE_INFO, enabled: false }),
     );
     expect(prisma.tableSemantic.create).toHaveBeenCalledWith({
@@ -1361,7 +1321,7 @@ describe('SemanticService.upsert validation + field entities', () => {
       Object.assign(new Error('unique'), { code: 'P2002' }),
     );
     await expect(
-      withUser(WS_ADMIN, () => service.upsert(TABLE_INFO)),
+      runAs(WS_ADMIN, () => service.upsert(TABLE_INFO)),
     ).rejects.toBeInstanceOf(ConflictException);
     expect(prisma.$transaction).toHaveBeenCalledTimes(2);
   });
@@ -1372,7 +1332,7 @@ describe('SemanticService.upsert validation + field entities', () => {
       payload: { datasource_id: 3, table_name: 'sales_order' },
     });
     await expect(
-      withUser(MEMBER, () => service.upsert(TABLE_INFO)),
+      runAs(MEMBER, () => service.upsert(TABLE_INFO)),
     ).rejects.toThrow('已存在待审批');
     expect(prisma.semanticChangeRequest.create).not.toHaveBeenCalled();
 
@@ -1380,13 +1340,13 @@ describe('SemanticService.upsert validation + field entities', () => {
     prisma.semanticChangeRequest.findFirst.mockResolvedValue({
       payload: { datasource_id: 3, table_name: 'other_table' },
     });
-    const result = await withUser(MEMBER, () => service.upsert(TABLE_INFO));
+    const result = await runAs(MEMBER, () => service.upsert(TABLE_INFO));
     expect(result).toEqual({ applied: false, request_id: expect.any(Number) });
   });
 
   it('member field proposal carries the full field payload', async () => {
     const { service, prisma } = makeService();
-    const result = await withUser(MEMBER, () =>
+    const result = await runAs(MEMBER, () =>
       service.upsert({
         entity_type: 'field',
         scope: 'WORKSPACE',
@@ -1422,13 +1382,13 @@ describe('SemanticService.remove edge routing', () => {
     const { service, prisma } = makeService();
     prisma.tableSemantic.findMany.mockResolvedValue([]);
     await expect(
-      withUser(WS_ADMIN, () => service.remove('table', [5])),
+      runAs(WS_ADMIN, () => service.remove('table', [5])),
     ).rejects.toBeInstanceOf(NotFoundException);
     await expect(
-      withUser(WS_ADMIN, () => service.remove('table', [1.5])),
+      runAs(WS_ADMIN, () => service.remove('table', [1.5])),
     ).rejects.toBeInstanceOf(NotFoundException);
     await expect(
-      withUser(WS_ADMIN, () => service.remove('table', [])),
+      runAs(WS_ADMIN, () => service.remove('table', [])),
     ).rejects.toBeInstanceOf(NotFoundException);
     expect(prisma.semanticChangeRequest.create).not.toHaveBeenCalled();
   });
@@ -1446,7 +1406,7 @@ describe('SemanticService.remove edge routing', () => {
         fieldName: 'order_status',
       },
     ]);
-    const out = await withUser(WS_ADMIN, () => service.remove('field', [71]));
+    const out = await runAs(WS_ADMIN, () => service.remove('field', [71]));
     expect(out).toEqual({ removed: 1, requested: 0 });
     expect(prisma.fieldSemantic.delete).toHaveBeenCalledWith({
       where: { id: 71 },
@@ -1473,7 +1433,7 @@ describe('SemanticService.remove edge routing', () => {
         tableName: 'theirs',
       },
     ]);
-    const out = await withUser(MEMBER, () => service.remove('table', [60, 61]));
+    const out = await runAs(MEMBER, () => service.remove('table', [60, 61]));
     expect(out).toEqual({ removed: 1, requested: 1 });
     expect(prisma.tableSemantic.delete).toHaveBeenCalledWith({
       where: { id: 60 },
@@ -1512,7 +1472,7 @@ describe('SemanticService.review — semantic-specific branches', () => {
       targetType: 'PERSONAL',
     });
     await expect(
-      withUser(SYS_ADMIN, () => service.review(100, true)),
+      runAs(SYS_ADMIN, () => service.review(100, true)),
     ).rejects.toThrow('未知的语义层级');
     expect(prisma.semanticChangeRequest.updateMany).not.toHaveBeenCalled();
   });
@@ -1527,7 +1487,7 @@ describe('SemanticService.review — semantic-specific branches', () => {
       Object.assign(new Error('unique'), { code: 'P2002' }),
     );
     await expect(
-      withUser(SYS_ADMIN, () => service.review(100, true)),
+      runAs(SYS_ADMIN, () => service.review(100, true)),
     ).rejects.toBeInstanceOf(ConflictException);
   });
 
@@ -1546,7 +1506,7 @@ describe('SemanticService.review — semantic-specific branches', () => {
         version: 1,
       }),
     );
-    await withUser(SYS_ADMIN, () => service.review(100, true));
+    await runAs(SYS_ADMIN, () => service.review(100, true));
     expect(prisma.tableSemantic.create).toHaveBeenCalledWith({
       data: expect.objectContaining({
         scope: 'GLOBAL',
@@ -1565,7 +1525,7 @@ describe('SemanticService.review — semantic-specific branches', () => {
       targetType: 'GLOBAL',
     });
     await expect(
-      withUser(WS_ADMIN, () => service.review(100, true)),
+      runAs(WS_ADMIN, () => service.review(100, true)),
     ).rejects.toBeInstanceOf(ForbiddenException);
     expect(prisma.tableSemantic.create).not.toHaveBeenCalled();
   });
@@ -1577,7 +1537,7 @@ describe('SemanticService.review — semantic-specific branches', () => {
       payload: null,
     });
     await expect(
-      withUser(WS_ADMIN, () => service.review(100, true)),
+      runAs(WS_ADMIN, () => service.review(100, true)),
     ).rejects.toThrow('载荷格式非法');
     expect(prisma.tableSemantic.create).not.toHaveBeenCalled();
   });
@@ -1595,7 +1555,7 @@ describe('SemanticService.review — semantic-specific branches', () => {
       },
     });
     prisma.fieldSemantic.findFirst.mockResolvedValue({ id: 72 });
-    await withUser(WS_ADMIN, () => service.review(100, true));
+    await runAs(WS_ADMIN, () => service.review(100, true));
     expect(prisma.fieldSemantic.delete).toHaveBeenCalledWith({
       where: { id: 72 },
     });
@@ -1608,7 +1568,7 @@ describe('SemanticService.review — semantic-specific branches', () => {
       action: 'remove',
     });
     prisma.tableSemantic.findFirst.mockResolvedValue(null);
-    await withUser(WS_ADMIN, () => service.review(100, true));
+    await runAs(WS_ADMIN, () => service.review(100, true));
     expect(prisma.tableSemantic.delete).not.toHaveBeenCalled();
     expect(prisma.semanticChangeRequest.updateMany).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -1640,7 +1600,7 @@ describe('SemanticService.review — semantic-specific branches', () => {
         version: 1,
       }),
     );
-    await withUser(WS_ADMIN, () => service.review(100, true));
+    await runAs(WS_ADMIN, () => service.review(100, true));
     expect(prisma.fieldSemantic.create).toHaveBeenCalledWith({
       data: expect.objectContaining({
         fieldName: 'order_status',
@@ -1656,7 +1616,7 @@ describe('SemanticService.review — semantic-specific branches', () => {
 describe('SemanticService.effectiveAnnotations — degradation + enum caps', () => {
   it('returns empty annotations for a blank table list', async () => {
     const { service, prisma } = makeService();
-    const out = await withUser(MEMBER, () =>
+    const out = await runAs(MEMBER, () =>
       service.effectiveAnnotations(3, ['', '   ']),
     );
     expect(out).toEqual({ tableMeanings: {}, fieldNotes: {} });
@@ -1689,7 +1649,7 @@ describe('SemanticService.effectiveAnnotations — degradation + enum caps', () 
         enumValues: null,
       },
     ]);
-    const out = await withUser(MEMBER, () =>
+    const out = await runAs(MEMBER, () =>
       service.effectiveAnnotations(3, ['a']),
     );
     expect(out.fieldNotes['a.many'].enums).toHaveLength(20);
@@ -1712,7 +1672,7 @@ describe('SemanticService.effectiveAnnotations — degradation + enum caps', () 
         enumValues: null,
       },
     ]);
-    const out = await withUser(MEMBER, () =>
+    const out = await runAs(MEMBER, () =>
       service.effectiveAnnotations(3, ['a']),
     );
     expect(out.fieldNotes['a.amount']).toMatchObject({
@@ -1753,15 +1713,15 @@ describe('SemanticService.collectEnums — concurrency + degraded probes', () =>
     prisma.fieldSemantic.findMany.mockResolvedValue([dimRow()]);
     prisma.fieldSemantic.update.mockResolvedValue(dimRow());
 
-    const first = withUser(WS_ADMIN, () => service.collectEnums(3));
+    const first = runAs(WS_ADMIN, () => service.collectEnums(3));
     // let the first run reach the in-flight probe
     await new Promise((r) => setImmediate(r));
     expect(sampleDistinct).toHaveBeenCalled();
     await expect(
-      withUser(WS_ADMIN, () => service.collectEnums(3)),
+      runAs(WS_ADMIN, () => service.collectEnums(3)),
     ).rejects.toBeInstanceOf(BadRequestException);
     release(['paid']);
-    const summary = (await first) as EnumCollectSummary;
+    const summary = await first;
     expect(summary.collected).toHaveLength(1);
   });
 
@@ -1780,9 +1740,7 @@ describe('SemanticService.collectEnums — concurrency + degraded probes', () =>
     ]);
     prisma.fieldSemantic.update.mockResolvedValue(dimRow());
 
-    const summary = (await withUser(WS_ADMIN, () =>
-      service.collectEnums(3),
-    )) as EnumCollectSummary;
+    const summary = await runAs(WS_ADMIN, () => service.collectEnums(3));
     expect(summary.skipped).toHaveLength(1);
     expect(summary.skipped[0]).toMatchObject({ id: 81 });
     expect(summary.skipped[0].reason).toContain('boom');
@@ -1814,7 +1772,7 @@ describe('SemanticService.collectEnums — concurrency + degraded probes', () =>
     prisma.fieldSemantic.findMany.mockResolvedValue([dimRow()]);
     prisma.fieldSemantic.update.mockResolvedValue(dimRow());
 
-    await withUser(WS_ADMIN, () => service.collectEnums(3));
+    await runAs(WS_ADMIN, () => service.collectEnums(3));
 
     expect(prisma.fieldSemantic.update).toHaveBeenCalledWith({
       where: { id: 77 },
@@ -1843,7 +1801,7 @@ describe('SemanticService.aliases (recall-only synonyms)', () => {
         version: 1,
       }),
     );
-    const result = await withUser(WS_ADMIN, () =>
+    const result = await runAs(WS_ADMIN, () =>
       service.upsert({
         ...TABLE_INFO,
         aliases: ['  GMV ', 'gmv', '', '成交额'],
@@ -1857,7 +1815,7 @@ describe('SemanticService.aliases (recall-only synonyms)', () => {
 
   it('carries aliases on a proposal payload and applies them on approval', async () => {
     const { service, prisma } = makeService();
-    const result = await withUser(MEMBER, () =>
+    const result = await runAs(MEMBER, () =>
       service.upsert({ ...TABLE_INFO, aliases: ['销售单'] }),
     );
     expect(result).toEqual({ applied: false, request_id: 999 });
@@ -1889,7 +1847,7 @@ describe('SemanticService.aliases (recall-only synonyms)', () => {
         version: 1,
       }),
     );
-    await withUser(WS_ADMIN, () => service.review(1, true));
+    await runAs(WS_ADMIN, () => service.review(1, true));
     expect(prisma.tableSemantic.create).toHaveBeenCalledWith({
       data: expect.objectContaining({ aliases: ['销售单'] }),
     });
@@ -1910,7 +1868,7 @@ describe('SemanticService.aliases (recall-only synonyms)', () => {
         version: 3,
       }),
     );
-    await withUser(WS_ADMIN, () => service.upsert(TABLE_INFO));
+    await runAs(WS_ADMIN, () => service.upsert(TABLE_INFO));
     const update = prisma.tableSemantic.update.mock.calls[0][0] as {
       data: Record<string, unknown>;
     };
@@ -1948,7 +1906,7 @@ describe('SemanticService.aliases (recall-only synonyms)', () => {
         updatedAt: new Date('2026-01-01'),
       },
     ]);
-    const out = await withUser(MEMBER, () =>
+    const out = await runAs(MEMBER, () =>
       service.expandKeywordsByAliases('GMV,销售额,成交额', 3),
     );
     // PERSONAL aliases win for `orders`; the shadowed WORKSPACE alias 成交额
@@ -1960,7 +1918,7 @@ describe('SemanticService.aliases (recall-only synonyms)', () => {
     const { service, prisma } = makeService();
     prisma.tableSemantic.findMany.mockRejectedValue(new Error('db down'));
     prisma.fieldSemantic.findMany.mockRejectedValue(new Error('db down'));
-    const out = await withUser(MEMBER, () =>
+    const out = await runAs(MEMBER, () =>
       service.expandKeywordsByAliases('GMV', 3),
     );
     expect(out).toBe('GMV');

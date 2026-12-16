@@ -13,31 +13,10 @@ import { QueryCacheService } from '../quota/query-cache.service';
 import { encryptFrontendConfig } from './frontend-config-crypto';
 import { appendLimit } from './db-connector/limit-clause';
 import { effectiveSqlHash } from '../quota/quota-policy';
-import { requestContextStorage } from '../common/context/request-context';
-import { setI18n } from '../common/i18n/translate';
-import { createTestI18n } from '../common/i18n/test-i18n';
+import { runAllInContext } from '../testing/request-context';
+import { configFrom } from '../testing/config-mock';
 
 const AES_KEY = 'test-aes-key';
-
-/** Every datasource entry point resolves the current workspace from ALS.
- *  Wrap the service so each method call runs inside a request context; Jest
- *  does not preserve an `enterWith` store across its beforeEach/test boundary. */
-function withRequestContext<T extends object>(target: T): T {
-  return new Proxy(target, {
-    get(t, prop, receiver) {
-      const value: unknown = Reflect.get(t, prop, receiver);
-      if (typeof value !== 'function') return value;
-      const fn = value as (...a: unknown[]) => unknown;
-      return (...args: unknown[]): unknown =>
-        requestContextStorage.run(
-          {
-            user: { id: 1, account: 'admin', oid: 1, language: 'zh-CN' },
-          },
-          () => fn.apply(t, args),
-        );
-    },
-  });
-}
 
 // A minimal Datasource row with the new (Phase 2) shape. Cast as never to
 // satisfy mockResolvedValue without hand-typing every Prisma JSON field.
@@ -76,7 +55,6 @@ const vectorMock = {
 const excelStoreMock = { dropTables: jest.fn(), receive: jest.fn() };
 
 describe('DatasourceService', () => {
-  beforeEach(() => setI18n(createTestI18n()));
   let service: DatasourceService;
   let prismaService: PrismaService;
   let factory: DbConnectorFactory;
@@ -90,13 +68,7 @@ describe('DatasourceService', () => {
         DbConnectorFactory,
         {
           provide: ConfigService,
-          useValue: {
-            get: (key: string) => {
-              if (key === 'aes.key') return AES_KEY;
-              if (key === 'chat.limitRows') return 1000;
-              return undefined;
-            },
-          },
+          useValue: configFrom({ 'aes.key': AES_KEY, 'chat.limitRows': 1000 }),
         },
         // Embedding/vector disabled in the datasource suite — the fire-and-
         // forget embed hooks must no-op (early-return on available:false)
@@ -134,7 +106,15 @@ describe('DatasourceService', () => {
     app = module.createNestApplication();
     await app.init();
 
-    service = withRequestContext(module.get(DatasourceService));
+    // Every datasource entry point resolves the current workspace from ALS;
+    // the shared Proxy runs each method inside the uid-1 'admin' context
+    // (Jest does not preserve an `enterWith` store across beforeEach/test).
+    service = runAllInContext(module.get(DatasourceService), {
+      id: 1,
+      account: 'admin',
+      oid: 1,
+      language: 'zh-CN',
+    });
     prismaService = module.get(PrismaService);
     factory = module.get(DbConnectorFactory);
   });
@@ -369,7 +349,6 @@ describe('DatasourceService', () => {
   });
 
   describe('testConnection (integration via real better-sqlite3)', () => {
-    beforeEach(() => setI18n(createTestI18n()));
     let testDbPath: string;
 
     beforeEach(() => {
@@ -422,7 +401,6 @@ describe('DatasourceService', () => {
   });
 
   describe('syncTables (integration via real better-sqlite3)', () => {
-    beforeEach(() => setI18n(createTestI18n()));
     it('syncs tables and fields from a real SQLite file', async () => {
       const testDbPath = `/tmp/test-sync-${Date.now()}-${Math.random().toString(36).slice(2)}.db`;
       const db = new Database(testDbPath);
@@ -471,7 +449,6 @@ describe('DatasourceService', () => {
   });
 
   describe('getMSchema', () => {
-    beforeEach(() => setI18n(createTestI18n()));
     it('builds a compact M-Schema honoring checked, comments, and FKs', async () => {
       const now = new Date();
       jest.spyOn(prismaService.datasource, 'findFirst').mockResolvedValue(
@@ -622,7 +599,6 @@ describe('DatasourceService', () => {
   });
 
   describe('recallTables (keyword-fused ranking)', () => {
-    beforeEach(() => setI18n(createTestI18n()));
     // recallTables verifies datasource ownership before touching table rows.
     beforeEach(() => {
       jest
@@ -811,7 +787,6 @@ describe('DatasourceService', () => {
 
   // ─── Phase 10 §95: configuration stored verbatim (frontend pre-encrypts) ──
   describe('create / update — configuration storage', () => {
-    beforeEach(() => setI18n(createTestI18n()));
     it('create stores a STRING configuration as-is (frontend pre-encrypts)', async () => {
       const conf = encryptFrontendConfig({ db: '/tmp/any.db' });
       const createSpy = jest
@@ -856,7 +831,6 @@ describe('DatasourceService', () => {
 
   // ─── §96 action-style route service methods ───────────────────────────
   describe('checkByConf / getTablesByConf / getSchemaByConf', () => {
-    beforeEach(() => setI18n(createTestI18n()));
     let testDbPath: string;
     beforeEach(() => {
       testDbPath = `/tmp/test-ds-conf-${Date.now()}-${Math.random().toString(36).slice(2)}.db`;
@@ -921,7 +895,6 @@ describe('DatasourceService', () => {
   });
 
   describe('checkById / getTables / getFields (stored datasource)', () => {
-    beforeEach(() => setI18n(createTestI18n()));
     let testDbPath: string;
     beforeEach(() => {
       testDbPath = `/tmp/test-ds-id-${Date.now()}-${Math.random().toString(36).slice(2)}.db`;
@@ -982,7 +955,6 @@ describe('DatasourceService', () => {
   });
 
   describe('tableList / fieldList (persisted rows)', () => {
-    beforeEach(() => setI18n(createTestI18n()));
     beforeEach(() => {
       jest
         .spyOn(prismaService.datasource, 'findFirst')
@@ -1073,7 +1045,6 @@ describe('DatasourceService', () => {
   });
 
   describe('editTable / editField (persist ONLY checked + custom_comment by id)', () => {
-    beforeEach(() => setI18n(createTestI18n()));
     // Both edits verify the row's owning datasource before updating, inside
     // one interactive transaction (run here on the same spied client).
     let txSpy: jest.SpyInstance;
@@ -1171,7 +1142,6 @@ describe('DatasourceService', () => {
   });
 
   describe('remove (Excel datasource)', () => {
-    beforeEach(() => setI18n(createTestI18n()));
     beforeEach(() => excelStoreMock.dropTables.mockReset());
     beforeEach(() => {
       // remove now deletes regression cases + the datasource in one
@@ -1247,7 +1217,6 @@ describe('DatasourceService', () => {
   });
 
   describe('findByOid (embedded-app workspace picker)', () => {
-    beforeEach(() => setI18n(createTestI18n()));
     const rows = () => [
       mockDatasourceRow({ id: 7, configuration: 'cipher-a' }),
       mockDatasourceRow({ id: 8, configuration: 'cipher-b' }),
@@ -1285,7 +1254,6 @@ describe('DatasourceService', () => {
   });
 
   describe('syncTable (reconcile incoming selection against persisted rows)', () => {
-    beforeEach(() => setI18n(createTestI18n()));
     let testDbPath: string;
     beforeEach(() => {
       testDbPath = `/tmp/test-sync-${Date.now()}-${Math.random().toString(36).slice(2)}.db`;
@@ -1391,7 +1359,6 @@ describe('DatasourceService', () => {
   });
 
   describe('chooseTables (check connection then syncTable)', () => {
-    beforeEach(() => setI18n(createTestI18n()));
     it('throws when the datasource connection is unreachable', async () => {
       jest.spyOn(prismaService.datasource, 'findFirst').mockResolvedValue(
         mockDatasourceRow({
@@ -1446,7 +1413,6 @@ describe('DatasourceService', () => {
   });
 
   describe('previewData (sample rows projected to checked fields)', () => {
-    beforeEach(() => setI18n(createTestI18n()));
     let testDbPath: string;
     beforeEach(() => {
       testDbPath = `/tmp/test-prev-${Date.now()}-${Math.random().toString(36).slice(2)}.db`;
@@ -1575,7 +1541,6 @@ describe('DatasourceService', () => {
   });
 
   describe('syncFieldsByTableId (re-sync fields for a single table)', () => {
-    beforeEach(() => setI18n(createTestI18n()));
     it("re-syncs fields from the source DB for the table's datasource", async () => {
       const testDbPath = `/tmp/test-syncf-${Date.now()}-${Math.random().toString(36).slice(2)}.db`;
       const db = new Database(testDbPath);
@@ -1635,7 +1600,6 @@ describe('DatasourceService', () => {
   });
 
   describe('exportDsSchema (xlsx blob)', () => {
-    beforeEach(() => setI18n(createTestI18n()));
     it('returns a non-empty xlsx Buffer for a real datasource', async () => {
       const now = new Date();
       jest
@@ -1733,8 +1697,6 @@ describe('DatasourceService', () => {
   }
 
   describe('create / findAll / findOne / update — row lifecycle + embed hooks', () => {
-    beforeEach(() => setI18n(createTestI18n()));
-
     it('findAll returns the workspace datasources', async () => {
       const findMany = jest
         .spyOn(prismaService.datasource, 'findMany')
@@ -1896,8 +1858,6 @@ describe('DatasourceService', () => {
   });
 
   describe('findByOid — guard arms', () => {
-    beforeEach(() => setI18n(createTestI18n()));
-
     it('rejects a non-positive / non-integer workspace id', async () => {
       await expect(service.findByOid(0, { id: 2 } as never)).rejects.toThrow(
         '无效的工作空间',
@@ -1916,7 +1876,6 @@ describe('DatasourceService', () => {
   });
 
   describe('connector passthrough (getVersion / previewTable / withConnection)', () => {
-    beforeEach(() => setI18n(createTestI18n()));
     let testDbPath: string;
     beforeEach(() => {
       testDbPath = makeSqliteDb(
@@ -1949,7 +1908,6 @@ describe('DatasourceService', () => {
   });
 
   describe('execSql (M7 funnel: limit clamp + SQL result cache)', () => {
-    beforeEach(() => setI18n(createTestI18n()));
     let testDbPath: string;
     beforeEach(() => {
       testDbPath = makeSqliteDb(
@@ -2108,8 +2066,6 @@ describe('DatasourceService', () => {
   });
 
   describe('syncTables — existing-table arm + dead connection', () => {
-    beforeEach(() => setI18n(createTestI18n()));
-
     it('updates an existing Table row (custom comment survives) and survives an embed failure', async () => {
       const testDbPath = makeSqliteDb(
         'CREATE TABLE users (id INTEGER PRIMARY KEY, name TEXT)',
@@ -2168,8 +2124,6 @@ describe('DatasourceService', () => {
   });
 
   describe('recallTables — outer degradation', () => {
-    beforeEach(() => setI18n(createTestI18n()));
-
     it('returns [] when the table read itself fails (nothing is dropped)', async () => {
       embeddingMock.available = true;
       vectorMock.available = true;
@@ -2211,8 +2165,6 @@ describe('DatasourceService', () => {
   });
 
   describe('getTableRelation / getTableRelationVersions', () => {
-    beforeEach(() => setI18n(createTestI18n()));
-
     it('returns the saved edge list ([] when never saved)', async () => {
       jest
         .spyOn(prismaService.datasource, 'findFirst')
@@ -2292,8 +2244,6 @@ describe('DatasourceService', () => {
   });
 
   describe('relation restore / compare — ownership + missing-target arms', () => {
-    beforeEach(() => setI18n(createTestI18n()));
-
     it('404s restoring when the datasource is outside the workspace', async () => {
       const tx = {
         datasource: {
@@ -2347,7 +2297,6 @@ describe('DatasourceService', () => {
   });
 
   describe('editTable / editField — ownership + embed arms', () => {
-    beforeEach(() => setI18n(createTestI18n()));
     let txSpy: jest.SpyInstance;
     beforeEach(() => {
       txSpy = jest
@@ -2425,8 +2374,6 @@ describe('DatasourceService', () => {
   });
 
   describe('previewData / syncFieldsByTableId — missing-row guards', () => {
-    beforeEach(() => setI18n(createTestI18n()));
-
     it('previewData 404s an unknown table id', async () => {
       jest.spyOn(prismaService.table, 'findFirst').mockResolvedValue(null);
       await expect(
@@ -2443,8 +2390,6 @@ describe('DatasourceService', () => {
   });
 
   describe('syncFieldsByTableId — field merge + embed degradation', () => {
-    beforeEach(() => setI18n(createTestI18n()));
-
     it('deletes stale fields, updates survivors, creates new ones; embed failure tolerated', async () => {
       const testDbPath = makeSqliteDb(
         'CREATE TABLE items (id INTEGER PRIMARY KEY, sku TEXT)',
@@ -2495,8 +2440,6 @@ describe('DatasourceService', () => {
   });
 
   describe('syncTable — embed degradation', () => {
-    beforeEach(() => setI18n(createTestI18n()));
-
     it('tolerates an embed failure during the selection sync (warn only)', async () => {
       const testDbPath = makeSqliteDb(
         'CREATE TABLE users (id INTEGER PRIMARY KEY)',
@@ -2521,8 +2464,6 @@ describe('DatasourceService', () => {
   });
 
   describe('remove — non-excel datasource', () => {
-    beforeEach(() => setI18n(createTestI18n()));
-
     it('deletes regression cases + the row in one tx and drops no physical tables', async () => {
       excelStoreMock.dropTables.mockClear();
       queryCacheMock().bumpRevision.mockClear();
@@ -2553,8 +2494,6 @@ describe('DatasourceService', () => {
   });
 
   describe('tableList — ownership guard', () => {
-    beforeEach(() => setI18n(createTestI18n()));
-
     it('404s a datasource outside the workspace', async () => {
       jest.spyOn(prismaService.datasource, 'findFirst').mockResolvedValue(null);
       await expect(service.tableList(5)).rejects.toThrow('数据源 #5 不存在');
@@ -2562,8 +2501,6 @@ describe('DatasourceService', () => {
   });
 
   describe('workspace resolution (ALS)', () => {
-    beforeEach(() => setI18n(createTestI18n()));
-
     it('rejects with 401 when no request context is attached', async () => {
       const raw = app.get(DatasourceService);
       await expect(raw.findAll()).rejects.toBeInstanceOf(UnauthorizedException);

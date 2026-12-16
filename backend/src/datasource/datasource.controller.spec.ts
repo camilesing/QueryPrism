@@ -17,8 +17,6 @@ import type {
   FieldRow,
   TableRow,
 } from './datasource-snake-mapper';
-import { setI18n } from '../common/i18n/translate';
-import { createTestI18n } from '../common/i18n/test-i18n';
 
 const T0 = new Date('2026-01-02T03:04:05.678Z');
 
@@ -72,7 +70,6 @@ describe('DatasourceController', () => {
   let controller: DatasourceController;
 
   beforeEach(() => {
-    setI18n(createTestI18n());
     ds = {
       findAll: jest.fn(),
       findByOid: jest.fn(),

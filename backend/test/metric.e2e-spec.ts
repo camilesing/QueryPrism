@@ -3,33 +3,16 @@
 // → admin approval loop (shared metric/standard inbox), version history,
 // composite-expression validation, and the page visibility filter.
 // Real services + real Prisma (CRUD-block pattern from semantic.e2e-spec).
-import { Test, TestingModule } from '@nestjs/testing';
 import { INestApplication } from '@nestjs/common';
 import request from 'supertest';
 import { App } from 'supertest/types';
-import { AppModule } from './../src/app.module';
 import { PrismaService } from './../src/database/prisma.service';
-
-const TOKEN_HEADER = 'X-QUERYPRISM-TOKEN';
-
-interface ApiEnvelope<T = unknown> {
-  success: boolean;
-  code: number;
-  msg: string;
-  data: T;
-}
-
-async function login(
-  app: INestApplication<App>,
-  username: string,
-  password: string,
-): Promise<string> {
-  const res = await request(app.getHttpServer())
-    .post('/api/v1/login/access-token')
-    .send({ username, password });
-  expect(res.status).toBe(200);
-  return (res.body as ApiEnvelope<{ access_token: string }>).data.access_token;
-}
+import {
+  TOKEN_HEADER,
+  bootstrapApp,
+  login,
+  type ApiEnvelope,
+} from './helpers/e2e-app';
 
 describe('Metric system + data standards admin (e2e)', () => {
   let app: INestApplication<App>;
@@ -40,12 +23,7 @@ describe('Metric system + data standards admin (e2e)', () => {
   let memberUid = 0;
 
   beforeAll(async () => {
-    const moduleFixture: TestingModule = await Test.createTestingModule({
-      imports: [AppModule],
-    }).compile();
-    app = moduleFixture.createNestApplication();
-    app.setGlobalPrefix('api/v1');
-    await app.init();
+    app = await bootstrapApp();
     prisma = app.get(PrismaService);
     adminToken = await login(app, 'admin', 'admin');
 

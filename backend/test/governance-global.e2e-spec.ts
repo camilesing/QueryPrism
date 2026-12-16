@@ -5,21 +5,16 @@
 // field semantics plus the shared governed dictionaries (metric / standard).
 // Sequential assertions only — concurrent double-approval is a known gap
 // tracked separately, not asserted here.
-import { Test, TestingModule } from '@nestjs/testing';
 import { INestApplication } from '@nestjs/common';
 import request from 'supertest';
 import { App } from 'supertest/types';
-import { AppModule } from './../src/app.module';
 import { PrismaService } from './../src/database/prisma.service';
-
-const TOKEN_HEADER = 'X-QUERYPRISM-TOKEN';
-
-interface ApiEnvelope<T = unknown> {
-  success: boolean;
-  code: number;
-  msg: string;
-  data: T;
-}
+import {
+  TOKEN_HEADER,
+  bootstrapApp,
+  login,
+  type ApiEnvelope,
+} from './helpers/e2e-app';
 
 interface UpsertResult {
   applied: boolean;
@@ -44,18 +39,6 @@ interface VersionRow {
   snapshot: { source?: string };
   changed_by: number | null;
   note: string | null;
-}
-
-async function login(
-  app: INestApplication<App>,
-  username: string,
-  password: string,
-): Promise<string> {
-  const res = await request(app.getHttpServer())
-    .post('/api/v1/login/access-token')
-    .send({ username, password });
-  expect(res.status).toBe(200);
-  return (res.body as ApiEnvelope<{ access_token: string }>).data.access_token;
 }
 
 describe('GLOBAL approval flow (e2e)', () => {
@@ -101,12 +84,7 @@ describe('GLOBAL approval flow (e2e)', () => {
   }
 
   beforeAll(async () => {
-    const moduleFixture: TestingModule = await Test.createTestingModule({
-      imports: [AppModule],
-    }).compile();
-    app = moduleFixture.createNestApplication();
-    app.setGlobalPrefix('api/v1');
-    await app.init();
+    app = await bootstrapApp();
     prisma = app.get(PrismaService);
     adminToken = await login(app, 'admin', 'admin');
 

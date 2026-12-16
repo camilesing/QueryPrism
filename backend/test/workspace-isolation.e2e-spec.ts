@@ -8,18 +8,15 @@
 //   - Archive → restore → permanent delete lifecycle.
 //
 // Runs against the compose PostgreSQL test DB (global setup resets + seeds).
-import { Test, TestingModule } from '@nestjs/testing';
 import { INestApplication } from '@nestjs/common';
 import request from 'supertest';
 import { App } from 'supertest/types';
-import { AppModule } from './../src/app.module';
-
-interface ApiEnvelope<T = unknown> {
-  success: boolean;
-  code: number;
-  msg: string;
-  data: T;
-}
+import {
+  TOKEN_HEADER,
+  bootstrapApp,
+  login,
+  type ApiEnvelope,
+} from './helpers/e2e-app';
 
 interface WorkspaceSnake {
   id: number;
@@ -37,20 +34,7 @@ interface ChatSnake {
   id: number;
 }
 
-const TOKEN_HEADER = 'X-QUERYPRISM-TOKEN';
 const MEMBER_PWD = 'Member@1234';
-
-async function login(
-  app: INestApplication<App>,
-  username: string,
-  password: string,
-): Promise<string> {
-  const res = await request(app.getHttpServer())
-    .post('/api/v1/login/access-token')
-    .send({ username, password });
-  expect(res.status).toBe(200);
-  return (res.body as ApiEnvelope<{ access_token: string }>).data.access_token;
-}
 
 async function createUser(
   app: INestApplication<App>,
@@ -79,12 +63,7 @@ describe('Workspace isolation (e2e)', () => {
   let chatB: number;
 
   beforeAll(async () => {
-    const moduleFixture: TestingModule = await Test.createTestingModule({
-      imports: [AppModule],
-    }).compile();
-    app = moduleFixture.createNestApplication();
-    app.setGlobalPrefix('api/v1');
-    await app.init();
+    app = await bootstrapApp();
 
     adminToken = await login(app, 'admin', 'admin');
     const info = await request(app.getHttpServer())

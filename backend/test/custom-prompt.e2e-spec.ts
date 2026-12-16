@@ -19,14 +19,11 @@
 //
 // beforeAll/afterAll sweep all 3 types (GENERATE_SQL/ANALYSIS/PREDICT_DATA)
 // for serial-e2e dev.db hygiene (§104).
-import { Test, TestingModule } from '@nestjs/testing';
 import { INestApplication } from '@nestjs/common';
 import request from 'supertest';
 import { App } from 'supertest/types';
+import { TOKEN_HEADER, bootstrapApp, login } from './helpers/e2e-app';
 import ExcelJS from 'exceljs';
-import { AppModule } from './../src/app.module';
-
-const TOKEN_HEADER = 'X-QUERYPRISM-TOKEN';
 
 interface ApiEnvelope<T = unknown> {
   success: boolean;
@@ -59,14 +56,6 @@ interface CustomPromptPage {
 }
 
 const TYPES = ['GENERATE_SQL', 'ANALYSIS', 'PREDICT_DATA'];
-
-async function login(app: INestApplication<App>): Promise<string> {
-  const res = await request(app.getHttpServer())
-    .post('/api/v1/login/access-token')
-    .send({ username: 'admin', password: 'admin' });
-  expect(res.status).toBe(200); // batch7: assert login success
-  return (res.body as ApiEnvelope<{ access_token: string }>).data.access_token;
-}
 
 async function sweepAll(app: INestApplication<App>, token: string) {
   const ids: number[] = [];
@@ -109,12 +98,7 @@ describe('CustomPrompt (e2e)', () => {
   const createdIds: number[] = [];
 
   beforeAll(async () => {
-    const moduleFixture: TestingModule = await Test.createTestingModule({
-      imports: [AppModule],
-    }).compile();
-    app = moduleFixture.createNestApplication();
-    app.setGlobalPrefix('api/v1');
-    await app.init();
+    app = await bootstrapApp();
     token = await login(app);
     await sweepAll(app, token);
   });

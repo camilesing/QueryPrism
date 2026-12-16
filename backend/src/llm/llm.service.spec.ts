@@ -14,8 +14,10 @@ import {
 } from './llm.service';
 import { OPEN_TAG, CLOSE_TAG } from './reasoning';
 import { AiModel } from '@prisma/client';
-import type { ConfigService } from '@nestjs/config';
 import type { PrismaService } from '../database/prisma.service';
+import { asyncFrom } from '../testing/async-iterable';
+import { asPrisma } from '../testing/prisma-mock';
+import { configFrom, type ConfigMock } from '../testing/config-mock';
 
 jest.mock('@langchain/openai');
 jest.mock('../common/utils/aes', () => ({
@@ -28,23 +30,6 @@ jest.mock('../common/utils/aes', () => ({
 // (a `require()` import would resolve to `any` and trip no-unsafe-call).
 const ChatOpenAI = ChatOpenAICtor as unknown as jest.Mock;
 const AzureChatOpenAI = AzureChatOpenAICtor as unknown as jest.Mock;
-
-/** Wrap a plain array as an AsyncIterable. Object-form (no async generator)
- *  because the `require-await` lint rule flags async generators that contain
- *  no `await` — and a real async generator isn't needed to drive the stream. */
-function asyncFrom<T>(items: readonly T[]): AsyncIterable<T> {
-  return {
-    [Symbol.asyncIterator]: (): AsyncIterator<T> => {
-      let i = 0;
-      return {
-        next: (): Promise<IteratorResult<T>> =>
-          i >= items.length
-            ? Promise.resolve({ done: true as const, value: undefined })
-            : Promise.resolve({ done: false as const, value: items[i++] }),
-      };
-    },
-  };
-}
 
 /** Build a fake chat whose stream yields the given chunks. */
 function fakeChat(chunks: ChatChunk[]): ChatLike {
@@ -94,13 +79,13 @@ function makeService(opts: {
 }): {
   svc: LlmService;
   aiModel: AiModelDelegateMock;
-  config: jest.Mocked<ConfigService>;
+  config: ConfigMock;
 } {
   const aiModel: AiModelDelegateMock = {
     findUnique: jest.fn(),
     findFirst: jest.fn(),
   };
-  const prisma = { aiModel, ...opts.prisma } as unknown as PrismaService;
+  const prisma = asPrisma({ aiModel, ...opts.prisma });
   const configMap: Record<string, unknown> = {
     'aes.key': 'aes-key',
     'llm.apiKey': '',
@@ -109,9 +94,7 @@ function makeService(opts: {
     'llm.defaultSupplier': 'openai',
     ...opts.config,
   };
-  const config = {
-    get: jest.fn((k: string) => configMap[k]),
-  } as unknown as jest.Mocked<ConfigService>;
+  const config = configFrom(configMap);
   const svc = new LlmService(prisma, config);
   return { svc, aiModel, config };
 }
@@ -455,12 +438,10 @@ describe('LlmService tail-sweep', () => {
       findUnique: jest.fn().mockResolvedValue(null),
       findFirst: jest.fn().mockResolvedValue(null),
     };
-    const config = {
-      // ONLY llm.apiKey set — apiDomain/defaultModel/defaultSupplier/aes.key
-      // all undefined → ?? / || default arms.
-      get: jest.fn((k: string) => (k === 'llm.apiKey' ? 'sk-env' : undefined)),
-    } as unknown as jest.Mocked<ConfigService>;
-    const svc = new LlmService({ aiModel } as unknown as PrismaService, config);
+    // ONLY llm.apiKey set — apiDomain/defaultModel/defaultSupplier/aes.key
+    // all undefined → ?? / || default arms.
+    const config = configFrom({ 'llm.apiKey': 'sk-env' });
+    const svc = new LlmService(asPrisma({ aiModel }), config);
     const resolved = await svc.resolveModel();
     expect(resolved?.model).toMatchObject({
       id: 0,
@@ -493,10 +474,8 @@ describe('LlmService tail-sweep', () => {
       findUnique: jest.fn().mockResolvedValue(null),
       findFirst: jest.fn().mockResolvedValue(null),
     };
-    const config = {
-      get: jest.fn(() => undefined),
-    } as unknown as jest.Mocked<ConfigService>;
-    const svc = new LlmService({ aiModel } as unknown as PrismaService, config);
+    const config = configFrom({});
+    const svc = new LlmService(asPrisma({ aiModel }), config);
     await expect(svc.resolveModel()).resolves.toBeNull();
   });
 

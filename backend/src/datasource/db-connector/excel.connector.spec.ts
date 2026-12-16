@@ -1,7 +1,5 @@
 import { ExcelConnector } from './excel.connector';
 import { PostgresConnector } from './postgres.connector';
-import { setI18n } from '../../common/i18n/translate';
-import { createTestI18n } from '../../common/i18n/test-i18n';
 
 /** Stub the inner PostgresConnector so no real connection is opened. */
 function makeConnector(tableNames: string[]) {
@@ -24,9 +22,7 @@ function makeConnector(tableNames: string[]) {
 }
 
 describe('ExcelConnector table scoping', () => {
-  beforeEach(() => setI18n(createTestI18n()));
   describe('getTables', () => {
-    beforeEach(() => setI18n(createTestI18n()));
     it('returns [] when the configuration has no sheets (never the whole shared schema)', async () => {
       const { connector, getTables } = makeConnector([]);
       await expect(connector.getTables()).resolves.toEqual([]);
@@ -43,7 +39,6 @@ describe('ExcelConnector table scoping', () => {
   });
 
   describe('getFields', () => {
-    beforeEach(() => setI18n(createTestI18n()));
     it('rejects a table outside this datasource', async () => {
       const { connector, getFields } = makeConnector(['sheet1']);
       await expect(connector.getFields('User')).rejects.toThrow(
@@ -60,7 +55,6 @@ describe('ExcelConnector table scoping', () => {
   });
 
   describe('execSql', () => {
-    beforeEach(() => setI18n(createTestI18n()));
     it('rejects SQL referencing an app table outside excel_store', async () => {
       const { connector, execSql } = makeConnector(['sheet1']);
       await expect(
@@ -138,8 +132,6 @@ describe('ExcelConnector table scoping', () => {
 });
 
 describe('ExcelConnector passthrough + sample guards', () => {
-  beforeEach(() => setI18n(createTestI18n()));
-
   function makeFull(tableNames: string[]) {
     const { connector, execSql, getFields } = makeConnector(tableNames);
     const inner = (connector as unknown as { inner: PostgresConnector }).inner;

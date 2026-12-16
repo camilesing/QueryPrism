@@ -10,7 +10,6 @@ import {
 import { I18nValidationException } from 'nestjs-i18n';
 import { HttpExceptionFilter } from './http-exception.filter';
 import { setI18n } from '../i18n/translate';
-import { createTestI18n } from '../i18n/test-i18n';
 
 describe('HttpExceptionFilter', () => {
   let filter: HttpExceptionFilter;
@@ -41,10 +40,6 @@ describe('HttpExceptionFilter', () => {
       body: res.send.mock.calls[0][0] as string,
     };
   };
-
-  beforeAll(() => {
-    setI18n(createTestI18n());
-  });
 
   afterAll(() => {
     setI18n(null);

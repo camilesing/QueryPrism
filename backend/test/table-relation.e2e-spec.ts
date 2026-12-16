@@ -1,33 +1,16 @@
 // Relation-graph versioning e2e (MetaDataImprove M3): every save appends an
 // immutable snapshot; the current relation stays the latest save.
-import { Test, TestingModule } from '@nestjs/testing';
 import { INestApplication } from '@nestjs/common';
 import request from 'supertest';
 import { App } from 'supertest/types';
-import { AppModule } from './../src/app.module';
 import { PrismaService } from './../src/database/prisma.service';
 import { waitFor } from './helpers/wait-for';
-
-const TOKEN_HEADER = 'X-QUERYPRISM-TOKEN';
-
-interface ApiEnvelope<T = unknown> {
-  success: boolean;
-  code: number;
-  msg: string;
-  data: T;
-}
-
-async function login(
-  app: INestApplication<App>,
-  username = 'admin',
-  password = 'admin',
-): Promise<string> {
-  const res = await request(app.getHttpServer())
-    .post('/api/v1/login/access-token')
-    .send({ username, password });
-  expect(res.status).toBe(200);
-  return (res.body as ApiEnvelope<{ access_token: string }>).data.access_token;
-}
+import {
+  TOKEN_HEADER,
+  bootstrapApp,
+  login,
+  type ApiEnvelope,
+} from './helpers/e2e-app';
 
 describe('Table relation versions (e2e)', () => {
   let app: INestApplication<App>;
@@ -41,12 +24,7 @@ describe('Table relation versions (e2e)', () => {
   const stamp = Date.now();
 
   beforeAll(async () => {
-    const moduleFixture: TestingModule = await Test.createTestingModule({
-      imports: [AppModule],
-    }).compile();
-    app = moduleFixture.createNestApplication();
-    app.setGlobalPrefix('api/v1');
-    await app.init();
+    app = await bootstrapApp();
     prisma = app.get(PrismaService);
     token = await login(app);
 

@@ -10,28 +10,13 @@ import type { LlmGenEvent, SerializedMessage } from '../llm/generator.service';
 import type { AiModelQuestion } from '../llm/ai-question';
 import { ChartStyleService } from './chart-style.service';
 import type { ChartStylePreset } from '@prisma/client';
+import { asyncFrom } from '../testing/async-iterable';
 
 const USER = { id: 7, account: 'ada', oid: 3, language: 'en', weight: 0 };
 
 const MSG: SerializedMessage[] = [
   { type: 'system', queryprism_system: false, content: 'sys' },
 ];
-
-// Object-form async iterable so ESLint's require-await stays quiet (no
-// `async function*` without await) — the chat.e2e-spec pattern.
-function asyncFrom<T>(items: readonly T[]): AsyncIterable<T> {
-  return {
-    [Symbol.asyncIterator]: (): AsyncIterator<T> => {
-      let i = 0;
-      return {
-        next: () =>
-          i >= items.length
-            ? Promise.resolve({ done: true as const, value: undefined })
-            : Promise.resolve({ done: false as const, value: items[i++] }),
-      };
-    },
-  };
-}
 
 /** A generator double answering `text` (null = no parseable answer). */
 function fakeGenerator(text: string | null) {

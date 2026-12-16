@@ -11,10 +11,9 @@ import type { ExecutionContext } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
 import { JwtAuthGuard } from './jwt-auth.guard';
 import { JwtService } from '@nestjs/jwt';
-import { ConfigService } from '@nestjs/config';
 import type { PrismaService } from '../database/prisma.service';
-import { setI18n } from '../common/i18n/translate';
-import { createTestI18n } from '../common/i18n/test-i18n';
+import { asPrisma, createPrismaMock } from '../testing/prisma-mock';
+import { configFrom } from '../testing/config-mock';
 
 const PAYLOAD = { sub: 7, account: 'admin', oid: 1, language: 'zh-CN' };
 
@@ -44,10 +43,13 @@ function dbUser(overrides: Partial<DbUser> = {}): DbUser {
 }
 
 function makePrisma(row: DbUser | null = dbUser()): PrismaService {
-  return {
-    user: { findUnique: jest.fn().mockResolvedValue(row) },
-    workspace: { findUnique: jest.fn().mockResolvedValue({ id: 1 }) },
-  } as unknown as PrismaService;
+  const prisma = createPrismaMock({
+    user: ['findUnique'],
+    workspace: ['findUnique'],
+  });
+  prisma.user.findUnique.mockResolvedValue(row);
+  prisma.workspace.findUnique.mockResolvedValue({ id: 1 });
+  return asPrisma(prisma);
 }
 
 function makeContext(
@@ -78,10 +80,7 @@ function makeGuard(
   prisma: PrismaService = makePrisma(),
 ): JwtAuthGuard {
   const jwt = { verifyAsync: verify } as unknown as JwtService;
-  const config = {
-    get: (k: string) =>
-      k === 'jwt.tokenKey' ? 'X-QUERYPRISM-TOKEN' : undefined,
-  } as unknown as ConfigService;
+  const config = configFrom({ 'jwt.tokenKey': 'X-QUERYPRISM-TOKEN' });
   return new JwtAuthGuard(
     jwt,
     config,
@@ -91,11 +90,6 @@ function makeGuard(
 }
 
 describe('JwtAuthGuard', () => {
-  beforeEach(() => {
-    // Specs run outside a request scope → tr() resolves to English.
-    setI18n(createTestI18n());
-  });
-
   it('strips the `Bearer ` prefix from X-QUERYPRISM-TOKEN', async () => {
     const verify = jest.fn().mockResolvedValue(PAYLOAD);
     const guard = makeGuard(verify);

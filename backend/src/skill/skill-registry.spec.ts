@@ -2,6 +2,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { SkillRegistry } from './skill-registry';
+import { configFrom } from '../testing/config-mock';
 
 // The registry scans real directories; every test builds a throw-away skill
 // tree under the OS temp dir and points `skill.roots` at it.
@@ -28,16 +29,11 @@ function skill(
 }
 
 function makeRegistry(prisma: Record<string, any>, roots: string) {
-  const config = {
-    get: jest.fn((key: string) =>
-      key === 'skill.roots'
-        ? roots
-        : key === 'skill.styleGuideChars'
-          ? 16000
-          : undefined,
-    ),
-  };
-  return new SkillRegistry(prisma as never, config as never);
+  const config = configFrom({
+    'skill.roots': roots,
+    'skill.styleGuideChars': 16000,
+  });
+  return new SkillRegistry(prisma as never, config);
 }
 
 /** A stateful SystemVariable double: what upsert writes, findUnique reads. */

@@ -7,8 +7,8 @@ import type { McpIntegration } from '@prisma/client';
 import { McpIntegrationService } from './mcp-integration.service';
 import { requestContextStorage } from '../common/context/request-context';
 import { decrypt, encrypt } from '../common/utils/aes';
-import { setI18n } from '../common/i18n/translate';
-import { createTestI18n } from '../common/i18n/test-i18n';
+import { runAs } from '../testing/request-context';
+import { asPrisma, createPrismaMock } from '../testing/prisma-mock';
 
 const AES_KEY = 'unit-test-aes-key';
 
@@ -30,38 +30,28 @@ function row(overrides: Partial<McpIntegration> = {}): McpIntegration {
 }
 
 function makeService() {
-  const prisma = {
-    mcpIntegration: {
-      findMany: jest.fn(),
-      create: jest.fn(),
-      findFirst: jest.fn(),
-      update: jest.fn(),
-      deleteMany: jest.fn(),
-      findUnique: jest.fn(),
-    },
-    workspace: { findUnique: jest.fn() },
-    // Interactive transactions run on the same mocked client.
-    $transaction: jest.fn(),
-  };
-  prisma.$transaction.mockImplementation((fn: (tx: typeof prisma) => unknown) =>
-    fn(prisma),
-  );
+  // Interactive transactions run the callback against this same mock.
+  const prisma = createPrismaMock({
+    mcpIntegration: [
+      'findMany',
+      'create',
+      'findFirst',
+      'update',
+      'deleteMany',
+      'findUnique',
+    ],
+    workspace: ['findUnique'],
+  });
   const config = { get: jest.fn(() => AES_KEY) };
-  const service = new McpIntegrationService(prisma as never, config as never);
+  const service = new McpIntegrationService(asPrisma(prisma), config as never);
   return { service, prisma };
 }
 
 function withUser<T>(fn: () => Promise<T>, oid = 2, id = 3): Promise<T> {
-  return requestContextStorage.run(
-    {
-      user: { id, account: 'admin', oid, language: 'zh-CN', weight: 0 },
-    },
-    fn,
-  );
+  return runAs({ id, account: 'admin', oid, language: 'zh-CN', weight: 0 }, fn);
 }
 
 describe('McpIntegrationService admin CRUD', () => {
-  beforeEach(() => setI18n(createTestI18n()));
   it('creates a workspace-scoped integration and returns a qp_ token', async () => {
     const { service, prisma } = makeService();
     prisma.mcpIntegration.create.mockImplementation(
@@ -229,7 +219,6 @@ describe('McpIntegrationService admin CRUD', () => {
 });
 
 describe('McpIntegrationService.authenticateBearer', () => {
-  beforeEach(() => setI18n(createTestI18n()));
   it('rejects malformed tokens', async () => {
     const { service } = makeService();
     await expect(service.authenticateBearer('')).rejects.toBeInstanceOf(
@@ -309,8 +298,6 @@ describe('McpIntegrationService.authenticateBearer', () => {
 });
 
 describe('McpIntegrationService residual arms', () => {
-  beforeEach(() => setI18n(createTestI18n()));
-
   it('rejects admin calls when no user is attached to the request context', async () => {
     const { service, prisma } = makeService();
     await expect(

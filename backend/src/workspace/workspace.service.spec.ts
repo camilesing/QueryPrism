@@ -4,9 +4,7 @@ import { WorkspaceService } from './workspace.service';
 import { Prisma } from '@prisma/client';
 import { ExcelStoreService } from '../datasource/excel-store.service';
 import { encryptFrontendConfig } from '../datasource/frontend-config-crypto';
-import { PrismaService } from '../database/prisma.service';
-import { setI18n } from '../common/i18n/translate';
-import { createTestI18n } from '../common/i18n/test-i18n';
+import { asPrisma, createPrismaMock } from '../testing/prisma-mock';
 
 function makePrisma(overrides: Record<string, unknown> = {}) {
   const tx = {
@@ -44,14 +42,13 @@ function makePrisma(overrides: Record<string, unknown> = {}) {
 function makeService(prisma: unknown) {
   const excelStore = { dropTables: jest.fn().mockResolvedValue(undefined) };
   const service = new WorkspaceService(
-    prisma as PrismaService,
+    asPrisma(prisma),
     excelStore as unknown as ExcelStoreService,
   );
   return { service, excelStore };
 }
 
 describe('WorkspaceService.permanentRemove', () => {
-  beforeEach(() => setI18n(createTestI18n()));
   it('refuses the default workspace', async () => {
     const { prisma, tx } = makePrisma();
     const { service, excelStore } = makeService(prisma);
@@ -132,62 +129,85 @@ describe('WorkspaceService.permanentRemove', () => {
 // array form (pager's [count, findMany]).
 
 function makeWsPrisma(overrides: Record<string, unknown> = {}) {
-  const prisma = {
-    workspace: {
-      findUnique: jest.fn().mockResolvedValue(null),
-      findFirst: jest.fn().mockResolvedValue(null),
-      findMany: jest.fn().mockResolvedValue([]),
-      create: jest.fn().mockResolvedValue({ id: 10, name: 'ws' }),
-      update: jest.fn().mockResolvedValue({ id: 2, name: 'ws' }),
-      delete: jest.fn().mockResolvedValue({ id: 2 }),
-    },
-    user: {
-      findUnique: jest.fn().mockResolvedValue(null),
-      findFirst: jest.fn().mockResolvedValue(null),
-      findMany: jest.fn().mockResolvedValue([]),
-      create: jest.fn(),
-      update: jest.fn().mockResolvedValue({}),
-      updateMany: jest.fn().mockResolvedValue({ count: 0 }),
-      count: jest.fn().mockResolvedValue(0),
-      deleteMany: jest.fn(),
-    },
-    userWs: {
-      findUnique: jest.fn().mockResolvedValue(null),
-      findFirst: jest.fn().mockResolvedValue(null),
-      findMany: jest.fn().mockResolvedValue([]),
-      count: jest.fn().mockResolvedValue(0),
-      createMany: jest.fn().mockResolvedValue({ count: 0 }),
-      updateMany: jest.fn().mockResolvedValue({ count: 0 }),
-      upsert: jest.fn().mockResolvedValue({}),
-      deleteMany: jest.fn().mockResolvedValue({ count: 0 }),
-    },
-    chat: { deleteMany: jest.fn().mockResolvedValue({ count: 0 }) },
-    chatRecord: { deleteMany: jest.fn().mockResolvedValue({ count: 0 }) },
-    datasource: {
-      deleteMany: jest.fn().mockResolvedValue({ count: 0 }),
-      findMany: jest.fn().mockResolvedValue([]),
-    },
-    coreDashboard: { deleteMany: jest.fn().mockResolvedValue({ count: 0 }) },
-    assistant: { deleteMany: jest.fn().mockResolvedValue({ count: 0 }) },
-    mcpIntegration: { deleteMany: jest.fn().mockResolvedValue({ count: 0 }) },
-    customPrompt: { deleteMany: jest.fn().mockResolvedValue({ count: 0 }) },
-    dsRules: { deleteMany: jest.fn().mockResolvedValue({ count: 0 }) },
-    systemLog: { updateMany: jest.fn().mockResolvedValue({ count: 0 }) },
-    table: { findMany: jest.fn().mockResolvedValue([]) },
-    $transaction: jest.fn(),
-    ...overrides,
-  };
-  prisma.$transaction.mockImplementation((arg: unknown) => {
-    if (Array.isArray(arg)) return Promise.all(arg);
-    return (arg as (tx: unknown) => unknown)(prisma);
+  const prisma = createPrismaMock({
+    workspace: [
+      'findUnique',
+      'findFirst',
+      'findMany',
+      'create',
+      'update',
+      'delete',
+    ],
+    user: [
+      'findUnique',
+      'findFirst',
+      'findMany',
+      'create',
+      'update',
+      'updateMany',
+      'count',
+      'deleteMany',
+    ],
+    userWs: [
+      'findUnique',
+      'findFirst',
+      'findMany',
+      'count',
+      'createMany',
+      'updateMany',
+      'upsert',
+      'deleteMany',
+    ],
+    chat: ['deleteMany'],
+    chatRecord: ['deleteMany'],
+    datasource: ['deleteMany', 'findMany'],
+    coreDashboard: ['deleteMany'],
+    assistant: ['deleteMany'],
+    mcpIntegration: ['deleteMany'],
+    customPrompt: ['deleteMany'],
+    dsRules: ['deleteMany'],
+    systemLog: ['updateMany'],
+    table: ['findMany'],
   });
+  prisma.workspace.findUnique.mockResolvedValue(null);
+  prisma.workspace.findFirst.mockResolvedValue(null);
+  prisma.workspace.findMany.mockResolvedValue([]);
+  prisma.workspace.create.mockResolvedValue({ id: 10, name: 'ws' });
+  prisma.workspace.update.mockResolvedValue({ id: 2, name: 'ws' });
+  prisma.workspace.delete.mockResolvedValue({ id: 2 });
+  prisma.user.findUnique.mockResolvedValue(null);
+  prisma.user.findFirst.mockResolvedValue(null);
+  prisma.user.findMany.mockResolvedValue([]);
+  prisma.user.update.mockResolvedValue({});
+  prisma.user.updateMany.mockResolvedValue({ count: 0 });
+  prisma.user.count.mockResolvedValue(0);
+  prisma.userWs.findUnique.mockResolvedValue(null);
+  prisma.userWs.findFirst.mockResolvedValue(null);
+  prisma.userWs.findMany.mockResolvedValue([]);
+  prisma.userWs.count.mockResolvedValue(0);
+  prisma.userWs.createMany.mockResolvedValue({ count: 0 });
+  prisma.userWs.updateMany.mockResolvedValue({ count: 0 });
+  prisma.userWs.upsert.mockResolvedValue({});
+  prisma.userWs.deleteMany.mockResolvedValue({ count: 0 });
+  prisma.chat.deleteMany.mockResolvedValue({ count: 0 });
+  prisma.chatRecord.deleteMany.mockResolvedValue({ count: 0 });
+  prisma.datasource.deleteMany.mockResolvedValue({ count: 0 });
+  prisma.datasource.findMany.mockResolvedValue([]);
+  prisma.coreDashboard.deleteMany.mockResolvedValue({ count: 0 });
+  prisma.assistant.deleteMany.mockResolvedValue({ count: 0 });
+  prisma.mcpIntegration.deleteMany.mockResolvedValue({ count: 0 });
+  prisma.customPrompt.deleteMany.mockResolvedValue({ count: 0 });
+  prisma.dsRules.deleteMany.mockResolvedValue({ count: 0 });
+  prisma.systemLog.updateMany.mockResolvedValue({ count: 0 });
+  prisma.table.findMany.mockResolvedValue([]);
+  Object.assign(prisma, overrides);
   return prisma;
 }
 
 function makeWsService(prisma: unknown) {
   const excelStore = { dropTables: jest.fn().mockResolvedValue(undefined) };
   const service = new WorkspaceService(
-    prisma as PrismaService,
+    asPrisma(prisma),
     excelStore as unknown as ExcelStoreService,
   );
   return { service, excelStore };
@@ -198,8 +218,6 @@ function makeWsUser(overrides: Record<string, unknown> = {}) {
 }
 
 describe('WorkspaceService.findAll / findArchived / findOne', () => {
-  beforeEach(() => setI18n(createTestI18n()));
-
   it('findAll lists active workspaces with member counts', async () => {
     const prisma = makeWsPrisma();
     const rows = [{ id: 2, name: 'sales', _count: { users: 4 } }];
@@ -245,8 +263,6 @@ describe('WorkspaceService.findAll / findArchived / findOne', () => {
 });
 
 describe('WorkspaceService.create', () => {
-  beforeEach(() => setI18n(createTestI18n()));
-
   it('rejects a blank/whitespace name', async () => {
     const prisma = makeWsPrisma();
     const { service } = makeWsService(prisma);
@@ -306,8 +322,6 @@ describe('WorkspaceService.create', () => {
 });
 
 describe('WorkspaceService.update', () => {
-  beforeEach(() => setI18n(createTestI18n()));
-
   it('rejects a blank name before any DB round trip', async () => {
     const prisma = makeWsPrisma();
     const { service } = makeWsService(prisma);
@@ -381,8 +395,6 @@ describe('WorkspaceService.update', () => {
 });
 
 describe('WorkspaceService.archive', () => {
-  beforeEach(() => setI18n(createTestI18n()));
-
   it('throws NotFound for a missing workspace', async () => {
     const prisma = makeWsPrisma();
     const { service } = makeWsService(prisma);
@@ -450,8 +462,6 @@ describe('WorkspaceService.archive', () => {
 });
 
 describe('WorkspaceService.restore', () => {
-  beforeEach(() => setI18n(createTestI18n()));
-
   it('throws NotFound for a missing workspace', async () => {
     const prisma = makeWsPrisma();
     const { service } = makeWsService(prisma);
@@ -488,8 +498,6 @@ describe('WorkspaceService.restore', () => {
 });
 
 describe('WorkspaceService.uwsPager', () => {
-  beforeEach(() => setI18n(createTestI18n()));
-
   it("admin + oid: lists that workspace's bindings, weight from the binding", async () => {
     const prisma = makeWsPrisma();
     const joinedAt = new Date('2024-03-01T00:00:00Z');
@@ -644,8 +652,6 @@ describe('WorkspaceService.uwsPager', () => {
 });
 
 describe('WorkspaceService.uwsOptionPager', () => {
-  beforeEach(() => setI18n(createTestI18n()));
-
   it('lists unbound users, excluding current members, with keyword filter', async () => {
     const prisma = makeWsPrisma();
     prisma.userWs.findMany.mockResolvedValue([{ uid: 5 }, { uid: 6 }]);
@@ -721,8 +727,6 @@ describe('WorkspaceService.uwsOptionPager', () => {
 });
 
 describe('WorkspaceService.uwsOption', () => {
-  beforeEach(() => setI18n(createTestI18n()));
-
   it('numeric keywords ALSO match by exact user id', async () => {
     const prisma = makeWsPrisma();
     const hit = { id: 42, account: 'ada', name: 'Ada', email: null, status: 1 };
@@ -774,8 +778,6 @@ describe('WorkspaceService.uwsOption', () => {
 });
 
 describe('WorkspaceService.uwsCreate', () => {
-  beforeEach(() => setI18n(createTestI18n()));
-
   it('returns success for an empty uid_list without opening a transaction', async () => {
     const prisma = makeWsPrisma();
     const { service } = makeWsService(prisma);
@@ -881,8 +883,6 @@ describe('WorkspaceService.uwsCreate', () => {
 });
 
 describe('WorkspaceService.uwsUpdate', () => {
-  beforeEach(() => setI18n(createTestI18n()));
-
   it('rejects an invalid weight', async () => {
     const prisma = makeWsPrisma();
     const { service } = makeWsService(prisma);
@@ -917,8 +917,6 @@ describe('WorkspaceService.uwsUpdate', () => {
 });
 
 describe('WorkspaceService.uwsDelete', () => {
-  beforeEach(() => setI18n(createTestI18n()));
-
   it('returns success for an empty uid_list without opening a transaction', async () => {
     const prisma = makeWsPrisma();
     const { service } = makeWsService(prisma);
@@ -1043,8 +1041,6 @@ describe('WorkspaceService.uwsDelete', () => {
 });
 
 describe('WorkspaceService.permanentRemove (missing row)', () => {
-  beforeEach(() => setI18n(createTestI18n()));
-
   it('throws NotFound before any delete when the workspace does not exist', async () => {
     const prisma = makeWsPrisma();
     prisma.workspace.findUnique.mockResolvedValue(null); // row vanished

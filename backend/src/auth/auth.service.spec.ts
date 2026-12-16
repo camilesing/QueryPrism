@@ -1,6 +1,12 @@
+// Asserts raw i18n keys on purpose (pre-bootstrap behaviour). The Jest
+// setupFiles wires the test dictionary for every spec, so opt out explicitly.
+import { setI18n } from '../common/i18n/translate';
+
+setI18n(null);
+
 // auth.service spec — need_change_pwd on login and the
 // pre-login POST /login/change-pwd flow. Follows the appearance.service.spec
-// convention (Test.createTestingModule + a hand-rolled PrismaService mock).
+// convention (Test.createTestingModule + the shared createPrismaMock stand-in).
 // bcryptjs is jest.mock'ed with compare:(plain,hash)=>plain===hash so a
 // "hashed" password is simply the plaintext (the forced-change branch then
 // reduces to user.password === DEFAULT_PWD), and hashSync is a constant stub
@@ -18,6 +24,7 @@ import { BadRequestException, UnauthorizedException } from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
 import { ConfigService } from '@nestjs/config';
 import { PrismaService } from '../database/prisma.service';
+import { createPrismaMock } from '../testing/prisma-mock';
 import { AuthService } from './auth.service';
 import { DEFAULT_PWD } from '../user/user.service';
 import { decrypt } from '../common/utils/aes';
@@ -34,25 +41,24 @@ const baseUser = {
   password: 'Ir0nM@nPwd',
 };
 
+function makePrisma() {
+  return createPrismaMock({
+    user: ['findUnique', 'update'],
+    userWs: ['findUnique'],
+    systemVariable: ['findFirst'],
+  });
+}
+
 describe('AuthService (#1355 initial-password policy)', () => {
   let service: AuthService;
-  let prisma: {
-    user: { findUnique: jest.Mock; update: jest.Mock };
-    userWs: { findUnique: jest.Mock };
-    systemVariable: { findFirst: jest.Mock };
-  };
+  let prisma: ReturnType<typeof makePrisma>;
 
   beforeEach(async () => {
-    prisma = {
-      user: { findUnique: jest.fn(), update: jest.fn() },
-      // Non-admin logins now require an active membership for User.oid.
-      userWs: {
-        findUnique: jest.fn().mockResolvedValue({
-          workspace: { archivedAt: null },
-        }),
-      },
-      systemVariable: { findFirst: jest.fn() },
-    };
+    prisma = makePrisma();
+    // Non-admin logins now require an active membership for User.oid.
+    prisma.userWs.findUnique.mockResolvedValue({
+      workspace: { archivedAt: null },
+    });
     const module = await Test.createTestingModule({
       providers: [
         AuthService,
@@ -210,22 +216,14 @@ describe('AuthService (#1355 initial-password policy)', () => {
 
 describe('AuthService login failures + remaining helpers', () => {
   let service: AuthService;
-  let prisma: {
-    user: { findUnique: jest.Mock; update: jest.Mock };
-    userWs: { findUnique: jest.Mock };
-    systemVariable: { findFirst: jest.Mock };
-  };
+  let prisma: ReturnType<typeof makePrisma>;
 
   beforeEach(async () => {
-    prisma = {
-      user: { findUnique: jest.fn(), update: jest.fn() },
-      userWs: {
-        findUnique: jest
-          .fn()
-          .mockResolvedValue({ workspace: { archivedAt: null } }),
-      },
-      systemVariable: { findFirst: jest.fn().mockResolvedValue(null) },
-    };
+    prisma = makePrisma();
+    prisma.userWs.findUnique.mockResolvedValue({
+      workspace: { archivedAt: null },
+    });
+    prisma.systemVariable.findFirst.mockResolvedValue(null);
     const module = await Test.createTestingModule({
       providers: [
         AuthService,

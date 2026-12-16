@@ -18,18 +18,11 @@ import { GeneratorService } from './../src/llm/generator.service';
 import type { LlmGenEvent } from './../src/llm/generator.service';
 import { AiQuestionService } from './../src/llm/ai-question.service';
 import { encodeOptionId } from './../src/chat/clarify-pause';
+import { TOKEN_HEADER, type ApiEnvelope } from './helpers/e2e-app';
 
-const TOKEN_HEADER = 'X-QUERYPRISM-TOKEN';
 const GOOD_SQL = 'SELECT id FROM users LIMIT 1000';
 // `users.name` is cached as { alice, bob, carol }: `alicia` is outside it.
 const BAD_SQL = "SELECT id FROM users WHERE name = 'alicia'";
-
-interface ApiEnvelope<T = unknown> {
-  success: boolean;
-  code: number;
-  msg: string;
-  data: T;
-}
 
 interface ChatInfo {
   id: number;

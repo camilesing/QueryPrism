@@ -4,19 +4,10 @@
 // export/template (light — full importExcel coverage via e2e, mirroring
 // terminology spec). Prisma mocked; the workspace oid comes from running
 // calls inside the real RequestContext AsyncLocalStorage.
-import { requestContextStorage } from '../common/context/request-context';
 import { CustomPromptService } from './custom-prompt.service';
 import { Prisma, type CustomPrompt } from '@prisma/client';
 import ExcelJS from 'exceljs';
-import { setI18n } from '../common/i18n/translate';
-import { createTestI18n } from '../common/i18n/test-i18n';
-
-function withUser<T>(oid: number, fn: () => Promise<T>): Promise<T> {
-  return requestContextStorage.run(
-    { user: { id: 1, account: 'tester', oid, language: 'zh-CN' } },
-    fn,
-  );
-}
+import { runAs as withUser } from '../testing/request-context';
 
 type MockPrisma = {
   customPrompt: {
@@ -80,7 +71,6 @@ function makePrisma(): MockPrisma {
 // ────────────────────────────── service ──────────────────────────────
 
 describe('CustomPromptService', () => {
-  beforeEach(() => setI18n(createTestI18n()));
   let prisma: MockPrisma;
 
   beforeEach(() => {
@@ -90,7 +80,6 @@ describe('CustomPromptService', () => {
   // --- page -----------------------------------------------------------
 
   describe('page', () => {
-    beforeEach(() => setI18n(createTestI18n()));
     it('filters by oid + type, paginates, builds maps, returns full pager shape', async () => {
       prisma.customPrompt.findMany.mockResolvedValue([
         cp({
@@ -232,7 +221,6 @@ describe('CustomPromptService', () => {
   // --- upsert ---------------------------------------------------------
 
   describe('upsert', () => {
-    beforeEach(() => setI18n(createTestI18n()));
     it('create (no id): validates name, generates oid-scoped row, stringifies advanced_application', async () => {
       prisma.customPrompt.create.mockResolvedValue(
         cp({ id: 9, type: 'GENERATE_SQL', name: 'new' }),
@@ -310,7 +298,6 @@ describe('CustomPromptService', () => {
   // --- remove ---------------------------------------------------------
 
   describe('remove', () => {
-    beforeEach(() => setI18n(createTestI18n()));
     it('batch deleteMany oid-scoped, returns [{id}] for @SystemLog callback', async () => {
       const out = await withUser(1, () =>
         makeService(prisma).remove([1, 2, 3]),
@@ -331,7 +318,6 @@ describe('CustomPromptService', () => {
   // --- Excel (light — full importExcel coverage via e2e) --------------
 
   describe('exportAll + getTemplate (light)', () => {
-    beforeEach(() => setI18n(createTestI18n()));
     it('exportAll returns a Buffer', async () => {
       prisma.customPrompt.findMany.mockResolvedValue([]);
       prisma.datasource.findMany.mockResolvedValue([]);
@@ -358,7 +344,6 @@ describe('CustomPromptService', () => {
   // (log-only, surfaces in the messages column).
 
   describe('findCustomPrompts (§110 runtime matching)', () => {
-    beforeEach(() => setI18n(createTestI18n()));
     it('returns empty text + empty list when no prompts match', async () => {
       prisma.customPrompt.findMany.mockResolvedValue([]);
       const res = await makeService(prisma).findCustomPrompts(
@@ -534,7 +519,6 @@ describe('CustomPromptService — extended', () => {
   let prisma: MockPrisma;
   let importWrite: jest.Mock;
 
-  beforeEach(() => setI18n(createTestI18n()));
   beforeEach(() => {
     prisma = makePrisma();
     importWrite = jest.fn().mockResolvedValue('custom-prompt_x_error.xlsx');

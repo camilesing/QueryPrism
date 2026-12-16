@@ -3,25 +3,19 @@
 // semantic-revision bump invalidates it. Uses a real temp SQLite datasource
 // (same fixture pattern as datasource.e2e-spec) and the REAL
 // DatasourceService; the cache is switched on via a saved parameter row.
-import { Test, TestingModule } from '@nestjs/testing';
 import { INestApplication } from '@nestjs/common';
 import request from 'supertest';
 import { App } from 'supertest/types';
 import Database from 'better-sqlite3';
 import * as fs from 'fs';
-import { AppModule } from './../src/app.module';
 import { PrismaService } from './../src/database/prisma.service';
 import { encryptFrontendConfig } from './../src/datasource/frontend-config-crypto';
 import { waitFor } from './helpers/wait-for';
-
-const TOKEN_HEADER = 'X-QUERYPRISM-TOKEN';
-
-interface ApiEnvelope<T = unknown> {
-  success: boolean;
-  code: number;
-  msg: string;
-  data: T;
-}
+import {
+  TOKEN_HEADER,
+  bootstrapApp,
+  type ApiEnvelope,
+} from './helpers/e2e-app';
 
 const stamp = Date.now();
 const tempDbPath = `/tmp/test-cache-e2e-${stamp}.db`;
@@ -40,12 +34,7 @@ describe('SQL result cache (e2e)', () => {
     db.exec('INSERT INTO orders (id, total) VALUES (2, 5.01)');
     db.close();
 
-    const moduleFixture: TestingModule = await Test.createTestingModule({
-      imports: [AppModule],
-    }).compile();
-    app = moduleFixture.createNestApplication();
-    app.setGlobalPrefix('api/v1');
-    await app.init();
+    app = await bootstrapApp();
     prisma = app.get(PrismaService);
     token = (
       await request(app.getHttpServer())

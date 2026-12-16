@@ -1,8 +1,6 @@
 // Runner tests: actor revalidation, target dispatch, run persistence and the
 // per-source FIFO queue (MetaDataImprove M5).
 import type { MetadataSyncSource } from '@prisma/client';
-import { setI18n } from '../common/i18n/translate';
-import { createTestI18n } from '../common/i18n/test-i18n';
 import { RequestContext } from '../common/context/request-context';
 import { OperationModule, OperationType } from '../audit/operation.enum';
 import { MetadataSyncRunnerService } from './metadata-sync-runner.service';
@@ -77,8 +75,6 @@ const ADMIN = {
 };
 
 describe('MetadataSyncRunnerService', () => {
-  beforeEach(() => setI18n(createTestI18n()));
-
   it('imports the fetched rows through the target service', async () => {
     const m = makeRunner();
     m.prisma.metadataSyncSource.findUnique.mockResolvedValue(source());
@@ -339,8 +335,6 @@ describe('MetadataSyncRunnerService', () => {
 // ─────────────── tail-sweep: resolution + persistence-failure arms ───────────────
 
 describe('MetadataSyncRunnerService (tail-sweep)', () => {
-  beforeEach(() => setI18n(createTestI18n()));
-
   it('404s a manual trigger for a source in another workspace (no cross-tenant oracle)', async () => {
     const m = makeRunner();
     m.prisma.metadataSyncSource.findUnique.mockResolvedValue(

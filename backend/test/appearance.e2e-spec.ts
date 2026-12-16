@@ -1,32 +1,19 @@
 // Appearance admin e2e — POST /system/appearance (multipart KV + images),
 // public GET /system/appearance/ui, public picture streaming, and image reset.
-import { Test, TestingModule } from '@nestjs/testing';
 import { INestApplication } from '@nestjs/common';
 import request from 'supertest';
 import { App } from 'supertest/types';
-import { AppModule } from './../src/app.module';
 import { PrismaService } from './../src/database/prisma.service';
-
-const TOKEN_HEADER = 'X-QUERYPRISM-TOKEN';
-
-interface ApiEnvelope<T = unknown> {
-  success: boolean;
-  code: number;
-  msg: string;
-  data: T;
-}
+import {
+  TOKEN_HEADER,
+  bootstrapApp,
+  login,
+  type ApiEnvelope,
+} from './helpers/e2e-app';
 
 interface Pair {
   pkey: string;
   pval: string;
-}
-
-async function login(app: INestApplication<App>): Promise<string> {
-  const res = await request(app.getHttpServer())
-    .post('/api/v1/login/access-token')
-    .send({ username: 'admin', password: 'admin' });
-  expect(res.status).toBe(200);
-  return (res.body as ApiEnvelope<{ access_token: string }>).data.access_token;
 }
 
 // 1x1 transparent PNG (the file service validates extension/size only).
@@ -41,12 +28,7 @@ describe('Appearance /system/appearance (e2e)', () => {
   let prisma: PrismaService;
 
   beforeAll(async () => {
-    const moduleFixture: TestingModule = await Test.createTestingModule({
-      imports: [AppModule],
-    }).compile();
-    app = moduleFixture.createNestApplication();
-    app.setGlobalPrefix('api/v1');
-    await app.init();
+    app = await bootstrapApp();
     token = await login(app);
     prisma = app.get(PrismaService);
   });

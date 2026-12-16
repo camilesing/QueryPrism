@@ -1,9 +1,8 @@
 // Fetch-layer tests: HTTP (native fetch mocked) + MCP (SDK client mocked).
 import { ConfigService } from '@nestjs/config';
 import type { MetadataSyncSource } from '@prisma/client';
-import { setI18n } from '../common/i18n/translate';
-import { createTestI18n } from '../common/i18n/test-i18n';
 import { encryptJson } from '../common/utils/aes';
+import { configFrom } from '../testing/config-mock';
 import { MetadataSyncFetchService } from './metadata-sync-fetch.service';
 
 jest.mock('@modelcontextprotocol/sdk/client/index.js', () => {
@@ -35,9 +34,7 @@ const originalFetch = globalThis.fetch;
 let fetchMock: jest.Mock;
 
 function makeService() {
-  return new MetadataSyncFetchService({
-    get: (key: string) => (key === 'aes.key' ? AES_KEY : undefined),
-  } as unknown as ConfigService);
+  return new MetadataSyncFetchService(configFrom({ 'aes.key': AES_KEY }));
 }
 
 function source(over: Partial<MetadataSyncSource> = {}): MetadataSyncSource {
@@ -67,7 +64,6 @@ function source(over: Partial<MetadataSyncSource> = {}): MetadataSyncSource {
 
 describe('MetadataSyncFetchService', () => {
   beforeEach(() => {
-    setI18n(createTestI18n());
     sdkMock.connect.mockReset().mockResolvedValue(undefined);
     sdkMock.callTool.mockReset();
     sdkMock.close.mockReset().mockResolvedValue(undefined);
@@ -211,7 +207,6 @@ describe('MetadataSyncFetchService', () => {
 
 describe('MetadataSyncFetchService residual arms', () => {
   beforeEach(() => {
-    setI18n(createTestI18n());
     sdkMock.connect.mockReset().mockResolvedValue(undefined);
     sdkMock.callTool.mockReset();
     sdkMock.close.mockReset().mockResolvedValue(undefined);

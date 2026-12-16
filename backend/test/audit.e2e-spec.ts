@@ -6,20 +6,17 @@
 // modules' @SystemLog-decorated handlers, so the e2e seeds rows directly via
 // prisma for deterministic field assertions + via an apikey POST for the
 // end-to-end write-path check.
-import { Test, TestingModule } from '@nestjs/testing';
 import { INestApplication } from '@nestjs/common';
 import request from 'supertest';
 import { App } from 'supertest/types';
-import { AppModule } from './../src/app.module';
 import { waitFor } from './helpers/wait-for';
 import { PrismaService } from './../src/database/prisma.service';
-
-interface ApiEnvelope<T = unknown> {
-  success: boolean;
-  code: number;
-  msg: string;
-  data: T;
-}
+import {
+  TOKEN_HEADER,
+  bootstrapApp,
+  login,
+  type ApiEnvelope,
+} from './helpers/e2e-app';
 
 interface AuditLogSnake {
   id: string;
@@ -37,32 +34,13 @@ interface AuditLogSnake {
   remark: string;
 }
 
-const TOKEN_HEADER = 'X-QUERYPRISM-TOKEN';
-
-async function login(
-  app: INestApplication<App>,
-  username = 'admin',
-  password = 'admin',
-): Promise<string> {
-  const res = await request(app.getHttpServer())
-    .post('/api/v1/login/access-token')
-    .send({ username, password });
-  expect(res.status).toBe(200); // batch7: assert login success
-  return (res.body as ApiEnvelope<{ access_token: string }>).data.access_token;
-}
-
 describe('Audit /system/audit (e2e)', () => {
   let app: INestApplication<App>;
   let token: string;
   let prisma: PrismaService;
 
   beforeAll(async () => {
-    const moduleFixture: TestingModule = await Test.createTestingModule({
-      imports: [AppModule],
-    }).compile();
-    app = moduleFixture.createNestApplication();
-    app.setGlobalPrefix('api/v1');
-    await app.init();
+    app = await bootstrapApp();
     token = await login(app);
     prisma = app.get(PrismaService);
     // Clean slate: no audit logs + no apikeys (the @SystemLog e2e POSTs one).

@@ -23,24 +23,10 @@ import type {
   ChatSseEventMap,
   ChatSseEventType,
 } from '../chat/chat-sse-event';
-import { setI18n } from '../common/i18n/translate';
-import { createTestI18n } from '../common/i18n/test-i18n';
+import { asyncFrom } from '../testing/async-iterable';
+import { asPrisma, createPrismaMock } from '../testing/prisma-mock';
 
 // --- helpers --------------------------------------------------------------
-
-function asyncFrom<T>(items: readonly T[]): AsyncIterable<T> {
-  return {
-    [Symbol.asyncIterator]: (): AsyncIterator<T> => {
-      let i = 0;
-      return {
-        next: () =>
-          i >= items.length
-            ? Promise.resolve({ done: true as const, value: undefined })
-            : Promise.resolve({ done: false as const, value: items[i++] }),
-      };
-    },
-  };
-}
 
 function ev<K extends ChatSseEventType>(
   type: K,
@@ -130,14 +116,12 @@ function makeService() {
   };
   const audit = { record: jest.fn().mockResolvedValue(undefined) };
   const g2ssr = { render: jest.fn() };
-  const prisma = {
-    datasource: { findMany: jest.fn() },
-    chat: { findUnique: jest.fn() },
-    aiModelWorkspaceMapping: {
-      findMany: jest.fn(),
-      findFirst: jest.fn().mockResolvedValue({ id: 1 }),
-    },
-  };
+  const prisma = createPrismaMock({
+    datasource: ['findMany'],
+    chat: ['findUnique'],
+    aiModelWorkspaceMapping: ['findMany', 'findFirst'],
+  });
+  prisma.aiModelWorkspaceMapping.findFirst.mockResolvedValue({ id: 1 });
 
   const service = new McpService(
     chatService as unknown as ChatService,
@@ -145,7 +129,7 @@ function makeService() {
     integrationService as unknown as McpIntegrationService,
     audit as unknown as AuditService,
     g2ssr as unknown as G2SsrClient,
-    prisma as never,
+    asPrisma(prisma),
   );
   return {
     service,
@@ -185,7 +169,6 @@ function fakeResponse(): ServerResponse & {
 // --- tests ----------------------------------------------------------------
 
 describe('McpService tool handlers', () => {
-  beforeEach(() => setI18n(createTestI18n()));
   it('list_datasources returns safe metadata scoped to the integration oid', async () => {
     const m = makeService();
     m.prisma.datasource.findMany.mockResolvedValue([
@@ -566,7 +549,6 @@ describe('McpService tool handlers', () => {
 });
 
 describe('McpService transport auth gate', () => {
-  beforeEach(() => setI18n(createTestI18n()));
   it('returns 401 when the Authorization header is missing', async () => {
     const m = makeService();
     const res = fakeResponse();
@@ -619,8 +601,6 @@ jest.mock('@modelcontextprotocol/sdk/server/streamableHttp.js', () => ({
 }));
 
 describe('McpService handleRequest (transport happy path)', () => {
-  beforeEach(() => setI18n(createTestI18n()));
-
   it('authenticates, builds a fresh stateless transport, registers all six tools, and hands the pre-parsed body over inside the ALS scope', async () => {
     const { McpServer } = jest.requireMock<{
       McpServer: jest.Mock;
@@ -740,8 +720,6 @@ describe('McpService handleRequest (transport happy path)', () => {
 });
 
 describe('McpService ask_question residual arms', () => {
-  beforeEach(() => setI18n(createTestI18n()));
-
   it('resumes a clarify round via clarify_record_id (no new chat, same record)', async () => {
     const m = makeService();
     (m.chatService as { findChatIdByRecord?: jest.Mock }).findChatIdByRecord =
@@ -893,8 +871,6 @@ describe('McpService ask_question residual arms', () => {
 });
 
 describe('McpService registered tool closures (invoked from the transport)', () => {
-  beforeEach(() => setI18n(createTestI18n()));
-
   async function captureRegisteredCallbacks(): Promise<{
     callbacks: Array<(args?: unknown) => unknown>;
     m: ReturnType<typeof makeService>;

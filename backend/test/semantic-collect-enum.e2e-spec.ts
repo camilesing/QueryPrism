@@ -4,24 +4,19 @@
 // label preservation, cardinality/dangling skips and the per-datasource
 // cooldown. Unit coverage for the branches lives in semantic.service.spec.ts;
 // this suite proves auth, connector access, persistence and the wire summary.
-import { Test, TestingModule } from '@nestjs/testing';
 import { INestApplication } from '@nestjs/common';
 import request from 'supertest';
 import { App } from 'supertest/types';
 import Database from 'better-sqlite3';
 import * as fs from 'fs';
-import { AppModule } from './../src/app.module';
 import { PrismaService } from './../src/database/prisma.service';
 import { encryptFrontendConfig } from './../src/datasource/frontend-config-crypto';
-
-const TOKEN_HEADER = 'X-QUERYPRISM-TOKEN';
-
-interface ApiEnvelope<T = unknown> {
-  success: boolean;
-  code: number;
-  msg: string;
-  data: T;
-}
+import {
+  TOKEN_HEADER,
+  bootstrapApp,
+  login,
+  type ApiEnvelope,
+} from './helpers/e2e-app';
 
 interface CollectItem {
   id: number;
@@ -34,18 +29,6 @@ interface CollectItem {
 interface CollectSummary {
   collected: CollectItem[];
   skipped: CollectItem[];
-}
-
-async function login(
-  app: INestApplication<App>,
-  username: string,
-  password: string,
-): Promise<string> {
-  const res = await request(app.getHttpServer())
-    .post('/api/v1/login/access-token')
-    .send({ username, password });
-  expect(res.status).toBe(200);
-  return (res.body as ApiEnvelope<{ access_token: string }>).data.access_token;
 }
 
 describe('Semantic enum collection (e2e)', () => {
@@ -64,12 +47,7 @@ describe('Semantic enum collection (e2e)', () => {
   const wsAdminAccount = `e2e-enum-admin-${stamp}`;
 
   beforeAll(async () => {
-    const moduleFixture: TestingModule = await Test.createTestingModule({
-      imports: [AppModule],
-    }).compile();
-    app = moduleFixture.createNestApplication();
-    app.setGlobalPrefix('api/v1');
-    await app.init();
+    app = await bootstrapApp();
     prisma = app.get(PrismaService);
     adminToken = await login(app, 'admin', 'admin');
 

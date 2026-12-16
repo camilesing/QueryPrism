@@ -9,9 +9,8 @@ import {
   NotFoundException,
   UnauthorizedException,
 } from '@nestjs/common';
-import { setI18n } from '../common/i18n/translate';
-import { createTestI18n } from '../common/i18n/test-i18n';
 import { decryptJson, encryptJson } from '../common/utils/aes';
+import { configFrom } from '../testing/config-mock';
 import {
   requestContextStorage,
   type RequestContextData,
@@ -71,20 +70,15 @@ function makeService() {
     refresh: jest.fn().mockResolvedValue(undefined),
     remove: jest.fn(),
   };
-  const config = {
-    get: (key: string) => (key === 'aes.key' ? AES_KEY : undefined),
-  };
   const service = new MetadataSyncService(
     prisma as never,
-    config as unknown as ConfigService,
+    configFrom({ 'aes.key': AES_KEY }),
     scheduler as never,
   );
   return { service, prisma, scheduler };
 }
 
 describe('MetadataSyncService', () => {
-  beforeEach(() => setI18n(createTestI18n()));
-
   it('encrypts auth and never returns the ciphertext', async () => {
     const m = makeService();
     const auth = { headers: { 'X-API-Key': 'secret' } };

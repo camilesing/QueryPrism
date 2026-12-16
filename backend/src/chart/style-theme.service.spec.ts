@@ -10,6 +10,7 @@ import { QuotaExceededError } from '../quota/quota.service';
 import type { LlmGenEvent, SerializedMessage } from '../llm/generator.service';
 import type { AiModelQuestion } from '../llm/ai-question';
 import { StyleThemeService } from './style-theme.service';
+import { asyncFrom } from '../testing/async-iterable';
 
 const USER = { id: 7, account: 'ada', oid: 3, language: 'en', weight: 0 };
 const ADMIN = { ...USER, weight: 1 };
@@ -28,20 +29,6 @@ const PORCELAIN = {
     shape: { barRadius: 6 },
   },
 };
-
-function asyncFrom<T>(items: readonly T[]): AsyncIterable<T> {
-  return {
-    [Symbol.asyncIterator]: (): AsyncIterator<T> => {
-      let i = 0;
-      return {
-        next: () =>
-          i >= items.length
-            ? Promise.resolve({ done: true as const, value: undefined })
-            : Promise.resolve({ done: false as const, value: items[i++] }),
-      };
-    },
-  };
-}
 
 function fakeGenerator(text: string | null) {
   const ctxs: AiModelQuestion[] = [];

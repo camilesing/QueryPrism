@@ -18,15 +18,13 @@ import { AiQuestionService } from './../src/llm/ai-question.service';
 import { GeneratorService } from './../src/llm/generator.service';
 import type { LlmGenEvent } from './../src/llm/generator.service';
 import { SqlSafetyService } from './../src/chat/sql-safety.service';
-
-const TOKEN_HEADER = 'X-QUERYPRISM-TOKEN';
-
-interface ApiEnvelope<T = unknown> {
-  success: boolean;
-  code: number;
-  msg: string;
-  data: T;
-}
+import {
+  TOKEN_HEADER,
+  bootstrapApp,
+  login,
+  recordIdFromSse,
+  type ApiEnvelope,
+} from './helpers/e2e-app';
 
 interface ChatInfo {
   id: number;
@@ -53,35 +51,6 @@ function asyncFrom<T>(items: readonly T[]): AsyncIterable<T> {
   };
 }
 
-async function login(app: INestApplication<App>): Promise<string> {
-  const res = await request(app.getHttpServer())
-    .post('/api/v1/login/access-token')
-    .send({ username: 'admin', password: 'admin' });
-  expect(res.status).toBe(200); // batch7: assert login success
-  return (res.body as ApiEnvelope<{ access_token: string }>).data.access_token;
-}
-
-/** Pull the record id out of the first `id` SSE frame. Phase 9c (§61/§62):
- *  the framing is `data:<json>\n\n` (type merged into the JSON top-level, no
- *  `event:` line). Parsed as JSON (2026-09 QW1: `type` is merged LAST, so a
- *  regex keyed on `"type":"id","id":N` key ORDER no longer matches — the
- *  frontend JSONBig.parse is order-insensitive and so is this). */
-function recordIdFromSse(text: string): number {
-  for (const frame of text.split('\n\n')) {
-    if (!frame.startsWith('data:')) continue;
-    try {
-      const ev = JSON.parse(frame.slice('data:'.length)) as {
-        type?: string;
-        id?: number;
-      };
-      if (ev.type === 'id' && typeof ev.id === 'number') return ev.id;
-    } catch {
-      // non-JSON frame (comment heartbeat etc.) — skip
-    }
-  }
-  throw new Error('recordId not found in SSE stream');
-}
-
 // ---------------------------------------------------------------------------
 // CRUD — real services, real Prisma.
 // ---------------------------------------------------------------------------
@@ -90,12 +59,7 @@ describe('Chat CRUD (e2e)', () => {
   let token: string;
 
   beforeEach(async () => {
-    const moduleFixture: TestingModule = await Test.createTestingModule({
-      imports: [AppModule],
-    }).compile();
-    app = moduleFixture.createNestApplication();
-    app.setGlobalPrefix('api/v1');
-    await app.init();
+    app = await bootstrapApp();
     token = await login(app);
   });
 

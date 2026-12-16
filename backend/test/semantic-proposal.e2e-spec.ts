@@ -4,23 +4,18 @@
 // existing governance path (direct WORKSPACE write, change request for GLOBAL).
 // The pure heuristics are covered by semantic-proposal.spec.ts; this suite
 // proves auth, connector sampling, already-curated filtering and persistence.
-import { Test, TestingModule } from '@nestjs/testing';
 import { INestApplication } from '@nestjs/common';
 import request from 'supertest';
 import { App } from 'supertest/types';
 import Database from 'better-sqlite3';
-import { AppModule } from './../src/app.module';
 import { PrismaService } from './../src/database/prisma.service';
 import { encryptFrontendConfig } from './../src/datasource/frontend-config-crypto';
-
-const TOKEN_HEADER = 'X-QUERYPRISM-TOKEN';
-
-interface ApiEnvelope<T = unknown> {
-  success: boolean;
-  code: number;
-  msg: string;
-  data: T;
-}
+import {
+  TOKEN_HEADER,
+  bootstrapApp,
+  login,
+  type ApiEnvelope,
+} from './helpers/e2e-app';
 
 interface Suggestion {
   kind: 'role' | 'enum' | 'metric';
@@ -48,18 +43,6 @@ interface AcceptData {
     request_id?: number;
   }>;
   failed: Array<{ field_name: string; kind: string; error: string }>;
-}
-
-async function login(
-  app: INestApplication<App>,
-  username: string,
-  password: string,
-): Promise<string> {
-  const res = await request(app.getHttpServer())
-    .post('/api/v1/login/access-token')
-    .send({ username, password });
-  expect(res.status).toBe(200);
-  return (res.body as ApiEnvelope<{ access_token: string }>).data.access_token;
 }
 
 describe('Semantic suggestions (e2e)', () => {
@@ -93,12 +76,7 @@ describe('Semantic suggestions (e2e)', () => {
       .send({ items });
 
   beforeAll(async () => {
-    const moduleFixture: TestingModule = await Test.createTestingModule({
-      imports: [AppModule],
-    }).compile();
-    app = moduleFixture.createNestApplication();
-    app.setGlobalPrefix('api/v1');
-    await app.init();
+    app = await bootstrapApp();
     prisma = app.get(PrismaService);
     adminToken = await login(app, 'admin', 'admin');
 

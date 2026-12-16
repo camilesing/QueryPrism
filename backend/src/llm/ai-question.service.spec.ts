@@ -1,11 +1,12 @@
 // Spec for the AiQuestionService context assembly. The downstream services
 // (datasource / custom-prompt) are mocked; custom-prompt lookup reads oid
-// from RequestContext, so each call is wrapped in requestContextStorage.run.
-import { requestContextStorage } from '../common/context/request-context';
+// from RequestContext, so each call runs inside a request context via run().
 import { AiQuestionService } from './ai-question.service';
 import type { DatasourceService } from '../datasource/datasource.service';
 import type { CustomPromptService } from '../custom-prompt/custom-prompt.service';
-import type { ConfigService } from '@nestjs/config';
+import { runAs } from '../testing/request-context';
+import { configFrom } from '../testing/config-mock';
+import { asPrisma, createPrismaMock } from '../testing/prisma-mock';
 
 /** DatasourceService with the three methods AiQuestionService calls typed as
  *  plain jest.Mock (jest.Mocked is shallow and leaves methods as their real
@@ -48,25 +49,19 @@ function makeService(opts?: {
     }),
   } as unknown as jest.Mocked<CustomPromptService>;
 
-  const config = {
-    get: jest.fn((k: string) => {
-      if (k === 'chat.queryprismName') return 'QueryPrism';
-      if (k === 'chat.sampleDataEnabled') return opts?.envDefault ?? true;
-      return undefined;
-    }),
-  } as unknown as jest.Mocked<ConfigService>;
+  const config = configFrom({
+    'chat.queryprismName': 'QueryPrism',
+    'chat.sampleDataEnabled': opts?.envDefault ?? true,
+  });
 
-  const prisma = {
-    systemVariable: {
-      findFirst: jest.fn().mockResolvedValue(opts?.savedRow ?? null),
-    },
-  };
+  const prisma = createPrismaMock({ systemVariable: ['findFirst'] });
+  prisma.systemVariable.findFirst.mockResolvedValue(opts?.savedRow ?? null);
 
   const svc = new AiQuestionService(
     datasourceService,
     customPromptService,
     config,
-    prisma as never,
+    asPrisma(prisma),
   );
   return {
     svc,
@@ -76,11 +71,9 @@ function makeService(opts?: {
   };
 }
 
-async function run<T>(fn: () => Promise<T>): Promise<T> {
-  return requestContextStorage.run(
-    { user: { id: 1, account: 'tester', oid: 1, language: 'zh-CN' } },
-    fn,
-  );
+/** Runs `fn` as the uid-1 'tester' in oid 1 (zh-CN, no workspace weight). */
+function run<T>(fn: () => Promise<T>): Promise<T> {
+  return runAs(1, fn);
 }
 
 describe('AiQuestionService', () => {

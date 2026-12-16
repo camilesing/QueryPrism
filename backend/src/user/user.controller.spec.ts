@@ -14,8 +14,6 @@ import { UpdateUserDto } from './dto/update-user.dto';
 import { UpdateLanguageDto } from './dto/update-language.dto';
 import { SYSTEMLOG_KEY } from '../audit/system-log.decorator';
 import type { LogConfig } from '../audit/log-config.interface';
-import { setI18n } from '../common/i18n/translate';
-import { createTestI18n } from '../common/i18n/test-i18n';
 
 const T0 = new Date('2026-02-03T04:05:06.789Z');
 
@@ -55,7 +53,6 @@ describe('UserController', () => {
   let controller: UserController;
 
   beforeEach(() => {
-    setI18n(createTestI18n());
     userService = {
       getInfo: jest.fn(),
       getWorkspaceOptions: jest.fn(),

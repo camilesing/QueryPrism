@@ -1,4 +1,11 @@
+// Asserts raw i18n keys on purpose (pre-bootstrap behaviour). The Jest
+// setupFiles wires the test dictionary for every spec, so opt out explicitly.
+import { setI18n } from '../common/i18n/translate';
+
+setI18n(null);
+
 import { PrismaService } from '../database/prisma.service';
+import { asPrisma } from '../testing/prisma-mock';
 import { VectorService } from './vector.service';
 
 type RawQuery = jest.Mock<Promise<unknown>, [string, ...unknown[]]>;
@@ -43,7 +50,7 @@ describe('VectorService (pgvector)', () => {
 
   beforeEach(async () => {
     prisma = makePrisma();
-    service = new VectorService(prisma as unknown as PrismaService);
+    service = new VectorService(asPrisma(prisma));
     await service.onModuleInit();
   });
 
@@ -55,7 +62,7 @@ describe('VectorService (pgvector)', () => {
     prisma.$queryRawUnsafe.mockImplementation((sql: string) =>
       Promise.resolve(sql.includes('pg_extension') ? [] : [{ ok: 1 }]),
     );
-    const disabled = new VectorService(prisma as unknown as PrismaService);
+    const disabled = new VectorService(asPrisma(prisma));
     await disabled.onModuleInit();
 
     expect(disabled.available).toBe(false);
@@ -74,7 +81,7 @@ describe('VectorService (pgvector)', () => {
             : [],
       ),
     );
-    const disabled = new VectorService(prisma as unknown as PrismaService);
+    const disabled = new VectorService(asPrisma(prisma));
     await disabled.onModuleInit();
     expect(disabled.available).toBe(false);
   });
@@ -242,12 +249,9 @@ describe('VectorService (pgvector)', () => {
   });
 
   it('honours an explicitly configured EMBEDDING_DIMENSION', async () => {
-    const sized = new VectorService(
-      prisma as unknown as PrismaService,
-      {
-        get: () => 3,
-      } as never,
-    );
+    const sized = new VectorService(asPrisma(prisma), {
+      get: () => 3,
+    } as never);
     await sized.onModuleInit();
     await expect(sized.upsert('table', 1, [1, 0])).rejects.toThrow(
       /EMBEDDING_DIMENSION=3/,
@@ -263,7 +267,7 @@ describe('VectorService (pgvector)', () => {
     prisma.$queryRawUnsafe.mockImplementation((sql: string) =>
       Promise.resolve(sql.includes('pg_extension') ? [] : []),
     );
-    const disabled = new VectorService(prisma as unknown as PrismaService);
+    const disabled = new VectorService(asPrisma(prisma));
     await disabled.onModuleInit();
     expect(disabled.available).toBe(false);
 
@@ -286,7 +290,7 @@ describe('VectorService (pgvector)', () => {
 
   it('onModuleInit catches a non-Error probe failure and disables the service', async () => {
     prisma.$queryRawUnsafe.mockRejectedValueOnce('probe blew up');
-    const degraded = new VectorService(prisma as unknown as PrismaService);
+    const degraded = new VectorService(asPrisma(prisma));
     await expect(degraded.onModuleInit()).resolves.toBeUndefined();
     expect(degraded.available).toBe(false);
   });
@@ -297,7 +301,7 @@ describe('VectorService (pgvector)', () => {
         ? Promise.resolve([{ extversion: '0.8.7' }])
         : Promise.reject(new Error('catalog read failed')),
     );
-    const degraded = new VectorService(prisma as unknown as PrismaService);
+    const degraded = new VectorService(asPrisma(prisma));
     await expect(degraded.onModuleInit()).resolves.toBeUndefined();
     expect(degraded.available).toBe(false);
   });
@@ -351,7 +355,7 @@ describe('VectorService (pgvector)', () => {
         return Promise.resolve([{ type: 'vector(7)' }]);
       return Promise.resolve([]);
     });
-    const recovered = new VectorService(prisma as unknown as PrismaService);
+    const recovered = new VectorService(asPrisma(prisma));
     await recovered.onModuleInit();
     // recovered dim (=7) mismatches the upsert vector (=2)
     await expect(recovered.upsert('table', 1, [0.1, 0.2])).rejects.toThrow(
@@ -372,7 +376,7 @@ describe('VectorService (pgvector)', () => {
         return Promise.resolve(tableExists ? [{ type: 'vector(2)' }] : []);
       return Promise.resolve([]);
     });
-    const fresh = new VectorService(prisma as unknown as PrismaService);
+    const fresh = new VectorService(asPrisma(prisma));
     await fresh.onModuleInit();
     tableExists = true;
 
@@ -401,7 +405,7 @@ describe('VectorService (pgvector)', () => {
         return Promise.resolve(tableExists ? [{ type: 'vector(3)' }] : []);
       return Promise.resolve([]);
     });
-    const fresh = new VectorService(prisma as unknown as PrismaService);
+    const fresh = new VectorService(asPrisma(prisma));
     await fresh.onModuleInit(); // no table yet → nothing recovered
     tableExists = true; // the table appears before the upsert's DDL check
 

@@ -1,3 +1,9 @@
+// Asserts raw i18n keys on purpose (pre-bootstrap behaviour). The Jest
+// setupFiles wires the test dictionary for every spec, so opt out explicitly.
+import { setI18n } from '../common/i18n/translate';
+
+setI18n(null);
+
 // recommended-problem.service spec — verifies the 3-route contract
 // (list/base/save). Mocks PrismaService; the controller layer applies the
 // snake-mapper.
@@ -11,27 +17,7 @@ import {
   RecommendedProblemService,
   type RecommendedProblemSaveBody,
 } from './recommended-problem.service';
-
-function withUser<T>(oid: number, fn: () => Promise<T>): Promise<T> {
-  return requestContextStorage.run(
-    { user: { id: 1, account: 'tester', oid, language: 'zh-CN' } },
-    fn,
-  );
-}
-
-/** Run every service call inside a request context (workspace 1). */
-function withContext<T extends object>(target: T): T {
-  return new Proxy(target, {
-    get(t, prop, receiver) {
-      const value = Reflect.get(t, prop, receiver) as unknown;
-      if (typeof value !== 'function') return value;
-      return (...args: unknown[]) =>
-        withUser(1, () =>
-          (value as (...a: unknown[]) => Promise<unknown>).apply(t, args),
-        );
-    },
-  });
-}
+import { runAllInContext, runAs as withUser } from '../testing/request-context';
 
 type MockPrisma = {
   $transaction: jest.Mock;
@@ -80,7 +66,10 @@ describe('RecommendedProblemService', () => {
         { provide: PrismaService, useValue: prisma },
       ],
     }).compile();
-    service = withContext(moduleRef.get(RecommendedProblemService));
+    // every service call runs inside a request context (workspace 1)
+    service = runAllInContext(moduleRef.get(RecommendedProblemService), {
+      oid: 1,
+    });
   });
 
   // ─────────────────────── listByDatasource ───────────────────────
@@ -270,7 +259,10 @@ describe('RecommendedProblemService residual arms', () => {
         { provide: PrismaService, useValue: prisma },
       ],
     }).compile();
-    service = withContext(moduleRef.get(RecommendedProblemService));
+    // every service call runs inside a request context (workspace 1)
+    service = runAllInContext(moduleRef.get(RecommendedProblemService), {
+      oid: 1,
+    });
   });
 
   it('listByDatasource returns [] for a datasource outside the workspace', async () => {

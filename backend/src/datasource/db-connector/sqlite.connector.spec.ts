@@ -1,3 +1,9 @@
+// Asserts raw i18n keys on purpose (pre-bootstrap behaviour). The Jest
+// setupFiles wires the test dictionary for every spec, so opt out explicitly.
+import { setI18n } from '../../common/i18n/translate';
+
+setI18n(null);
+
 // Unit spec for SqliteConnector against a REAL in-memory better-sqlite3
 // database (native dep already installed; ':memory:' is hermetic and fast —
 // no file, no network). Real SQL paths exercise the LIMIT append, PRAGMA

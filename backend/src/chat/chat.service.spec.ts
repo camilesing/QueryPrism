@@ -9,12 +9,12 @@ import {
   NotFoundException,
   UnauthorizedException,
 } from '@nestjs/common';
-import { ConfigService } from '@nestjs/config';
 import { QuotaExceededError } from '../quota/quota.service';
 import { ChatService } from './chat.service';
-import { setI18n } from '../common/i18n/translate';
-import { createTestI18n } from '../common/i18n/test-i18n';
-import { PrismaService } from '../database/prisma.service';
+import { asyncFrom, collect } from '../testing/async-iterable';
+import { runAs as run } from '../testing/request-context';
+import { asPrisma, createPrismaMock } from '../testing/prisma-mock';
+import { configFrom } from '../testing/config-mock';
 import { DatasourceService } from '../datasource/datasource.service';
 import { AiQuestionService } from '../llm/ai-question.service';
 import type { AiModelQuestion } from '../llm/ai-question';
@@ -23,45 +23,12 @@ import { SqlSafetyService } from './sql-safety.service';
 import { RowPermissionService } from '../permission/row-permission.service';
 import { AuditService } from '../audit/audit.service';
 import { OperationModule, OperationType } from '../audit/operation.enum';
-import {
-  requestContextStorage,
-  type RequestContextData,
-} from '../common/context/request-context';
+import { requestContextStorage } from '../common/context/request-context';
 import type { ChatSseEvent } from './chat-sse-event';
 
-// --- async-iterable helper (object form: no `async function*` so ESLint's
-//     require-await stays quiet) -------------------------------------------
-function asyncFrom<T>(items: readonly T[]): AsyncIterable<T> {
-  return {
-    [Symbol.asyncIterator]: (): AsyncIterator<T> => {
-      let i = 0;
-      return {
-        next: () =>
-          i >= items.length
-            ? Promise.resolve({ done: true as const, value: undefined })
-            : Promise.resolve({ done: false as const, value: items[i++] }),
-      };
-    },
-  };
-}
-
-async function collect(
-  gen: AsyncGenerator<ChatSseEvent>,
-): Promise<ChatSseEvent[]> {
-  const out: ChatSseEvent[] = [];
-  for await (const ev of gen) out.push(ev);
-  return out;
-}
-
-/** Run `fn` inside a request context for the given workspace oid. */
-function run<T>(oid: number, fn: () => Promise<T>): Promise<T> {
-  return requestContextStorage.run(
-    {
-      user: { id: 1, account: 'tester', oid, language: 'zh-CN' },
-    } satisfies RequestContextData,
-    fn,
-  );
-}
+// asyncFrom / collect / run come from src/testing — the three LLM generators
+// are still faked as async-iterables; every pipeline call runs inside a
+// request context via run(oid, fn) (= runAs with the uid-1 'tester' identity).
 
 /** Mock shapes — every referenced method is redeclared as `jest.Mock` so
  *  expect(...).toHaveBeenCalledWith / .mockResolvedValue stay typed. (jest.
@@ -105,36 +72,25 @@ type RowPermissionServiceMock = Omit<
 };
 
 function makeService() {
-  const prisma = {
-    // Interactive transactions run the callback against this same mock, so
-    // tx.* calls are asserted through the normal chat/chatRecord mocks.
-    $transaction: jest.fn(),
-    chat: {
-      findFirst: jest.fn(),
-      create: jest.fn(),
-      update: jest.fn(),
-      count: jest.fn(),
-      findMany: jest.fn(),
-      delete: jest.fn(),
-      deleteMany: jest.fn(),
-    },
-    chatRecord: {
-      create: jest.fn(),
-      update: jest.fn(),
-      updateMany: jest.fn(),
-      findFirst: jest.fn(),
-      findMany: jest.fn(),
-    },
-    chatLog: { create: jest.fn(), update: jest.fn(), updateMany: jest.fn() },
-    dsRecommendedProblem: { findMany: jest.fn() },
-    // 9e6070e8 task snapshots: no saved embedding.* rows → env defaults
-    systemVariable: { findMany: jest.fn().mockResolvedValue([]) },
-  };
-  prisma.$transaction.mockImplementation((arg: unknown) =>
-    typeof arg === 'function'
-      ? (arg as (client: unknown) => Promise<unknown>)(prisma)
-      : Promise.all(arg as Promise<unknown>[]),
-  );
+  // Interactive transactions run the callback against this same mock, so
+  // tx.* calls are asserted through the normal chat/chatRecord mocks.
+  const prisma = createPrismaMock({
+    chat: [
+      'findFirst',
+      'create',
+      'update',
+      'count',
+      'findMany',
+      'delete',
+      'deleteMany',
+    ],
+    chatRecord: ['create', 'update', 'updateMany', 'findFirst', 'findMany'],
+    chatLog: ['create', 'update', 'updateMany'],
+    dsRecommendedProblem: ['findMany'],
+    systemVariable: ['findMany'],
+  });
+  // 9e6070e8 task snapshots: no saved embedding.* rows → env defaults
+  prisma.systemVariable.findMany.mockResolvedValue([]);
 
   const datasourceService = {
     findAll: jest.fn(),
@@ -180,14 +136,11 @@ function makeService() {
   const audit = {
     record: jest.fn().mockResolvedValue(undefined),
   };
-  const config = {
-    get: jest.fn((key: string) => {
-      if (key === 'chat.chatLimit') return 20;
-      if (key === 'chat.limitRows') return 500;
-      if (key === 'chat.historyRoundCount') return 3;
-      return undefined;
-    }),
-  };
+  const config = configFrom({
+    'chat.chatLimit': 20,
+    'chat.limitRows': 500,
+    'chat.historyRoundCount': 3,
+  });
 
   // MetaDataImprove M7: no subject in unit context → budget checks skipped.
   // Tests that exercise charging override currentSubject and assert these.
@@ -220,7 +173,7 @@ function makeService() {
   };
 
   const service = new ChatService(
-    prisma as unknown as PrismaService,
+    asPrisma(prisma),
     datasourceService as unknown as DatasourceService,
     aiQuestionService as unknown as AiQuestionService,
     generatorService as unknown as GeneratorService,
@@ -230,7 +183,7 @@ function makeService() {
     metricService as never,
     standardService as never,
     audit as unknown as AuditService,
-    config as unknown as ConfigService,
+    config,
     // MetaDataImprove M7: no subject in unit context → budget checks skipped.
     quota as never,
   );
@@ -416,7 +369,6 @@ function pendingClarifyRecord(round = 1) {
 const types = (events: ChatSseEvent[]) => events.map((e) => e.type).join(',');
 
 describe('ChatService pipeline (runPipeline / regenerate)', () => {
-  beforeEach(() => setI18n(createTestI18n()));
   // --- 3fd6fa86 keyword-extraction pre-step wiring -------------------------
   it('extracts keywords → expands via semantic aliases → persists → recalls with them', async () => {
     const m = makeService();
@@ -1836,7 +1788,6 @@ describe('ChatService pipeline (runPipeline / regenerate)', () => {
 // chat-messages in that language. The test user's profile is zh-CN (run),
 // so an English question proves detection overrides the profile.
 describe('ChatService reply language follows the question', () => {
-  beforeEach(() => setI18n(createTestI18n()));
   it('an English question threads lang=en through every builder + English info frames', async () => {
     const m = makeService();
     happyMocks(m);
@@ -1928,7 +1879,6 @@ describe('ChatService reply language follows the question', () => {
 });
 
 describe('ChatService CRUD (oid-scoped)', () => {
-  beforeEach(() => setI18n(createTestI18n()));
   it('start creates a chat + first_chat record and enforces the cap', async () => {
     const m = makeService();
     m.datasourceService.findOne.mockResolvedValue({
@@ -2113,7 +2063,6 @@ function sourceRecord(extra: Record<string, unknown> = {}) {
 }
 
 describe('ChatService Phase 5b (analysis / predict / quick-cmd / reads)', () => {
-  beforeEach(() => setI18n(createTestI18n()));
   it('runAnalysis streams analysis + persists in-place on the source record', async () => {
     const m = makeService();
     happyMocks(m);
@@ -2613,7 +2562,6 @@ describe('ChatService Phase 5b (analysis / predict / quick-cmd / reads)', () => 
 // articles_number truncates the result post-generation (safety net; the
 // template also gets a {articles_number} placeholder).
 describe('ChatService Phase 10e §79 (runRecommendQuestions live LLM stream)', () => {
-  beforeEach(() => setI18n(createTestI18n()));
   // Record found: returns {chatId, question} for the rid (datasourceId lives
   // on the Chat, not the ChatRecord — see schema).
   function recordFound() {
@@ -2715,7 +2663,6 @@ describe('ChatService Phase 10e §79 (runRecommendQuestions live LLM stream)', (
 });
 
 describe('ChatService Phase 11A §111 (runtime row-permission filter)', () => {
-  beforeEach(() => setI18n(createTestI18n()));
   it('non-admin + matching rule → executes the filtered SQL + tags GENERATE_SQL_WITH_PERMISSIONS', async () => {
     const m = makeService();
     happyMocks(m);
@@ -2866,7 +2813,6 @@ describe('ChatService Phase 11A §111 (runtime row-permission filter)', () => {
 });
 
 describe('ChatService Phase 11C §115(c) (start_log/end_log lifecycle split)', () => {
-  beforeEach(() => setI18n(createTestI18n()));
   it('a mid-stream throw leaves a ChatLog row with error=true + endedAt (gap-c closure)', async () => {
     const m = makeService();
     happyMocks(m);
@@ -2942,7 +2888,6 @@ describe('ChatService Phase 11C §115(c) (start_log/end_log lifecycle split)', (
 });
 
 describe('ChatService Phase 11D §115(f)/(g) (tokenUsage + messages column population)', () => {
-  beforeEach(() => setI18n(createTestI18n()));
   // Override generateSql to emit the full event set: messages-first +
   // content deltas + a final-chunk usage event. The SQL step's endLog UPDATE
   // should carry both the tokenUsage snapshot AND the post-stream messages
@@ -3072,7 +3017,6 @@ describe('ChatService Phase 11D §115(f)/(g) (tokenUsage + messages column popul
 });
 
 describe('ChatService Phase 11E §115(d) save_error_message + (e) GENERATE_RECOMMENDED_QUESTIONS log', () => {
-  beforeEach(() => setI18n(createTestI18n()));
   // (d) record-level crash → bulk-mark every dangling ChatLog row errored.
   // TWO UPDATEs on a record-level crash: ChatRecord {error,finish,finish_time}
   // + ChatLog {finish_time,error=true} WHERE pid=rid AND finish_time IS NULL.
@@ -3371,8 +3315,6 @@ function flush(): Promise<void> {
 }
 
 describe('ChatService clarify payload defensive parsers (module-level)', () => {
-  beforeEach(() => setI18n(createTestI18n()));
-
   // clarifyCandidates: null / array / non-object payloads degrade to "no
   // candidates", so table picks are rejected as invalid instead of throwing.
   it.each([
@@ -3578,8 +3520,6 @@ describe('ChatService clarify payload defensive parsers (module-level)', () => {
 });
 
 describe('ChatService resumeClarified validation edges', () => {
-  beforeEach(() => setI18n(createTestI18n()));
-
   it('404s when the record does not exist', async () => {
     const m = makeService();
     happyMocks(m);
@@ -3818,8 +3758,6 @@ describe('ChatService resumeClarified validation edges', () => {
 });
 
 describe('ChatService runPipeline entry + select_datasource edges', () => {
-  beforeEach(() => setI18n(createTestI18n()));
-
   it('fails the record with the localized quota message when the budget is spent', async () => {
     const m = makeService();
     happyMocks(m);
@@ -4056,8 +3994,6 @@ describe('ChatService runPipeline entry + select_datasource edges', () => {
 });
 
 describe('ChatService regenerate edges', () => {
-  beforeEach(() => setI18n(createTestI18n()));
-
   it('404s when the chat is missing', async () => {
     const m = makeService();
     happyMocks(m);
@@ -4148,8 +4084,6 @@ describe('ChatService regenerate edges', () => {
 });
 
 describe('ChatService analysis / predict edges', () => {
-  beforeEach(() => setI18n(createTestI18n()));
-
   it('runAnalysis 404s when the chat is missing', async () => {
     const m = makeService();
     happyMocks(m);
@@ -4401,8 +4335,6 @@ describe('ChatService analysis / predict edges', () => {
 });
 
 describe('ChatService runCore deep arms (sql result shapes / clarify budget / metrics)', () => {
-  beforeEach(() => setI18n(createTestI18n()));
-
   it('fails with sqlGenNoResult when the result event carries null data', async () => {
     const m = makeService();
     happyMocks(m);
@@ -4937,8 +4869,6 @@ describe('ChatService runCore deep arms (sql result shapes / clarify budget / me
 });
 
 describe('ChatService row-permission filter deep arms', () => {
-  beforeEach(() => setI18n(createTestI18n()));
-
   it('fails closed on a null filter result instead of running the unfiltered SQL', async () => {
     const m = makeService();
     happyMocks(m);
@@ -5251,8 +5181,6 @@ describe('ChatService row-permission filter deep arms', () => {
 });
 
 describe('ChatService chart step + quota charging + guess-question warmer', () => {
-  beforeEach(() => setI18n(createTestI18n()));
-
   it('streams chart content deltas and skips persistence when no chart result', async () => {
     const m = makeService();
     happyMocks(m);
@@ -5589,8 +5517,6 @@ describe('ChatService chart step + quota charging + guess-question warmer', () =
 });
 
 describe('ChatService CRUD + record-read error branches', () => {
-  beforeEach(() => setI18n(createTestI18n()));
-
   it.each([
     ['findOne', (s: ChatService) => s.findOne(1)],
     ['getWithData', (s: ChatService) => s.getWithData(1)],
@@ -5784,8 +5710,6 @@ describe('ChatService CRUD + record-read error branches', () => {
 });
 
 describe('ChatService runRecommendQuestions edges', () => {
-  beforeEach(() => setI18n(createTestI18n()));
-
   it('emits the empty terminal when the chat is missing or datasource-less', async () => {
     const m = makeService();
     happyMocks(m);
@@ -5921,8 +5845,6 @@ describe('ChatService runRecommendQuestions edges', () => {
 });
 
 describe('ChatService helpers (ALS guards, history rounds, chat cap, keyword sentinels)', () => {
-  beforeEach(() => setI18n(createTestI18n()));
-
   it('throws UnauthorizedException when no request context carries the oid', async () => {
     const m = makeService();
     await expect(m.service.findAll()).rejects.toThrow(UnauthorizedException);
@@ -6214,8 +6136,6 @@ describe('ChatService helpers (ALS guards, history rounds, chat cap, keyword sen
 });
 
 describe('ChatService mid-stream generator failures + fire-and-forget catches', () => {
-  beforeEach(() => setI18n(createTestI18n()));
-
   it('runAnalysis contains a generator crash: log errored + error frame + analysis_finish', async () => {
     const m = makeService();
     happyMocks(m);
@@ -6444,8 +6364,6 @@ describe('ChatService mid-stream generator failures + fire-and-forget catches', 
 // catches, and a few helper fallbacks (findAll limit, recent-question cap,
 // history extras absent, metric force-stuff with nothing to add).
 describe('ChatService remaining dispatch/catch arms', () => {
-  beforeEach(() => setI18n(createTestI18n()));
-
   const bogus = { type: 'bogus' } as unknown as LlmGenEvent;
 
   it('ignores unknown generator event types in the select-datasource loop', async () => {
@@ -6957,8 +6875,6 @@ describe('ChatService remaining dispatch/catch arms', () => {
 });
 
 describe('ChatService SQL retry loop (rejected SQL → LLM regeneration)', () => {
-  beforeEach(() => setI18n(createTestI18n()));
-
   /** The context the Nth generateSql call received (0-based). */
   function genCtx(
     m: ReturnType<typeof makeService>,

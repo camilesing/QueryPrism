@@ -10,21 +10,14 @@ import { promises as fs } from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
 import { requestContextStorage } from '../common/context/request-context';
+import { runAs as withUser } from '../testing/request-context';
 import { AssistantFileService } from './assistant-file.service';
 import { AssistantService } from './assistant.service';
 import { encrypt } from '../common/utils/aes';
 import type { Assistant } from '@prisma/client';
-import { setI18n } from '../common/i18n/translate';
-import { createTestI18n } from '../common/i18n/test-i18n';
+import { configFrom } from '../testing/config-mock';
 
 const AES_KEY = 'test-aes-key-32-bytes-min-length!!';
-
-function withUser<T>(oid: number, fn: () => Promise<T>): Promise<T> {
-  return requestContextStorage.run(
-    { user: { id: 1, account: 'tester', oid, language: 'zh-CN' } },
-    fn,
-  );
-}
 
 type MockPrisma = {
   assistant: {
@@ -124,16 +117,13 @@ function makePrisma(): MockPrisma {
 }
 
 function makeConfig(): MockConfig {
-  return {
-    get: jest.fn((key: string) => (key === 'aes.key' ? AES_KEY : undefined)),
-  };
+  return configFrom({ 'aes.key': AES_KEY });
 }
 
 const UUID_RE =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 describe('AssistantService', () => {
-  beforeEach(() => setI18n(createTestI18n()));
   let prisma: MockPrisma;
   let config: MockConfig;
 
@@ -145,7 +135,6 @@ describe('AssistantService', () => {
   // --- admin list -------------------------------------------------------
 
   describe('list', () => {
-    beforeEach(() => setI18n(createTestI18n()));
     it('is oid-scoped, excludes type==4 (embedded), ordered name+create_time', async () => {
       prisma.assistant.findMany.mockResolvedValue([
         ast({ id: 1, name: 'a', type: 0 }),
@@ -162,7 +151,6 @@ describe('AssistantService', () => {
   });
 
   describe('listAdvancedApplications', () => {
-    beforeEach(() => setI18n(createTestI18n()));
     it('filters type==1 only, oid-scoped, ordered name+create_time', async () => {
       prisma.assistant.findMany.mockResolvedValue([
         ast({ id: 7, name: 'adv', type: 1 }),
@@ -181,7 +169,6 @@ describe('AssistantService', () => {
   // --- admin create -----------------------------------------------------
 
   describe('create', () => {
-    beforeEach(() => setI18n(createTestI18n()));
     it('takes oid from context, generates appId (uuid) + AES-encrypted appSecret, stores snake-body fields, returns raw row (no plaintext secret)', async () => {
       prisma.assistant.create.mockResolvedValue(
         ast({ id: 5, name: 'demo', type: 0 }),
@@ -234,7 +221,6 @@ describe('AssistantService', () => {
   // --- admin update -----------------------------------------------------
 
   describe('update', () => {
-    beforeEach(() => setI18n(createTestI18n()));
     it('takes id IN THE BODY (not path), verifies ownership, updates snake fields', async () => {
       prisma.assistant.findFirst.mockResolvedValue(
         ast({ id: 9, name: 'old', type: 0 }),
@@ -314,7 +300,6 @@ describe('AssistantService', () => {
   // --- admin remove -----------------------------------------------------
 
   describe('updateUi (§A)', () => {
-    beforeEach(() => setI18n(createTestI18n()));
     const file = (name: string, buf = Buffer.from('x')) =>
       ({
         originalname: name,
@@ -494,7 +479,6 @@ describe('AssistantService', () => {
   });
 
   describe('remove', () => {
-    beforeEach(() => setI18n(createTestI18n()));
     it('deletes after oid-scoped existence check, returns {success:true}', async () => {
       prisma.assistant.findFirst.mockResolvedValue(
         ast({ id: 3, name: 'gone', type: 0 }),
@@ -523,7 +507,6 @@ describe('AssistantService', () => {
   // --- embedded admin (type==4, /system/embedded, §109) ----------------
 
   describe('listEmbedded', () => {
-    beforeEach(() => setI18n(createTestI18n()));
     it('filters type==4 oid-scoped, paginates (1-indexed), keyword name-contains, returns {items, total}', async () => {
       prisma.assistant.findMany.mockResolvedValue([
         ast({ id: 11, name: 'embed-a', type: 4 }),
@@ -567,7 +550,6 @@ describe('AssistantService', () => {
   });
 
   describe('createEmbedded', () => {
-    beforeEach(() => setI18n(createTestI18n()));
     it('forces type==4, generates appId (uuid) + AES-encrypted appSecret, parses snake-body fields', async () => {
       prisma.assistant.create.mockResolvedValue(
         ast({ id: 12, name: 'embed-new', type: 4 }),
@@ -596,7 +578,6 @@ describe('AssistantService', () => {
   });
 
   describe('updateEmbedded', () => {
-    beforeEach(() => setI18n(createTestI18n()));
     it('takes id-in-body, ownership verified, type is IGNORED (immutable)', async () => {
       prisma.assistant.findFirst.mockResolvedValue(
         ast({ id: 14, name: 'old', type: 4 }),
@@ -647,7 +628,6 @@ describe('AssistantService', () => {
   });
 
   describe('removeEmbedded', () => {
-    beforeEach(() => setI18n(createTestI18n()));
     it('batch deleteMany oid-scoped, returns {success:true}', async () => {
       const out = await withUser(1, () =>
         makeService(prisma, config).removeEmbedded([1, 2, 3]),
@@ -670,7 +650,6 @@ describe('AssistantService', () => {
   });
 
   describe('rotateSecret', () => {
-    beforeEach(() => setI18n(createTestI18n()));
     it('ownership check, AES-encrypts a new secret, stores; returns {success:true}', async () => {
       prisma.assistant.findFirst.mockResolvedValue(
         ast({ id: 20, name: 'x', type: 4, appSecret: 'old-enc' }),
@@ -698,7 +677,6 @@ describe('AssistantService', () => {
   });
 
   describe('decryptAppSecret', () => {
-    beforeEach(() => setI18n(createTestI18n()));
     it('round-trips an AES-encrypted plaintext (encrypt → decryptAppSecret → plaintext)', () => {
       const svc = makeService(prisma, config);
       const plain =
@@ -713,7 +691,6 @@ describe('AssistantService', () => {
   // --- public (preserved Phase 8/11) ------------------------------------
 
   describe('findByAppId (public)', () => {
-    beforeEach(() => setI18n(createTestI18n()));
     it('no oid scope, only active, returns safe (appSecret stripped) + 404 when missing', async () => {
       prisma.assistant.findFirst.mockResolvedValue(null);
       await expect(
@@ -737,7 +714,6 @@ describe('AssistantService', () => {
   });
 
   describe('getInfo (public projection)', () => {
-    beforeEach(() => setI18n(createTestI18n()));
     it('returns render-relevant fields only (no id/appId/status/oid)', async () => {
       prisma.assistant.findFirst.mockResolvedValue(
         ast({ id: 2, name: 'pub', type: 0, configuration: { oid: 1 } }),
@@ -759,7 +735,6 @@ describe('AssistantService', () => {
   // --- dynamic CORS source (preserved + domain-split improvement) -------
 
   describe('listAllowedOrigins (CORS cache)', () => {
-    beforeEach(() => setI18n(createTestI18n()));
     it('queries distinct active domains and splits delimited string into individual origins', async () => {
       prisma.assistant.findMany.mockResolvedValue([
         { domain: 'http://a.com,http://b.com' },
@@ -829,7 +804,6 @@ describe('AssistantService', () => {
   // --- appended branch-sweep tests ---------------------------------------
 
   describe('create/update optional-field arms', () => {
-    beforeEach(() => setI18n(createTestI18n()));
     it('create stores status, keeps unparsable/non-string configuration out', async () => {
       prisma.assistant.create.mockResolvedValue(
         ast({ id: 30, name: 'a', type: 0 }),
@@ -875,7 +849,6 @@ describe('AssistantService', () => {
   });
 
   describe('updateUi edges', () => {
-    beforeEach(() => setI18n(createTestI18n()));
     const file = (name: string) =>
       ({ originalname: name, buffer: Buffer.from('x') }) as Express.Multer.File;
 
@@ -917,7 +890,6 @@ describe('AssistantService', () => {
   });
 
   describe('createEmbedded / updateEmbedded optional-field arms', () => {
-    beforeEach(() => setI18n(createTestI18n()));
     it('bare embedded create skips every optional field', async () => {
       prisma.assistant.create.mockResolvedValue(
         ast({ id: 40, name: 'e', type: 4 }),
@@ -993,7 +965,6 @@ describe('AssistantService', () => {
   });
 
   describe('guards: currentOid / aesKey', () => {
-    beforeEach(() => setI18n(createTestI18n()));
     it('401s when no user is bound to the request context', async () => {
       await expect(
         requestContextStorage.run({}, () => makeService(prisma, config).list()),
@@ -1015,7 +986,6 @@ describe('AssistantService', () => {
   });
 
   describe('listRuntimeDatasources (assistant token surface)', () => {
-    beforeEach(() => setI18n(createTestI18n()));
     const withAssistant = <T>(
       assistant: Record<string, unknown> | undefined,
       fn: () => Promise<T>,

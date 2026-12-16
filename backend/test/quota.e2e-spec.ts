@@ -16,21 +16,14 @@ import { AiQuestionService } from './../src/llm/ai-question.service';
 import { GeneratorService } from './../src/llm/generator.service';
 import type { LlmGenEvent } from './../src/llm/generator.service';
 import { SqlSafetyService } from './../src/chat/sql-safety.service';
+import { TOKEN_HEADER, login, type ApiEnvelope } from './helpers/e2e-app';
 
-const TOKEN_HEADER = 'X-QUERYPRISM-TOKEN';
 /** Deterministic character accounting: every generator call reserves a
  *  100-char prompt and then charges a 50-char output. A full question runs
  *  generate_sql + generate_chart → 300 chars. */
 const PROMPT_CHARS = 100;
 const OUTPUT_CHARS = 50;
 const QUESTION_CHARS = 2 * (PROMPT_CHARS + OUTPUT_CHARS);
-
-interface ApiEnvelope<T = unknown> {
-  success: boolean;
-  code: number;
-  msg: string;
-  data: T;
-}
 
 function asyncFrom<T>(items: readonly T[]): AsyncIterable<T> {
   return {
@@ -44,18 +37,6 @@ function asyncFrom<T>(items: readonly T[]): AsyncIterable<T> {
       };
     },
   };
-}
-
-async function login(
-  app: INestApplication<App>,
-  username = 'admin',
-  password = 'admin',
-): Promise<string> {
-  const res = await request(app.getHttpServer())
-    .post('/api/v1/login/access-token')
-    .send({ username, password });
-  expect(res.status).toBe(200);
-  return (res.body as ApiEnvelope<{ access_token: string }>).data.access_token;
 }
 
 describe('Query quota (e2e)', () => {

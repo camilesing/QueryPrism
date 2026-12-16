@@ -3,44 +3,33 @@
 // replacement oid previously wrote User.oid = 0 → JwtAuthGuard lockout).
 import { UserService } from './user.service';
 import { NotFoundException } from '@nestjs/common';
-import { setI18n } from '../common/i18n/translate';
-import { createTestI18n } from '../common/i18n/test-i18n';
-import { PrismaService } from '../database/prisma.service';
+import { asPrisma, createPrismaMock } from '../testing/prisma-mock';
 import { ImportErrorFileService } from '../common/import-export/import-error-file.service';
 import * as bcrypt from 'bcryptjs';
 import ExcelJS from 'exceljs';
 import type { CurrentUserInfo } from '../common/context/request-context';
 
 function makeService() {
-  const prisma = {
-    user: {
-      findUnique: jest.fn().mockResolvedValue({ id: 3, oid: 1 }),
-      update: jest.fn().mockResolvedValue({ id: 3, oid: 2 }),
-    },
-    workspace: {
-      findFirst: jest.fn().mockResolvedValue({ id: 2 }),
-      count: jest.fn().mockResolvedValue(1),
-    },
-    userWs: {
-      findMany: jest.fn().mockResolvedValue([{ oid: 1 }]),
-      createMany: jest.fn().mockResolvedValue({ count: 1 }),
-      deleteMany: jest.fn().mockResolvedValue({ count: 0 }),
-    },
-    $transaction: jest.fn(),
-  };
+  const prisma = createPrismaMock({
+    user: ['findUnique', 'update'],
+    workspace: ['findFirst', 'count'],
+    userWs: ['findMany', 'createMany', 'deleteMany'],
+  });
+  prisma.user.findUnique.mockResolvedValue({ id: 3, oid: 1 });
+  prisma.user.update.mockResolvedValue({ id: 3, oid: 2 });
+  prisma.workspace.findFirst.mockResolvedValue({ id: 2 });
+  prisma.workspace.count.mockResolvedValue(1);
+  prisma.userWs.findMany.mockResolvedValue([{ oid: 1 }]);
+  prisma.userWs.createMany.mockResolvedValue({ count: 1 });
+  prisma.userWs.deleteMany.mockResolvedValue({ count: 0 });
   // Interactive transactions run on the same mocked client.
-  prisma.$transaction.mockImplementation((fn: (tx: typeof prisma) => unknown) =>
-    fn(prisma),
-  );
-  const service = new UserService(
-    prisma as unknown as PrismaService,
-    { write: jest.fn() } as unknown as ImportErrorFileService,
-  );
+  const service = new UserService(asPrisma(prisma), {
+    write: jest.fn(),
+  } as unknown as ImportErrorFileService);
   return { service, prisma };
 }
 
 describe('UserService.update (workspace reconciliation)', () => {
-  beforeEach(() => setI18n(createTestI18n()));
   it('re-points the current workspace when oid_list drops it', async () => {
     const { service, prisma } = makeService();
     prisma.user.findUnique.mockImplementation((({
@@ -85,42 +74,48 @@ function makeUserService(overrides: Record<string, unknown> = {}) {
     resolveDownload: jest.fn().mockResolvedValue('/tmp/user_1_error.xlsx'),
     delete: jest.fn().mockResolvedValue(undefined),
   };
-  const prisma = {
-    user: {
-      findUnique: jest.fn().mockResolvedValue(null),
-      findMany: jest.fn().mockResolvedValue([]),
-      create: jest.fn().mockResolvedValue({ id: 7, account: 'zeus', oid: 1 }),
-      update: jest.fn().mockResolvedValue({ id: 3, oid: 1 }),
-      delete: jest.fn().mockResolvedValue({ id: 3 }),
-      deleteMany: jest.fn().mockResolvedValue({ count: 1 }),
-      count: jest.fn().mockResolvedValue(0),
-    },
-    workspace: {
-      findUnique: jest.fn().mockResolvedValue(null),
-      findFirst: jest.fn().mockResolvedValue({ id: 1 }),
-      findMany: jest.fn().mockResolvedValue([]),
-      count: jest.fn().mockResolvedValue(1),
-    },
-    userWs: {
-      findMany: jest.fn().mockResolvedValue([]),
-      findUnique: jest.fn().mockResolvedValue(null),
-      createMany: jest.fn().mockResolvedValue({ count: 1 }),
-      create: jest.fn().mockResolvedValue({}),
-      upsert: jest.fn().mockResolvedValue({}),
-      deleteMany: jest.fn().mockResolvedValue({ count: 0 }),
-    },
-    systemVariable: {
-      findFirst: jest.fn().mockResolvedValue(null),
-    },
-    $transaction: jest.fn(),
-    ...overrides,
-  };
-  prisma.$transaction.mockImplementation((arg: unknown) => {
-    if (Array.isArray(arg)) return Promise.all(arg);
-    return (arg as (tx: unknown) => unknown)(prisma);
+  const prisma = createPrismaMock({
+    user: [
+      'findUnique',
+      'findMany',
+      'create',
+      'update',
+      'delete',
+      'deleteMany',
+      'count',
+    ],
+    workspace: ['findUnique', 'findFirst', 'findMany', 'count'],
+    userWs: [
+      'findMany',
+      'findUnique',
+      'createMany',
+      'create',
+      'upsert',
+      'deleteMany',
+    ],
+    systemVariable: ['findFirst'],
   });
+  prisma.user.findUnique.mockResolvedValue(null);
+  prisma.user.findMany.mockResolvedValue([]);
+  prisma.user.create.mockResolvedValue({ id: 7, account: 'zeus', oid: 1 });
+  prisma.user.update.mockResolvedValue({ id: 3, oid: 1 });
+  prisma.user.delete.mockResolvedValue({ id: 3 });
+  prisma.user.deleteMany.mockResolvedValue({ count: 1 });
+  prisma.user.count.mockResolvedValue(0);
+  prisma.workspace.findUnique.mockResolvedValue(null);
+  prisma.workspace.findFirst.mockResolvedValue({ id: 1 });
+  prisma.workspace.findMany.mockResolvedValue([]);
+  prisma.workspace.count.mockResolvedValue(1);
+  prisma.userWs.findMany.mockResolvedValue([]);
+  prisma.userWs.findUnique.mockResolvedValue(null);
+  prisma.userWs.createMany.mockResolvedValue({ count: 1 });
+  prisma.userWs.create.mockResolvedValue({});
+  prisma.userWs.upsert.mockResolvedValue({});
+  prisma.userWs.deleteMany.mockResolvedValue({ count: 0 });
+  prisma.systemVariable.findFirst.mockResolvedValue(null);
+  Object.assign(prisma, overrides);
   const service = new UserService(
-    prisma as unknown as PrismaService,
+    asPrisma(prisma),
     importError as unknown as ImportErrorFileService,
   );
   return { service, prisma, importError };
@@ -152,8 +147,6 @@ async function buildImportWorkbook(
 }
 
 describe('UserService.getInfo', () => {
-  beforeEach(() => setI18n(createTestI18n()));
-
   it('maps the auth UserInfo shape with legacy-null name and zero defaults', async () => {
     const { service, prisma } = makeUserService();
     prisma.user.findUnique.mockResolvedValue({
@@ -219,8 +212,6 @@ describe('UserService.getInfo', () => {
 });
 
 describe('UserService.pager', () => {
-  beforeEach(() => setI18n(createTestI18n()));
-
   it('paginates DB-side without a keyword, defaulting invalid page/size', async () => {
     const { service, prisma } = makeUserService();
     prisma.user.count.mockResolvedValue(7);
@@ -310,8 +301,6 @@ describe('UserService.pager', () => {
 });
 
 describe('UserService.create', () => {
-  beforeEach(() => setI18n(createTestI18n()));
-
   it('creates the user + deduped UserWs rows and returns the detailed row', async () => {
     const { service, prisma } = makeUserService();
     prisma.workspace.count.mockResolvedValue(2); // oid_list [2,3] both active
@@ -421,8 +410,6 @@ describe('UserService.create', () => {
 });
 
 describe('UserService.update (field passthrough + guards)', () => {
-  beforeEach(() => setI18n(createTestI18n()));
-
   function dispatchFindUnique(
     prisma: ReturnType<typeof makeUserService>['prisma'],
     basic: unknown,
@@ -591,8 +578,6 @@ describe('UserService.update (field passthrough + guards)', () => {
 });
 
 describe('UserService.remove / removeBatch / updateStatus', () => {
-  beforeEach(() => setI18n(createTestI18n()));
-
   it('remove deletes an existing user', async () => {
     const { service, prisma } = makeUserService();
     prisma.user.findUnique.mockResolvedValue({ id: 4 });
@@ -703,8 +688,6 @@ describe('UserService.remove / removeBatch / updateStatus', () => {
 });
 
 describe('UserService password flows', () => {
-  beforeEach(() => setI18n(createTestI18n()));
-
   it('resetToDefaultPassword hashes DEFAULT_PWD into the row', async () => {
     const { service, prisma } = makeUserService();
     prisma.user.findUnique
@@ -757,8 +740,6 @@ describe('UserService password flows', () => {
 });
 
 describe('UserService self-service (language/password)', () => {
-  beforeEach(() => setI18n(createTestI18n()));
-
   it('updateOwnLanguage writes the language column', async () => {
     const { service, prisma } = makeUserService();
     await expect(
@@ -844,8 +825,6 @@ describe('UserService self-service (language/password)', () => {
 });
 
 describe('UserService workspace options + switch', () => {
-  beforeEach(() => setI18n(createTestI18n()));
-
   it('system admin sees every workspace, archived ones flagged', async () => {
     const { service, prisma } = makeUserService();
     prisma.workspace.findMany.mockResolvedValue([
@@ -951,8 +930,6 @@ describe('UserService workspace options + switch', () => {
 });
 
 describe('UserService.importUsers', () => {
-  beforeEach(() => setI18n(createTestI18n()));
-
   it('imports a valid row end-to-end (numeric oid cell, defaulted language)', async () => {
     const { service, prisma, importError } = makeUserService();
     prisma.user.create.mockResolvedValue({ id: 7, account: 'zeus' });
@@ -1151,8 +1128,6 @@ describe('UserService.importUsers', () => {
 });
 
 describe('UserService error records + template', () => {
-  beforeEach(() => setI18n(createTestI18n()));
-
   it('resolveErrorRecord rejects keys not produced by the user import', async () => {
     const { service, importError } = makeUserService();
     await expect(
@@ -1218,8 +1193,6 @@ describe('UserService error records + template', () => {
 });
 
 describe('UserService.findOne', () => {
-  beforeEach(() => setI18n(createTestI18n()));
-
   it('returns the row with userWorkspaces (controller 404s on null)', async () => {
     const { service, prisma } = makeUserService();
     const detailed = { id: 3, account: 'ada', userWorkspaces: [{ oid: 1 }] };

@@ -1,3 +1,9 @@
+// Asserts raw i18n keys on purpose (pre-bootstrap behaviour). The Jest
+// setupFiles wires the test dictionary for every spec, so opt out explicitly.
+import { setI18n } from '../../common/i18n/translate';
+
+setI18n(null);
+
 // Unit spec for MysqlConnector. mysql2/promise pools are LAZY (createPool
 // opens no socket), so the constructor runs safely with dummy config; each
 // test then swaps the private pool for a stub — the same pattern as

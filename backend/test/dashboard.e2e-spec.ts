@@ -8,20 +8,15 @@
 //
 // Per §104: jest-e2e runs serial (maxWorkers:1) to avoid cross-suite dev.db
 // pollution. beforeAll/afterAll clean up the admin's dashboards.
-import { Test, TestingModule } from '@nestjs/testing';
 import { INestApplication } from '@nestjs/common';
 import request from 'supertest';
 import { App } from 'supertest/types';
-import { AppModule } from './../src/app.module';
-
-const TOKEN_HEADER = 'X-QUERYPRISM-TOKEN';
-
-interface ApiEnvelope<T = unknown> {
-  success: boolean;
-  code: number;
-  msg: string;
-  data: T;
-}
+import {
+  TOKEN_HEADER,
+  bootstrapApp,
+  login,
+  type ApiEnvelope,
+} from './helpers/e2e-app';
 
 interface DashboardNodeSnake {
   id: number;
@@ -59,14 +54,6 @@ interface DashboardResourceSnake {
   update_name: string | null;
 }
 
-async function login(app: INestApplication<App>): Promise<string> {
-  const res = await request(app.getHttpServer())
-    .post('/api/v1/login/access-token')
-    .send({ username: 'admin', password: 'admin' });
-  expect(res.status).toBe(200); // batch7: assert login success
-  return (res.body as ApiEnvelope<{ access_token: string }>).data.access_token;
-}
-
 async function cleanupAll(
   app: INestApplication<App>,
   token: string,
@@ -98,12 +85,7 @@ describe('Dashboard (e2e)', () => {
   let token: string;
 
   beforeAll(async () => {
-    const moduleFixture: TestingModule = await Test.createTestingModule({
-      imports: [AppModule],
-    }).compile();
-    app = moduleFixture.createNestApplication();
-    app.setGlobalPrefix('api/v1');
-    await app.init();
+    app = await bootstrapApp();
     token = await login(app);
     await cleanupAll(app, token);
   });

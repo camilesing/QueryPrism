@@ -35,15 +35,12 @@ import {
   removeAttributionDatasource,
   type AttributionDatasource,
 } from './helpers/attribution-fixture';
-
-const TOKEN_HEADER = 'X-QUERYPRISM-TOKEN';
-
-interface ApiEnvelope<T = unknown> {
-  success: boolean;
-  code: number;
-  msg: string;
-  data: T;
-}
+import {
+  TOKEN_HEADER,
+  login,
+  recordIdFromSse,
+  type ApiEnvelope,
+} from './helpers/e2e-app';
 
 interface CapturedContext {
   question: string;
@@ -68,31 +65,6 @@ function asyncFrom<T>(items: readonly T[]): AsyncIterable<T> {
       };
     },
   };
-}
-
-async function login(app: INestApplication<App>): Promise<string> {
-  const res = await request(app.getHttpServer())
-    .post('/api/v1/login/access-token')
-    .send({ username: 'admin', password: 'admin' });
-  expect(res.status).toBe(200);
-  return (res.body as ApiEnvelope<{ access_token: string }>).data.access_token;
-}
-
-/** First `id` frame of the SSE stream → the new ChatRecord id. */
-function recordIdFromSse(text: string): number {
-  for (const frame of text.split('\n\n')) {
-    if (!frame.startsWith('data:')) continue;
-    try {
-      const ev = JSON.parse(frame.slice('data:'.length)) as {
-        type?: string;
-        id?: number;
-      };
-      if (ev.type === 'id' && typeof ev.id === 'number') return ev.id;
-    } catch {
-      // non-JSON frame — skip
-    }
-  }
-  throw new Error('recordId not found in SSE stream');
 }
 
 /** Expected first-touch GMV per utm_source, recomputed from the fixture CSV. */

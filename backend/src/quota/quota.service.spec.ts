@@ -8,10 +8,8 @@
 // and upsertBudget/removeBudget validation. Prisma is a jest.Mock — the raw
 // SQL branches are asserted by inspecting the tagged-template calls.
 import { BadRequestException, NotFoundException } from '@nestjs/common';
-import { PrismaService } from '../database/prisma.service';
+import { asPrisma } from '../testing/prisma-mock';
 import { requestContextStorage } from '../common/context/request-context';
-import { setI18n } from '../common/i18n/translate';
-import { createTestI18n } from '../common/i18n/test-i18n';
 import { dayKey } from './quota-policy';
 import { QuotaExceededError, QuotaService } from './quota.service';
 
@@ -35,7 +33,7 @@ function makePrisma() {
 function makeService() {
   const prisma = makePrisma();
   return {
-    service: new QuotaService(prisma as unknown as PrismaService),
+    service: new QuotaService(asPrisma(prisma)),
     prisma,
   };
 }
@@ -68,8 +66,6 @@ function budgetRow(
 }
 
 describe('QuotaService', () => {
-  beforeEach(() => setI18n(createTestI18n()));
-
   // --- currentSubject (assistant > agent > user via the ALS context) ----
 
   describe('currentSubject', () => {

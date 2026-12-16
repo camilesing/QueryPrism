@@ -68,6 +68,7 @@ import { SqliteConnector } from './sqlite.connector';
 import { ExcelConnector } from './excel.connector';
 import { PostgresConnector } from './postgres.connector';
 import { decryptFrontendConfig } from '../frontend-config-crypto';
+import { configFrom } from '../../testing/config-mock';
 
 /** A ConfigService stub configurable per DATABASE_URL answer.
  *  Pass `null` to make ConfigService answer undefined (NOT `undefined`,
@@ -75,14 +76,12 @@ import { decryptFrontendConfig } from '../frontend-config-crypto';
 function makeFactory(
   databaseUrl: string | null = 'postgresql://u:p@localhost:5432/queryprism',
 ) {
-  return new DbConnectorFactory({
-    get: (key: string) =>
-      key === 'DATABASE_URL'
-        ? (databaseUrl ?? undefined)
-        : key === 'excel.storeSchema'
-          ? 'excel_store'
-          : undefined,
-  } as never);
+  return new DbConnectorFactory(
+    configFrom({
+      DATABASE_URL: databaseUrl ?? undefined,
+      'excel.storeSchema': 'excel_store',
+    }),
+  );
 }
 
 describe('DbConnectorFactory.create engine branches', () => {
@@ -250,12 +249,9 @@ describe('DbConnectorFactory.create excel branch', () => {
   it("defaults the store schema to 'excel_store' when ConfigService has none", () => {
     // ConfigService answers NOTHING here — both excel.storeSchema and the
     // DATABASE_URL come from process.env fallbacks/defaults.
-    const bareFactory = new DbConnectorFactory({
-      get: (key: string) =>
-        key === 'DATABASE_URL'
-          ? 'postgresql://u:p@localhost:5432/qp'
-          : undefined,
-    } as never);
+    const bareFactory = new DbConnectorFactory(
+      configFrom({ DATABASE_URL: 'postgresql://u:p@localhost:5432/qp' }),
+    );
     const connector = bareFactory.create({
       type: 'excel',
       configuration: encryptFrontendConfig({ sheets: [] }),

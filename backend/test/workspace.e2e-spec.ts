@@ -3,18 +3,15 @@
 // error cases. The uws routes are polymorphic by `oid` presence (§101 contract
 // map): with oid → workspace-scoped; without oid → system-wide (default ws=1
 // for create, remove-all-bindings for delete).
-import { Test, TestingModule } from '@nestjs/testing';
 import { INestApplication } from '@nestjs/common';
 import request from 'supertest';
 import { App } from 'supertest/types';
-import { AppModule } from './../src/app.module';
-
-interface ApiEnvelope<T = unknown> {
-  success: boolean;
-  code: number;
-  msg: string;
-  data: T;
-}
+import {
+  TOKEN_HEADER,
+  bootstrapApp,
+  login,
+  type ApiEnvelope,
+} from './helpers/e2e-app';
 
 interface WorkspaceSnake {
   id: number;
@@ -43,20 +40,6 @@ interface UserSnake {
   create_time: string;
 }
 
-const TOKEN_HEADER = 'X-QUERYPRISM-TOKEN';
-
-async function login(
-  app: INestApplication<App>,
-  username = 'admin',
-  password = 'admin',
-): Promise<string> {
-  const res = await request(app.getHttpServer())
-    .post('/api/v1/login/access-token')
-    .send({ username, password });
-  expect(res.status).toBe(200); // batch7: assert login success
-  return (res.body as ApiEnvelope<{ access_token: string }>).data.access_token;
-}
-
 describe('Workspace (e2e)', () => {
   let app: INestApplication<App>;
   let token: string;
@@ -65,12 +48,7 @@ describe('Workspace (e2e)', () => {
   let createdWsId: number;
 
   beforeAll(async () => {
-    const moduleFixture: TestingModule = await Test.createTestingModule({
-      imports: [AppModule],
-    }).compile();
-    app = moduleFixture.createNestApplication();
-    app.setGlobalPrefix('api/v1');
-    await app.init();
+    app = await bootstrapApp();
 
     token = await login(app);
 

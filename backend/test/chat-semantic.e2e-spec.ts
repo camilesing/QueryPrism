@@ -19,15 +19,12 @@ import { AiQuestionService } from './../src/llm/ai-question.service';
 import { GeneratorService } from './../src/llm/generator.service';
 import type { LlmGenEvent } from './../src/llm/generator.service';
 import { SqlSafetyService } from './../src/chat/sql-safety.service';
-
-const TOKEN_HEADER = 'X-QUERYPRISM-TOKEN';
-
-interface ApiEnvelope<T = unknown> {
-  success: boolean;
-  code: number;
-  msg: string;
-  data: T;
-}
+import {
+  TOKEN_HEADER,
+  login,
+  recordIdFromSse,
+  type ApiEnvelope,
+} from './helpers/e2e-app';
 
 function asyncFrom<T>(items: readonly T[]): AsyncIterable<T> {
   return {
@@ -41,30 +38,6 @@ function asyncFrom<T>(items: readonly T[]): AsyncIterable<T> {
       };
     },
   };
-}
-
-async function login(app: INestApplication<App>): Promise<string> {
-  const res = await request(app.getHttpServer())
-    .post('/api/v1/login/access-token')
-    .send({ username: 'admin', password: 'admin' });
-  expect(res.status).toBe(200);
-  return (res.body as ApiEnvelope<{ access_token: string }>).data.access_token;
-}
-
-function recordIdFromSse(text: string): number {
-  for (const frame of text.split('\n\n')) {
-    if (!frame.startsWith('data:')) continue;
-    try {
-      const ev = JSON.parse(frame.slice('data:'.length)) as {
-        type?: string;
-        id?: number;
-      };
-      if (ev.type === 'id' && typeof ev.id === 'number') return ev.id;
-    } catch {
-      // heartbeat frame — skip
-    }
-  }
-  throw new Error('recordId not found in SSE stream');
 }
 
 function sseFrames(text: string): Array<Record<string, unknown>> {

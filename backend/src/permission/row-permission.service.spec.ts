@@ -4,8 +4,9 @@
 // jest.Mock; the evaluator (filter-tree.ts) is the real module (its own
 // 44-test spec covers the tree→WHERE translation).
 import { RowPermissionService } from './row-permission.service';
-import { PrismaService } from '../database/prisma.service';
 import { requestContextStorage } from '../common/context/request-context';
+import { asPrisma, createPrismaMock } from '../testing/prisma-mock';
+import { runAllInContext } from '../testing/request-context';
 
 /** Minimal datasource shape the service consumes (a structural subset of the
  *  Prisma `Datasource & { tables: { fields }[] }` returned by findOne). */
@@ -66,30 +67,16 @@ function tree(fieldId: number, term: string, value: string): string {
   });
 }
 
-/** Rules are fetched only for the request's current workspace (oid 7).
- *  Wrap the service so each call runs inside an ALS request context. */
-function withContext<T extends object>(target: T): T {
-  return new Proxy(target, {
-    get(t, prop, receiver) {
-      const value: unknown = Reflect.get(t, prop, receiver);
-      if (typeof value !== 'function') return value;
-      const fn = value as (...a: unknown[]) => unknown;
-      return (...args: unknown[]): unknown =>
-        requestContextStorage.run(
-          { user: { id: 2, account: 'tester', oid: 7, language: 'zh-CN' } },
-          () => fn.apply(t, args),
-        );
-    },
-  });
-}
+/** Rules are fetched only for the request's current workspace (oid 7): every
+ *  service call runs inside an ALS request context (runAllInContext). */
+const CTX_USER = { id: 2, account: 'tester', oid: 7, language: 'zh-CN' };
 
 describe('RowPermissionService', () => {
   function makeService() {
-    const prisma = {
-      dsPermission: { findMany: jest.fn() },
-    };
-    const service = withContext(
-      new RowPermissionService(prisma as unknown as PrismaService),
+    const prisma = createPrismaMock({ dsPermission: ['findMany'] });
+    const service = runAllInContext(
+      new RowPermissionService(asPrisma(prisma)),
+      CTX_USER,
     );
     return { service, prisma };
   }
@@ -241,10 +228,8 @@ describe('RowPermissionService', () => {
       // Called outside any ALS request context: the workspace is unknown, so
       // the rule set cannot be resolved. An empty filter list would mean "no
       // restriction" (fail OPEN); every referenced table must be denied.
-      const prisma = { dsPermission: { findMany: jest.fn() } };
-      const service = new RowPermissionService(
-        prisma as unknown as PrismaService,
-      );
+      const prisma = createPrismaMock({ dsPermission: ['findMany'] });
+      const service = new RowPermissionService(asPrisma(prisma));
       const out = await service.getRowFilters({ id: 2 }, makeDs(), [
         'users',
         'orders',
@@ -302,13 +287,17 @@ function varTree(fieldId: number, term: string, variableId: number): string {
 
 describe('RowPermissionService — variable resolution (extended)', () => {
   function makeVarService() {
-    const prisma = {
-      dsPermission: { findMany: jest.fn().mockResolvedValue([]) },
-      user: { findUnique: jest.fn().mockResolvedValue(null) },
-      systemVariable: { findMany: jest.fn().mockResolvedValue([]) },
-    };
-    const service = withContext(
-      new RowPermissionService(prisma as unknown as PrismaService),
+    const prisma = createPrismaMock({
+      dsPermission: ['findMany'],
+      user: ['findUnique'],
+      systemVariable: ['findMany'],
+    });
+    prisma.dsPermission.findMany.mockResolvedValue([]);
+    prisma.user.findUnique.mockResolvedValue(null);
+    prisma.systemVariable.findMany.mockResolvedValue([]);
+    const service = runAllInContext(
+      new RowPermissionService(asPrisma(prisma)),
+      CTX_USER,
     );
     return { service, prisma };
   }
@@ -919,9 +908,10 @@ describe('RowPermissionService — variable resolution (extended)', () => {
 });
 describe('getColumnPermissions', () => {
   function makeColService() {
-    const prisma = { dsPermission: { findMany: jest.fn() } };
-    const service = withContext(
-      new RowPermissionService(prisma as unknown as PrismaService),
+    const prisma = createPrismaMock({ dsPermission: ['findMany'] });
+    const service = runAllInContext(
+      new RowPermissionService(asPrisma(prisma)),
+      CTX_USER,
     );
     return { service, prisma };
   }
@@ -1062,10 +1052,10 @@ describe('getColumnPermissions', () => {
   });
 
   it('fails closed for every referenced table when no request context exists', async () => {
-    // The withContext proxy would re-inject a user, so call a bare instance
+    // The runAllInContext proxy would re-inject a user, so call a bare instance
     // inside a context without a user → oid is undefined → deny all fields.
-    const prisma = { dsPermission: { findMany: jest.fn() } };
-    const bare = new RowPermissionService(prisma as unknown as PrismaService);
+    const prisma = createPrismaMock({ dsPermission: ['findMany'] });
+    const bare = new RowPermissionService(asPrisma(prisma));
     const out = await requestContextStorage.run({ user: null }, () =>
       bare.getColumnPermissions({ id: 2 }, makeDs(), ['users']),
     );

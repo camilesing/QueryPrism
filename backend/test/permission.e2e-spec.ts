@@ -12,14 +12,11 @@
 // beforeAll/afterAll sweep all DsRules rows for serial-e2e dev.db hygiene (§104)
 // — no other suite touches DsRules/DsPermission (no overlap concern), but the
 // sweep keeps the table clean across runs.
-import { Test, TestingModule } from '@nestjs/testing';
 import { INestApplication } from '@nestjs/common';
 import request from 'supertest';
 import { App } from 'supertest/types';
-import { AppModule } from './../src/app.module';
 import { PrismaService } from './../src/database/prisma.service';
-
-const TOKEN_HEADER = 'X-QUERYPRISM-TOKEN';
+import { TOKEN_HEADER, bootstrapApp, login } from './helpers/e2e-app';
 
 interface ApiEnvelope<T = unknown> {
   success: boolean;
@@ -48,14 +45,6 @@ interface PermissionGroupSnake {
   users: number[];
 }
 
-async function login(app: INestApplication<App>): Promise<string> {
-  const res = await request(app.getHttpServer())
-    .post('/api/v1/login/access-token')
-    .send({ username: 'admin', password: 'admin' });
-  expect(res.status).toBe(200); // batch7: assert login success
-  return (res.body as ApiEnvelope<{ access_token: string }>).data.access_token;
-}
-
 async function sweepAll(app: INestApplication<App>, token: string) {
   const list = await request(app.getHttpServer())
     .post('/api/v1/ds_permission/list')
@@ -74,12 +63,7 @@ describe('Permission (e2e)', () => {
   const createdIds: number[] = [];
 
   beforeAll(async () => {
-    const moduleFixture: TestingModule = await Test.createTestingModule({
-      imports: [AppModule],
-    }).compile();
-    app = moduleFixture.createNestApplication();
-    app.setGlobalPrefix('api/v1');
-    await app.init();
+    app = await bootstrapApp();
     token = await login(app);
     await sweepAll(app, token);
   });

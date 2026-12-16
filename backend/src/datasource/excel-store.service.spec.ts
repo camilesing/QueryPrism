@@ -11,9 +11,7 @@ import { randomUUID } from 'node:crypto';
 import { join } from 'node:path';
 import ExcelJS from 'exceljs';
 import { BadRequestException, Logger } from '@nestjs/common';
-import { ConfigService } from '@nestjs/config';
-import { setI18n } from '../common/i18n/translate';
-import { createTestI18n } from '../common/i18n/test-i18n';
+import { configFrom } from '../testing/config-mock';
 import { requestContextStorage } from '../common/context/request-context';
 import type { QueryCacheService } from '../quota/query-cache.service';
 import * as excelParser from './excel-parser';
@@ -115,9 +113,7 @@ function makeService(overrides: Record<string, string | undefined> = {}): {
     DATABASE_URL: DB_URL,
     ...overrides,
   };
-  const config = {
-    get: jest.fn((key: string) => values[key]),
-  } as unknown as ConfigService;
+  const config = configFrom(values);
   const queryCache = { bumpRevision: jest.fn().mockResolvedValue(undefined) };
   const service = new ExcelStoreService(
     config,
@@ -197,7 +193,6 @@ async function runAsUser<T>(fn: () => Promise<T>): Promise<T> {
 
 describe('ExcelStoreService', () => {
   beforeEach(() => {
-    setI18n(createTestI18n());
     jest.clearAllMocks();
     pg.__clients.length = 0;
     pg.__state.queryImpl = () => Promise.resolve({ rows: [] });

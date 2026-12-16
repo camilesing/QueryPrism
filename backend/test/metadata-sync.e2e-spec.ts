@@ -1,21 +1,16 @@
 // Metadata sync e2e (MetaDataImprove M5): admin CRUD + manual run against a
 // local HTTP endpoint, secret masking, auth header forwarding, run history.
 import { createServer, type Server } from 'node:http';
-import { Test, TestingModule } from '@nestjs/testing';
 import { INestApplication } from '@nestjs/common';
 import request from 'supertest';
 import { App } from 'supertest/types';
-import { AppModule } from './../src/app.module';
 import { PrismaService } from './../src/database/prisma.service';
-
-const TOKEN_HEADER = 'X-QUERYPRISM-TOKEN';
-
-interface ApiEnvelope<T = unknown> {
-  success: boolean;
-  code: number;
-  msg: string;
-  data: T;
-}
+import {
+  TOKEN_HEADER,
+  bootstrapApp,
+  login,
+  type ApiEnvelope,
+} from './helpers/e2e-app';
 
 interface SourceSnake {
   id: number;
@@ -30,14 +25,6 @@ interface RunResult {
   status: string;
   applied: number;
   failed_count: number;
-}
-
-async function login(app: INestApplication<App>): Promise<string> {
-  const res = await request(app.getHttpServer())
-    .post('/api/v1/login/access-token')
-    .send({ username: 'admin', password: 'admin' });
-  expect(res.status).toBe(200);
-  return (res.body as ApiEnvelope<{ access_token: string }>).data.access_token;
 }
 
 describe('Metadata sync (e2e)', () => {
@@ -65,12 +52,7 @@ describe('Metadata sync (e2e)', () => {
     const port = typeof address === 'object' && address ? address.port : 0;
     endpoint = `http://127.0.0.1:${port}/rows`;
 
-    const moduleFixture: TestingModule = await Test.createTestingModule({
-      imports: [AppModule],
-    }).compile();
-    app = moduleFixture.createNestApplication();
-    app.setGlobalPrefix('api/v1');
-    await app.init();
+    app = await bootstrapApp();
     prisma = app.get(PrismaService);
     token = await login(app);
     // A plain member of workspace 1: WsAdminGuard must reject them even

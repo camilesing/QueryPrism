@@ -2,20 +2,15 @@
 // contract (list/save/delete) reverse-engineered from the frontend. Mocks
 // PrismaService; the controller layer applies the snake-mapper (§88), so
 // the service works with prisma rows.
-// RequestContext.getUser() reads the AsyncLocalStorage store; the `withUser`
-// helper establishes it for a test without spinning up the Nest middleware.
+// RequestContext.getUser() reads the AsyncLocalStorage store; the shared
+// `withUser` (= runAs, uid-1 'tester' identity) establishes it for a test
+// without spinning up the Nest middleware.
 import { requestContextStorage } from '../common/context/request-context';
+import { runAs as withUser } from '../testing/request-context';
 import { Test } from '@nestjs/testing';
 import { BadRequestException, NotFoundException } from '@nestjs/common';
 import { PrismaService } from '../database/prisma.service';
 import { PermissionService } from './permission.service';
-
-function withUser<T>(oid: number, fn: () => Promise<T>): Promise<T> {
-  return requestContextStorage.run(
-    { user: { id: 1, account: 'tester', oid, language: 'zh-CN' } },
-    fn,
-  );
-}
 
 type MockPrisma = {
   $transaction: jest.Mock;

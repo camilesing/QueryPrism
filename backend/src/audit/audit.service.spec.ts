@@ -8,13 +8,9 @@ import { Logger } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import ExcelJS from 'exceljs';
 import { requestContextStorage } from '../common/context/request-context';
-import { setI18n } from '../common/i18n/translate';
-import { createTestI18n } from '../common/i18n/test-i18n';
 import { AuditService, type AuditLogQuery } from './audit.service';
 import type { AuditLogRow } from './audit-snake-mapper';
 import { OperationType } from './operation.enum';
-
-setI18n(createTestI18n());
 
 function withUser<T>(
   user: { id: number; account: string; oid: number },

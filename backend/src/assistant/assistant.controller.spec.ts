@@ -11,8 +11,6 @@ import { AssistantController } from './assistant.controller';
 import { AssistantService } from './assistant.service';
 import { AssistantFileService } from './assistant-file.service';
 import { SYSTEMLOG_KEY } from '../audit/system-log.decorator';
-import { setI18n } from '../common/i18n/translate';
-import { createTestI18n } from '../common/i18n/test-i18n';
 import type { Assistant } from '@prisma/client';
 
 function row(overrides: Partial<Assistant> = {}): Assistant {
@@ -49,7 +47,6 @@ describe('AssistantController', () => {
   let controller: AssistantController;
 
   beforeEach(() => {
-    setI18n(createTestI18n());
     assistantService = {
       list: jest.fn(),
       listAdvancedApplications: jest.fn(),

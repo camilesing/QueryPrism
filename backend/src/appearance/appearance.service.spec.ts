@@ -1,3 +1,9 @@
+// Asserts raw i18n keys on purpose (pre-bootstrap behaviour). The Jest
+// setupFiles wires the test dictionary for every spec, so opt out explicitly.
+import { setI18n } from '../common/i18n/translate';
+
+setI18n(null);
+
 // appearance.service spec — the service reads SystemVariable rows of type
 // 'appearance' and maps each to the frontend's {pkey, pval} shape. Empty
 // store → [] (the frontend treats [] as "use defaults", fixing the page-load
@@ -7,6 +13,10 @@ import { Test } from '@nestjs/testing';
 import { PrismaService } from '../database/prisma.service';
 import { AppearanceService } from './appearance.service';
 import { AppearanceFileService } from './appearance-file.service';
+import {
+  createPrismaMock,
+  createPrismaMockWithTx,
+} from '../testing/prisma-mock';
 
 describe('AppearanceService file delegation', () => {
   it('delegates exists/pathFor/mediaType to the file service', async () => {
@@ -29,9 +39,7 @@ describe('AppearanceService', () => {
   let prisma: { systemVariable: { findMany: jest.Mock } };
 
   beforeEach(async () => {
-    prisma = {
-      systemVariable: { findMany: jest.fn() },
-    };
+    prisma = createPrismaMock({ systemVariable: ['findMany'] });
     const module = await Test.createTestingModule({
       providers: [
         AppearanceService,
@@ -96,13 +104,10 @@ describe('AppearanceService.save', () => {
   function setup() {
     // Interactive-transaction client: every read that informs a write and
     // every write must go through `tx`, never the outer client.
-    const tx = {
-      systemVariable: { findMany: jest.fn(), upsert: jest.fn() },
-    };
-    const prisma = {
-      systemVariable: { findMany: jest.fn(), upsert: jest.fn() },
-      $transaction: jest.fn((fn: (client: typeof tx) => unknown) => fn(tx)),
-    };
+    const { prisma, tx } = createPrismaMockWithTx(
+      { systemVariable: ['findMany', 'upsert'] },
+      { systemVariable: ['findMany', 'upsert'] },
+    );
     const files = {
       save: jest.fn().mockResolvedValue(NEW_ID),
       delete: jest.fn().mockResolvedValue(undefined),
@@ -253,11 +258,10 @@ describe('AppearanceService.save', () => {
 
 describe('AppearanceService.save data parsing', () => {
   function setup() {
-    const tx = { systemVariable: { findMany: jest.fn(), upsert: jest.fn() } };
-    const prisma = {
-      systemVariable: { findMany: jest.fn(), upsert: jest.fn() },
-      $transaction: jest.fn((fn: (client: typeof tx) => unknown) => fn(tx)),
-    };
+    const { prisma, tx } = createPrismaMockWithTx(
+      { systemVariable: ['findMany', 'upsert'] },
+      { systemVariable: ['findMany', 'upsert'] },
+    );
     const files = { save: jest.fn(), delete: jest.fn() };
     const service = new AppearanceService(prisma as never, files as never);
     tx.systemVariable.findMany.mockResolvedValue([]);

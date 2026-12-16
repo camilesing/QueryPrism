@@ -7,16 +7,12 @@ import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { ConfigService } from '@nestjs/config';
 import { ImportErrorFileService } from './import-error-file.service';
-import { setI18n } from '../i18n/translate';
-import { createTestI18n } from '../i18n/test-i18n';
+import { configFrom } from '../../testing/config-mock';
 
 const dir = join(tmpdir(), `import-error-spec-${Date.now()}-${Math.random()}`);
 
 function makeService() {
-  const config = {
-    get: (key: string) => (key === 'importError.dir' ? dir : undefined),
-  };
-  return new ImportErrorFileService(config as ConfigService);
+  return new ImportErrorFileService(configFrom({ 'importError.dir': dir }));
 }
 
 async function writeFixture(service: ImportErrorFileService) {
@@ -29,11 +25,9 @@ async function writeFixture(service: ImportErrorFileService) {
 }
 
 describe('ImportErrorFileService', () => {
-  beforeEach(() => setI18n(createTestI18n()));
   const service = makeService();
 
   describe('write', () => {
-    beforeEach(() => setI18n(createTestI18n()));
     it('writes the workbook and returns a valid handle', async () => {
       const filename = await writeFixture(service);
       expect(filename).toMatch(/^terminology_\d+_[a-f0-9]{8}_error\.xlsx$/);
@@ -53,7 +47,6 @@ describe('ImportErrorFileService', () => {
   });
 
   describe('resolveDownload (download guard)', () => {
-    beforeEach(() => setI18n(createTestI18n()));
     it('resolves a handle written by write()', async () => {
       const filename = await writeFixture(service);
       await expect(service.resolveDownload(filename)).resolves.toBe(
@@ -89,7 +82,6 @@ describe('ImportErrorFileService', () => {
   });
 
   describe('delete', () => {
-    beforeEach(() => setI18n(createTestI18n()));
     it('removes an existing handle and is a no-op for anything else', async () => {
       const filename = await writeFixture(service);
       await service.delete(filename);
@@ -106,7 +98,6 @@ describe('ImportErrorFileService', () => {
 });
 
 describe('ImportErrorFileService residual arms', () => {
-  beforeEach(() => setI18n(createTestI18n()));
   const service = makeService();
 
   it('defaults the directory to uploads/import-errors when config has none', async () => {

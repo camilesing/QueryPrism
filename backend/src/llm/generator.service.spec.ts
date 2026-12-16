@@ -10,26 +10,11 @@ import {
 import { PromptService } from './prompt.service';
 import type { LlmService, TokenUsage } from './llm.service';
 import type { AiModelQuestion } from './ai-question';
+import { asyncFrom, collect } from '../testing/async-iterable';
 
 /** Real PromptService shared by both describe blocks (loads the authored
  *  template.yaml, so rendering exercises the real templates). */
 const prompt = new PromptService();
-
-/** Wrap a plain array as an AsyncIterable (object-form, no async generator —
- *  the `require-await` rule flags async generators that contain no `await`). */
-function asyncFrom<T>(items: readonly T[]): AsyncIterable<T> {
-  return {
-    [Symbol.asyncIterator]: (): AsyncIterator<T> => {
-      let i = 0;
-      return {
-        next: (): Promise<IteratorResult<T>> =>
-          i >= items.length
-            ? Promise.resolve({ done: true as const, value: undefined })
-            : Promise.resolve({ done: false as const, value: items[i++] }),
-      };
-    },
-  };
-}
 
 /** Build an LlmService mock whose stream() yields the given chunks. */
 function mockLlm(
@@ -43,12 +28,6 @@ function mockLlm(
   return {
     stream: jest.fn(() => asyncFrom(items)),
   } as unknown as jest.Mocked<LlmService>;
-}
-
-async function collect(g: AsyncGenerator<LlmGenEvent>): Promise<LlmGenEvent[]> {
-  const out: LlmGenEvent[] = [];
-  for await (const e of g) out.push(e);
-  return out;
 }
 
 function ctx(over: Partial<AiModelQuestion> = {}): AiModelQuestion {

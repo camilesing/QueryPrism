@@ -12,8 +12,8 @@ import { AppModule } from './../src/app.module';
 import { PrismaService } from './../src/database/prisma.service';
 import { GeneratorService } from './../src/llm/generator.service';
 import type { AiModelQuestion } from './../src/llm/ai-question';
+import { TOKEN_HEADER, type ApiEnvelope } from './helpers/e2e-app';
 
-const TOKEN_HEADER = 'X-QUERYPRISM-TOKEN';
 const OUTSIDER_PWD = 'Outsider@1234';
 const THEME_ANSWER = JSON.stringify({
   name: '青瓷蓝',
@@ -26,13 +26,6 @@ const THEME_ANSWER = JSON.stringify({
     shape: { barRadius: 6 },
   },
 });
-
-interface ApiEnvelope<T = unknown> {
-  success: boolean;
-  code: number;
-  msg: string;
-  data: T;
-}
 
 interface ThemeSnake {
   id: number;

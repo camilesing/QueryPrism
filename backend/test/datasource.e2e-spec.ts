@@ -9,25 +9,20 @@
 //  - list/get/add/update/tableList/fieldList → snake_case (no createdAt etc.)
 //  - getTables/getTablesByConf/getFields → camelCase {tableName, fieldName}
 //  - configuration → the encrypted STRING passed in add (stored verbatim)
-import { Test, TestingModule } from '@nestjs/testing';
 import { INestApplication } from '@nestjs/common';
 import request from 'supertest';
 import { App } from 'supertest/types';
 import Database from 'better-sqlite3';
 import ExcelJS from 'exceljs';
 import * as fs from 'fs';
-import { AppModule } from './../src/app.module';
 import { PrismaService } from './../src/database/prisma.service';
 import { encryptFrontendConfig } from './../src/datasource/frontend-config-crypto';
-
-const TOKEN_HEADER = 'X-QUERYPRISM-TOKEN';
-
-interface ApiEnvelope<T = unknown> {
-  success: boolean;
-  code: number;
-  msg: string;
-  data: T;
-}
+import {
+  TOKEN_HEADER,
+  bootstrapApp,
+  login,
+  type ApiEnvelope,
+} from './helpers/e2e-app';
 
 interface DatasourceSnake {
   id: number;
@@ -63,18 +58,6 @@ interface FieldSnake {
   field_index: number;
 }
 
-async function login(
-  app: INestApplication<App>,
-  username = 'admin',
-  password = 'admin',
-): Promise<string> {
-  const res = await request(app.getHttpServer())
-    .post('/api/v1/login/access-token')
-    .send({ username, password });
-  expect(res.status).toBe(200); // batch7: assert login success
-  return (res.body as ApiEnvelope<{ access_token: string }>).data.access_token;
-}
-
 describe('Datasource + table_relation (e2e)', () => {
   let app: INestApplication<App>;
   let prisma: PrismaService;
@@ -87,12 +70,7 @@ describe('Datasource + table_relation (e2e)', () => {
   let fieldId: number;
 
   beforeAll(async () => {
-    const moduleFixture: TestingModule = await Test.createTestingModule({
-      imports: [AppModule],
-    }).compile();
-    app = moduleFixture.createNestApplication();
-    app.setGlobalPrefix('api/v1');
-    await app.init();
+    app = await bootstrapApp();
     prisma = app.get(PrismaService);
     token = await login(app);
 

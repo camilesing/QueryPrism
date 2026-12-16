@@ -118,7 +118,8 @@
       "main\\.ts$",
       "\\.module\\.ts$",
       "/dto/",
-      "/dtos/"
+      "/dtos/",
+      "/testing/"
     ],
     "coverageDirectory": "../coverage",
     "coverageThreshold": {
@@ -128,6 +129,7 @@
         "branches": 90
       }
     },
-    "testEnvironment": "node"
+    "testEnvironment": "node",
+    "setupFiles": ["<rootDir>/testing/setup.ts"]
   }
 }

@@ -3,14 +3,10 @@
 // sysadmin) and the additive by_scope summary.
 import ExcelJS from 'exceljs';
 import { requestContextStorage } from '../common/context/request-context';
-import { setI18n } from '../common/i18n/translate';
-import { createTestI18n } from '../common/i18n/test-i18n';
 import {
   SemanticImportService,
   type SemanticImportRow,
 } from './semantic-import.service';
-
-setI18n(createTestI18n());
 
 function withUser<T>(
   user: { id: number; oid: number; weight?: number },

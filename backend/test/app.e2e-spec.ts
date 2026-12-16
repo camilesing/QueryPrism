@@ -1,28 +1,13 @@
-import { Test, TestingModule } from '@nestjs/testing';
 import { INestApplication } from '@nestjs/common';
 import request from 'supertest';
 import { App } from 'supertest/types';
-import { AppModule } from './../src/app.module';
-
-interface ApiEnvelope<T = unknown> {
-  success: boolean;
-  code: number;
-  msg: string;
-  data: T;
-}
+import { bootstrapApp, type ApiEnvelope } from './helpers/e2e-app';
 
 describe('Application bootstrap (e2e)', () => {
   let app: INestApplication<App>;
 
   beforeEach(async () => {
-    const moduleFixture: TestingModule = await Test.createTestingModule({
-      imports: [AppModule],
-    }).compile();
-
-    app = moduleFixture.createNestApplication();
-    // Replicate main.ts: global prefix is not registered via DI, so set it here.
-    app.setGlobalPrefix('api/v1');
-    await app.init();
+    app = await bootstrapApp();
   });
 
   afterEach(async () => {

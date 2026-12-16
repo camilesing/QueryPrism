@@ -11,8 +11,6 @@ import { DashboardController } from './dashboard.controller';
 import { DashboardService } from './dashboard.service';
 import { SYSTEMLOG_KEY } from '../audit/system-log.decorator';
 import type { LogConfig } from '../audit/log-config.interface';
-import { setI18n } from '../common/i18n/translate';
-import { createTestI18n } from '../common/i18n/test-i18n';
 
 const T0 = new Date('2026-05-06T07:08:09.012Z');
 
@@ -44,7 +42,6 @@ describe('DashboardController', () => {
   let controller: DashboardController;
 
   beforeEach(() => {
-    setI18n(createTestI18n());
     service = {
       listResource: jest.fn(),
       loadResource: jest.fn(),

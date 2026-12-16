@@ -7,16 +7,14 @@
 // follow jwt-auth.guard.spec.
 import type { ExecutionContext } from '@nestjs/common';
 import { UnauthorizedException } from '@nestjs/common';
-import type { ConfigService } from '@nestjs/config';
 import { decrypt } from '../common/utils/aes';
 import { APIKEY_HEADER, APISECRET_HEADER, ApiKeyGuard } from './api-key.guard';
 import {
   RequestContext,
   requestContextStorage,
 } from '../common/context/request-context';
-import type { PrismaService } from '../database/prisma.service';
-import { setI18n } from '../common/i18n/translate';
-import { createTestI18n } from '../common/i18n/test-i18n';
+import { asPrisma } from '../testing/prisma-mock';
+import { configFrom } from '../testing/config-mock';
 
 jest.mock('../common/utils/aes', () => ({
   decrypt: jest.fn(() => 'topsecret'),
@@ -100,10 +98,8 @@ function makeContext(
 }
 
 function makeGuard(prisma: ApiKeyPrismaMock = makePrisma()): ApiKeyGuard {
-  const config = {
-    get: (k: string) => (k === 'aes.key' ? 'aes-key' : undefined),
-  } as unknown as ConfigService;
-  return new ApiKeyGuard(prisma as unknown as PrismaService, config);
+  const config = configFrom({ 'aes.key': 'aes-key' });
+  return new ApiKeyGuard(asPrisma(prisma), config);
 }
 
 const GOOD_HEADERS = {
@@ -113,8 +109,6 @@ const GOOD_HEADERS = {
 
 describe('ApiKeyGuard', () => {
   beforeEach(() => {
-    // Specs run outside a request scope → tr() resolves to English.
-    setI18n(createTestI18n());
     decryptMock.mockReturnValue(SECRET);
   });
 

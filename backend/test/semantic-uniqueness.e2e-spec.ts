@@ -2,29 +2,11 @@
 // migration 20261110130000_semantic_natural_key_unique must reject duplicate
 // rows per scope layer, and concurrent API upserts must converge on ONE entity
 // row (loser retries as a versioned update) instead of duplicating.
-import { Test, TestingModule } from '@nestjs/testing';
 import { INestApplication } from '@nestjs/common';
 import request from 'supertest';
 import { App } from 'supertest/types';
-import { AppModule } from './../src/app.module';
 import { PrismaService } from './../src/database/prisma.service';
-
-const TOKEN_HEADER = 'X-QUERYPRISM-TOKEN';
-
-interface ApiEnvelope<T = unknown> {
-  success: boolean;
-  code: number;
-  msg: string;
-  data: T;
-}
-
-async function login(app: INestApplication<App>): Promise<string> {
-  const res = await request(app.getHttpServer())
-    .post('/api/v1/login/access-token')
-    .send({ username: 'admin', password: 'admin' });
-  expect(res.status).toBe(200);
-  return (res.body as ApiEnvelope<{ access_token: string }>).data.access_token;
-}
+import { TOKEN_HEADER, bootstrapApp, login } from './helpers/e2e-app';
 
 describe('Semantic natural-key uniqueness (e2e)', () => {
   let app: INestApplication<App>;
@@ -32,12 +14,7 @@ describe('Semantic natural-key uniqueness (e2e)', () => {
   let prisma: PrismaService;
 
   beforeAll(async () => {
-    const moduleFixture: TestingModule = await Test.createTestingModule({
-      imports: [AppModule],
-    }).compile();
-    app = moduleFixture.createNestApplication();
-    app.setGlobalPrefix('api/v1');
-    await app.init();
+    app = await bootstrapApp();
     prisma = app.get(PrismaService);
     token = await login(app);
     await prisma.tableSemantic.deleteMany({ where: { datasourceId: 1 } });

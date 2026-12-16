@@ -4,19 +4,16 @@
 // AES-256-GCM-encrypted, the LIST masks secret_key to '' (no bulk plaintext),
 // and the plaintext is only revealed one key at a time via
 // GET /system/apikey/:id/secret (ownership-scoped).
-import { Test, TestingModule } from '@nestjs/testing';
 import { INestApplication } from '@nestjs/common';
 import request from 'supertest';
 import { App } from 'supertest/types';
-import { AppModule } from './../src/app.module';
 import { PrismaService } from './../src/database/prisma.service';
-
-interface ApiEnvelope<T = unknown> {
-  success: boolean;
-  code: number;
-  msg: string;
-  data: T;
-}
+import {
+  TOKEN_HEADER,
+  bootstrapApp,
+  login,
+  type ApiEnvelope,
+} from './helpers/e2e-app';
 
 interface ApiKeySnake {
   id: number;
@@ -24,20 +21,6 @@ interface ApiKeySnake {
   secret_key: string;
   status: boolean;
   create_time: number;
-}
-
-const TOKEN_HEADER = 'X-QUERYPRISM-TOKEN';
-
-async function login(
-  app: INestApplication<App>,
-  username = 'admin',
-  password = 'admin',
-): Promise<string> {
-  const res = await request(app.getHttpServer())
-    .post('/api/v1/login/access-token')
-    .send({ username, password });
-  expect(res.status).toBe(200); // 2026-09 review test hygiene: assert login success
-  return (res.body as ApiEnvelope<{ access_token: string }>).data.access_token;
 }
 
 describe('ApiKey (e2e)', () => {
@@ -68,12 +51,7 @@ describe('ApiKey (e2e)', () => {
   const otherAccount = `e2e-apikey-other-${Date.now()}`;
 
   beforeAll(async () => {
-    const moduleFixture: TestingModule = await Test.createTestingModule({
-      imports: [AppModule],
-    }).compile();
-    app = moduleFixture.createNestApplication();
-    app.setGlobalPrefix('api/v1');
-    await app.init();
+    app = await bootstrapApp();
     prisma = app.get(PrismaService);
 
     token = await login(app);

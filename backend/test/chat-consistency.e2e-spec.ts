@@ -14,8 +14,8 @@ import { PrismaService } from './../src/database/prisma.service';
 import { DatasourceService } from './../src/datasource/datasource.service';
 import { GeneratorService } from './../src/llm/generator.service';
 import type { LlmGenEvent } from './../src/llm/generator.service';
+import { TOKEN_HEADER, type ApiEnvelope } from './helpers/e2e-app';
 
-const TOKEN_HEADER = 'X-QUERYPRISM-TOKEN';
 const GOOD_SQL = 'SELECT id FROM users LIMIT 1000';
 /** Two rows, one numeric column: cells 1200 / 350, column sum 1550. */
 const RESULT = {
@@ -25,13 +25,6 @@ const RESULT = {
     ['华南', 350],
   ],
 };
-
-interface ApiEnvelope<T = unknown> {
-  success: boolean;
-  code: number;
-  msg: string;
-  data: T;
-}
 
 interface ChatInfo {
   id: number;

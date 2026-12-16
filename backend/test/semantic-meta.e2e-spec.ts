@@ -1,30 +1,17 @@
 // Semantic ingestion e2e — MetaDataImprove M2 channels: the ApiKeyGuard-
 // authenticated POST /meta/semantic/import (JSON batch) and the admin Excel
 // export/import round-trip. Real services + real Prisma.
-import { Test, TestingModule } from '@nestjs/testing';
 import { INestApplication } from '@nestjs/common';
 import request from 'supertest';
 import { App } from 'supertest/types';
 import ExcelJS from 'exceljs';
-import { AppModule } from './../src/app.module';
 import { PrismaService } from './../src/database/prisma.service';
-
-const TOKEN_HEADER = 'X-QUERYPRISM-TOKEN';
-
-interface ApiEnvelope<T = unknown> {
-  success: boolean;
-  code: number;
-  msg: string;
-  data: T;
-}
-
-async function login(app: INestApplication<App>): Promise<string> {
-  const res = await request(app.getHttpServer())
-    .post('/api/v1/login/access-token')
-    .send({ username: 'admin', password: 'admin' });
-  expect(res.status).toBe(200);
-  return (res.body as ApiEnvelope<{ access_token: string }>).data.access_token;
-}
+import {
+  TOKEN_HEADER,
+  bootstrapApp,
+  login,
+  type ApiEnvelope,
+} from './helpers/e2e-app';
 
 describe('Semantic ingestion (e2e)', () => {
   let app: INestApplication<App>;
@@ -38,12 +25,7 @@ describe('Semantic ingestion (e2e)', () => {
   let memberUid = 0;
 
   beforeAll(async () => {
-    const moduleFixture: TestingModule = await Test.createTestingModule({
-      imports: [AppModule],
-    }).compile();
-    app = moduleFixture.createNestApplication();
-    app.setGlobalPrefix('api/v1');
-    await app.init();
+    app = await bootstrapApp();
     prisma = app.get(PrismaService);
     token = await login(app);
     await prisma.tableSemantic.deleteMany({ where: { datasourceId: 1 } });

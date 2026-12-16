@@ -3,35 +3,28 @@
 import { BadRequestException } from '@nestjs/common';
 import * as bcrypt from 'bcryptjs';
 import { UserService } from './user.service';
-import { setI18n } from '../common/i18n/translate';
-import { createTestI18n } from '../common/i18n/test-i18n';
+import { asPrisma, createPrismaMock } from '../testing/prisma-mock';
 
 function makeService(savedFlag: unknown) {
-  const prisma = {
-    user: {
-      findUnique: jest.fn().mockResolvedValue({
-        id: 7,
-        password: bcrypt.hashSync('OldPass1!', 10),
-      }),
-      update: jest.fn().mockResolvedValue({}),
-    },
-    systemVariable: {
-      findFirst: jest.fn().mockResolvedValue(savedFlag),
-    },
-  };
-  const svc = new UserService(
-    prisma as never,
-    {
-      write: jest.fn(),
-      resolveDownload: jest.fn(),
-      delete: jest.fn(),
-    } as never,
-  );
+  const prisma = createPrismaMock({
+    user: ['findUnique', 'update'],
+    systemVariable: ['findFirst'],
+  });
+  prisma.user.findUnique.mockResolvedValue({
+    id: 7,
+    password: bcrypt.hashSync('OldPass1!', 10),
+  });
+  prisma.user.update.mockResolvedValue({});
+  prisma.systemVariable.findFirst.mockResolvedValue(savedFlag);
+  const svc = new UserService(asPrisma(prisma), {
+    write: jest.fn(),
+    resolveDownload: jest.fn(),
+    delete: jest.fn(),
+  } as never);
   return { svc, prisma, user: { id: 7, account: 'u7', oid: 1 } as never };
 }
 
 describe('UserService.changeOwnPassword', () => {
-  beforeEach(() => setI18n(createTestI18n()));
   it('accepts a conforming new password after verifying the old one', async () => {
     const { svc, prisma, user } = makeService(null);
     await expect(

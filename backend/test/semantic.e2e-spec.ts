@@ -2,35 +2,18 @@
 // direct writes by layer authority, member proposals → admin approval loop,
 // PERSONAL direct writes, version history, and the page visibility filter.
 // Real services + real Prisma (CRUD-block pattern from chat/terminology e2e).
-import { Test, TestingModule } from '@nestjs/testing';
 import { BadRequestException, INestApplication } from '@nestjs/common';
 import request from 'supertest';
 import { App } from 'supertest/types';
-import { AppModule } from './../src/app.module';
 import { PrismaService } from './../src/database/prisma.service';
 import { requestContextStorage } from './../src/common/context/request-context';
 import { SemanticService } from './../src/semantic/semantic.service';
-
-const TOKEN_HEADER = 'X-QUERYPRISM-TOKEN';
-
-interface ApiEnvelope<T = unknown> {
-  success: boolean;
-  code: number;
-  msg: string;
-  data: T;
-}
-
-async function login(
-  app: INestApplication<App>,
-  username: string,
-  password: string,
-): Promise<string> {
-  const res = await request(app.getHttpServer())
-    .post('/api/v1/login/access-token')
-    .send({ username, password });
-  expect(res.status).toBe(200);
-  return (res.body as ApiEnvelope<{ access_token: string }>).data.access_token;
-}
+import {
+  TOKEN_HEADER,
+  bootstrapApp,
+  login,
+  type ApiEnvelope,
+} from './helpers/e2e-app';
 
 describe('Semantic admin (e2e)', () => {
   let app: INestApplication<App>;
@@ -41,12 +24,7 @@ describe('Semantic admin (e2e)', () => {
   let memberUid = 0;
 
   beforeAll(async () => {
-    const moduleFixture: TestingModule = await Test.createTestingModule({
-      imports: [AppModule],
-    }).compile();
-    app = moduleFixture.createNestApplication();
-    app.setGlobalPrefix('api/v1');
-    await app.init();
+    app = await bootstrapApp();
     prisma = app.get(PrismaService);
     adminToken = await login(app, 'admin', 'admin');
 

@@ -11,11 +11,9 @@
 // wrapped in requestContextStorage ALS (no HTTP for DI-only methods).
 // Expected aggregates are computed from the committed CSVs — never
 // hard-coded — so regenerating the fixture cannot desync the spec.
-import { Test, TestingModule } from '@nestjs/testing';
 import { INestApplication } from '@nestjs/common';
 import request from 'supertest';
 import { App } from 'supertest/types';
-import { AppModule } from './../src/app.module';
 import { PrismaService } from './../src/database/prisma.service';
 import { requestContextStorage } from './../src/common/context/request-context';
 import { SemanticService } from './../src/semantic/semantic.service';
@@ -31,27 +29,12 @@ import {
   removeAttributionDatasource,
   type AttributionDatasource,
 } from './helpers/attribution-fixture';
-
-const TOKEN_HEADER = 'X-QUERYPRISM-TOKEN';
-
-interface ApiEnvelope<T = unknown> {
-  success: boolean;
-  code: number;
-  msg: string;
-  data: T;
-}
-
-async function login(
-  app: INestApplication<App>,
-  username = 'admin',
-  password = 'admin',
-): Promise<string> {
-  const res = await request(app.getHttpServer())
-    .post('/api/v1/login/access-token')
-    .send({ username, password });
-  expect(res.status).toBe(200);
-  return (res.body as ApiEnvelope<{ access_token: string }>).data.access_token;
-}
+import {
+  TOKEN_HEADER,
+  bootstrapApp,
+  login,
+  type ApiEnvelope,
+} from './helpers/e2e-app';
 
 /** DI-only service methods read the actor from the ALS (RequestContext), so
  *  direct calls must run inside a store — same trick as semantic.service.spec. */
@@ -95,12 +78,7 @@ describe('Attribution governance (e2e)', () => {
   const customPromptIds: number[] = [];
 
   beforeAll(async () => {
-    const moduleFixture: TestingModule = await Test.createTestingModule({
-      imports: [AppModule],
-    }).compile();
-    app = moduleFixture.createNestApplication();
-    app.setGlobalPrefix('api/v1');
-    await app.init();
+    app = await bootstrapApp();
     prisma = app.get(PrismaService);
     semantic = app.get(SemanticService);
     metric = app.get(MetricService);

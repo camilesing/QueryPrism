@@ -3,25 +3,20 @@
 // the REAL EmbedTokenGuard: the derived signing secret must keep embed
 // sessions and login JWTs apart in both directions. bcrypt is real too, so
 // the password / lockout cases run the actual cost-10 compares.
-import { Test, TestingModule } from '@nestjs/testing';
 import { INestApplication } from '@nestjs/common';
 import request from 'supertest';
 import { App } from 'supertest/types';
-import { AppModule } from './../src/app.module';
 import { PrismaService } from './../src/database/prisma.service';
 import { EMBED_CONTENT_MAX_REQUESTS } from './../src/dashboard/dashboard-embed-policy';
+import {
+  TOKEN_HEADER,
+  bootstrapApp,
+  type ApiEnvelope,
+} from './helpers/e2e-app';
 
-const TOKEN_HEADER = 'X-QUERYPRISM-TOKEN';
 const EMBED_HEADER = 'X-QUERYPRISM-EMBED-TOKEN';
 const MEMBER_PWD = 'Member@1234';
 const PWD = 'share-pass-1';
-
-interface ApiEnvelope<T = unknown> {
-  success: boolean;
-  code: number;
-  msg: string;
-  data: T;
-}
 
 interface EmbedSnake {
   id: number;
@@ -85,12 +80,7 @@ describe('Dashboard embed links (e2e)', () => {
       .set(EMBED_HEADER, accessToken);
 
   beforeAll(async () => {
-    const moduleFixture: TestingModule = await Test.createTestingModule({
-      imports: [AppModule],
-    }).compile();
-    app = moduleFixture.createNestApplication();
-    app.setGlobalPrefix('api/v1');
-    await app.init();
+    app = await bootstrapApp();
     prisma = app.get(PrismaService);
 
     const login = await api()

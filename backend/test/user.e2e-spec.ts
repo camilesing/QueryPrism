@@ -12,21 +12,16 @@
 //
 // Each test creates users with a timestamp-suffixed account so the suite is
 // order-independent and doesn't collide with the seed admin or prior runs.
-import { Test, TestingModule } from '@nestjs/testing';
 import { INestApplication } from '@nestjs/common';
 import request from 'supertest';
 import { App } from 'supertest/types';
+import {
+  TOKEN_HEADER,
+  bootstrapApp,
+  login,
+  type ApiEnvelope,
+} from './helpers/e2e-app';
 import ExcelJS from 'exceljs';
-import { AppModule } from './../src/app.module';
-
-const TOKEN_HEADER = 'X-QUERYPRISM-TOKEN';
-
-interface ApiEnvelope<T = unknown> {
-  success: boolean;
-  code: number;
-  msg: string;
-  data: T;
-}
 
 interface UserSnake {
   id: number;
@@ -41,18 +36,6 @@ interface UserSnake {
   system_variables: unknown;
   create_time: string;
   update_time: string;
-}
-
-async function login(
-  app: INestApplication<App>,
-  username = 'admin',
-  password = 'admin',
-): Promise<string> {
-  const res = await request(app.getHttpServer())
-    .post('/api/v1/login/access-token')
-    .send({ username, password });
-  expect(res.status).toBe(200); // batch7: assert login success
-  return (res.body as ApiEnvelope<{ access_token: string }>).data.access_token;
 }
 
 /** Build a 2-row xlsx (header + one data row) for the batchImport multipart
@@ -84,12 +67,7 @@ describe('User mgmt + self-service (e2e)', () => {
   const unique = (n: string) => `u_${stamp}_${n}`;
 
   beforeAll(async () => {
-    const moduleFixture: TestingModule = await Test.createTestingModule({
-      imports: [AppModule],
-    }).compile();
-    app = moduleFixture.createNestApplication();
-    app.setGlobalPrefix('api/v1');
-    await app.init();
+    app = await bootstrapApp();
     token = await login(app);
   });
 

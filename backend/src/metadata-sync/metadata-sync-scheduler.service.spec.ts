@@ -1,8 +1,6 @@
 // Dynamic cron registration tests (MetaDataImprove M5): enabled sources get a
 // job, invalid crons are skipped, refresh/remove keep the registry in sync.
 import { Logger } from '@nestjs/common';
-import { setI18n } from '../common/i18n/translate';
-import { createTestI18n } from '../common/i18n/test-i18n';
 import { MetadataSyncSchedulerService } from './metadata-sync-scheduler.service';
 
 function makeScheduler() {
@@ -25,8 +23,6 @@ function makeScheduler() {
 }
 
 describe('MetadataSyncSchedulerService', () => {
-  beforeEach(() => setI18n(createTestI18n()));
-
   it('registers enabled sources and skips invalid crons', async () => {
     const m = makeScheduler();
     m.prisma.metadataSyncSource.findMany.mockResolvedValue([
@@ -84,8 +80,6 @@ describe('MetadataSyncSchedulerService', () => {
 });
 
 describe('MetadataSyncSchedulerService residual arms', () => {
-  beforeEach(() => setI18n(createTestI18n()));
-
   it('skips source discovery entirely when no active workspaces exist', async () => {
     const m = makeScheduler();
     m.prisma.workspace.findMany.mockResolvedValue([]);

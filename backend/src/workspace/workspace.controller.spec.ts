@@ -11,8 +11,6 @@ import { WorkspaceController } from './workspace.controller';
 import { WorkspaceService } from './workspace.service';
 import { SYSTEMLOG_KEY } from '../audit/system-log.decorator';
 import type { LogConfig } from '../audit/log-config.interface';
-import { setI18n } from '../common/i18n/translate';
-import { createTestI18n } from '../common/i18n/test-i18n';
 
 const T0 = new Date('2026-04-05T06:07:08.901Z');
 
@@ -23,7 +21,6 @@ describe('WorkspaceController', () => {
   let controller: WorkspaceController;
 
   beforeEach(() => {
-    setI18n(createTestI18n());
     service = {
       uwsPager: jest.fn(),
       uwsOptionPager: jest.fn(),

@@ -1,7 +1,7 @@
 // Spec for the shared import/export helpers (2026-09 review P3-3): ExcelJS
 // cell → text coercion, ds/adv list filtering, and the name-map builders
 // (pure functions + a stubbed prisma client, no DI).
-import type { PrismaService } from '../../database/prisma.service';
+import { asPrisma, createPrismaMock } from '../../testing/prisma-mock';
 import {
   applyDsAdvFilters,
   buildAdvancedAppNamesMap,
@@ -11,18 +11,12 @@ import {
   cellText,
 } from './helpers';
 
-/** Typed mock — cast to PrismaService only at each call site (repo pattern:
- * keeps eslint's type-aware rules able to resolve jest.Mock members). */
-type MockPrisma = {
-  datasource: { findMany: jest.Mock };
-  assistant: { findMany: jest.Mock };
-};
-
-function makePrisma(): MockPrisma {
-  return {
-    datasource: { findMany: jest.fn() },
-    assistant: { findMany: jest.fn() },
-  };
+/** jest.fn() bag — cast to PrismaService via asPrisma() at each call site. */
+function makePrisma() {
+  return createPrismaMock({
+    datasource: ['findMany'],
+    assistant: ['findMany'],
+  });
 }
 
 describe('cellText', () => {
@@ -116,10 +110,11 @@ describe('applyDsAdvFilters', () => {
 describe('buildDatasourceNamesMap', () => {
   it('returns an empty map without querying when no ids are referenced', async () => {
     const prisma = makePrisma();
-    const map = await buildDatasourceNamesMap(
-      prisma as unknown as PrismaService,
-      [{ datasourceIds: null }, { datasourceIds: 'nope' }, {}],
-    );
+    const map = await buildDatasourceNamesMap(asPrisma(prisma), [
+      { datasourceIds: null },
+      { datasourceIds: 'nope' },
+      {},
+    ]);
     expect(map.size).toBe(0);
     expect(prisma.datasource.findMany).not.toHaveBeenCalled();
   });
@@ -130,10 +125,10 @@ describe('buildDatasourceNamesMap', () => {
       { id: 10, name: 'mysql-main' },
       { id: 20, name: 'pg-analytics' },
     ]);
-    const map = await buildDatasourceNamesMap(
-      prisma as unknown as PrismaService,
-      [{ datasourceIds: [10, 20] }, { datasourceIds: [10] }],
-    );
+    const map = await buildDatasourceNamesMap(asPrisma(prisma), [
+      { datasourceIds: [10, 20] },
+      { datasourceIds: [10] },
+    ]);
     expect(map).toEqual(
       new Map([
         [10, 'mysql-main'],
@@ -150,7 +145,7 @@ describe('buildDatasourceNamesMap', () => {
     const prisma = makePrisma();
     prisma.datasource.findMany.mockResolvedValue([]);
     await buildDatasourceNamesMap(
-      prisma as unknown as PrismaService,
+      asPrisma(prisma),
       [{ datasourceIds: [1] }],
       7,
     );
@@ -165,7 +160,7 @@ describe('buildAdvancedAppNamesMap', () => {
   it('returns an empty map without querying when no usable ids exist', async () => {
     const prisma = makePrisma();
     const map = await buildAdvancedAppNamesMap(
-      prisma as unknown as PrismaService,
+      asPrisma(prisma),
       [
         { advancedApplication: null },
         { advancedApplication: '' },
@@ -184,7 +179,7 @@ describe('buildAdvancedAppNamesMap', () => {
       { id: 9, name: '运营助手' },
     ]);
     const map = await buildAdvancedAppNamesMap(
-      prisma as unknown as PrismaService,
+      asPrisma(prisma),
       [
         { advancedApplication: '5' },
         { advancedApplication: '9' },
@@ -215,9 +210,7 @@ describe('buildDatasourceNameToIdMap', () => {
       { id: 3, name: 'mysql' },
       { id: 4, name: 'mysql' }, // duplicate name — NOTE: Map() keeps the LAST
     ]);
-    const map = await buildDatasourceNameToIdMap(
-      prisma as unknown as PrismaService,
-    );
+    const map = await buildDatasourceNameToIdMap(asPrisma(prisma));
     expect(map.get('pg')).toBe(2);
     // Pin actual behavior: `new Map(rows.map(...))` overwrites duplicates, so
     // the LAST row wins — despite the source comment claiming "First-wins"
@@ -233,7 +226,7 @@ describe('buildDatasourceNameToIdMap', () => {
   it('scopes by oid when supplied', async () => {
     const prisma = makePrisma();
     prisma.datasource.findMany.mockResolvedValue([]);
-    await buildDatasourceNameToIdMap(prisma as unknown as PrismaService, 7);
+    await buildDatasourceNameToIdMap(asPrisma(prisma), 7);
     expect(prisma.datasource.findMany).toHaveBeenCalledWith({
       where: { oid: 7 },
       select: { id: true, name: true },
@@ -247,10 +240,7 @@ describe('buildAssistantNameToIdMap', () => {
     prisma.assistant.findMany.mockResolvedValue([
       { id: 5, name: ' assistant-a ' },
     ]);
-    const map = await buildAssistantNameToIdMap(
-      prisma as unknown as PrismaService,
-      1,
-    );
+    const map = await buildAssistantNameToIdMap(asPrisma(prisma), 1);
     expect(map.get('assistant-a')).toBe(5);
     expect(prisma.assistant.findMany).toHaveBeenCalledWith({
       where: { oid: 1 },

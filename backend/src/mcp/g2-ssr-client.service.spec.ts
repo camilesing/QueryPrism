@@ -3,8 +3,8 @@
 // unset, non-ok response, missing image field, fetch throw) all degrade to
 // `{image: null}` so the MCP tool skips the image content block instead of
 // throwing — g2-ssr is an optional rendering path (decision §51).
-import { ConfigService } from '@nestjs/config';
 import { G2SsrClient } from './g2-ssr-client.service';
+import { configFrom } from '../testing/config-mock';
 import type { G2Spec } from '../chart/chart-spec.builder';
 
 const spec: G2Spec = { type: 'interval', data: [], encode: { x: 'a', y: 'b' } };
@@ -18,12 +18,10 @@ function makeClient(host: string | undefined): {
   client: G2SsrClient;
   fetchMock: jest.Mock;
 } {
-  const config = {
-    get: jest.fn((key: string) => (key === 'g2ssr.host' ? host : undefined)),
-  };
+  const config = configFrom({ 'g2ssr.host': host });
   const fetchMock = jest.fn();
   globalThis.fetch = fetchMock;
-  const client = new G2SsrClient(config as unknown as ConfigService);
+  const client = new G2SsrClient(config);
   return { client, fetchMock };
 }
 

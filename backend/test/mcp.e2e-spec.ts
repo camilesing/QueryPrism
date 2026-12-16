@@ -21,8 +21,7 @@ import {
 import { SqlSafetyService } from './../src/chat/sql-safety.service';
 import { G2SsrClient } from './../src/mcp/g2-ssr-client.service';
 import { PrismaService } from './../src/database/prisma.service';
-
-const TOKEN_HEADER = 'X-QUERYPRISM-TOKEN';
+import { TOKEN_HEADER, login } from './helpers/e2e-app';
 
 function asyncFrom<T>(items: readonly T[]): AsyncIterable<T> {
   return {
@@ -104,14 +103,6 @@ async function callMcp(
     envelope: parseEnvelope(text, contentType),
     text,
   };
-}
-
-async function login(app: INestApplication<App>): Promise<string> {
-  const res = await request(app.getHttpServer())
-    .post('/api/v1/login/access-token')
-    .send({ username: 'admin', password: 'admin' });
-  expect(res.status).toBe(200);
-  return (res.body as ApiEnvelope<{ access_token: string }>).data.access_token;
 }
 
 async function createIntegration(

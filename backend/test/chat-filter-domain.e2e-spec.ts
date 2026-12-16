@@ -19,19 +19,12 @@ import { PrismaService } from './../src/database/prisma.service';
 import { DatasourceService } from './../src/datasource/datasource.service';
 import { GeneratorService } from './../src/llm/generator.service';
 import type { LlmGenEvent } from './../src/llm/generator.service';
+import { TOKEN_HEADER, type ApiEnvelope } from './helpers/e2e-app';
 
-const TOKEN_HEADER = 'X-QUERYPRISM-TOKEN';
 const GOOD_SQL = 'SELECT id FROM users LIMIT 1000';
 // `users.name` is cached as { alice, bob, carol }: `alicia` is outside it.
 const BAD_SQL = "SELECT id FROM users WHERE name = 'alicia'";
 const IN_DOMAIN_SQL = "SELECT id FROM users WHERE name = 'alice'";
-
-interface ApiEnvelope<T = unknown> {
-  success: boolean;
-  code: number;
-  msg: string;
-  data: T;
-}
 
 interface ChatInfo {
   id: number;

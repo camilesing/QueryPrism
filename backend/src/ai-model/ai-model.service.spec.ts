@@ -16,6 +16,8 @@ import { ConfigService } from '@nestjs/config';
 import { Test } from '@nestjs/testing';
 import { encrypt } from '../common/utils/aes';
 import { PrismaService } from '../database/prisma.service';
+import { configFrom } from '../testing/config-mock';
+import { createPrismaMock } from '../testing/prisma-mock';
 import { LlmService } from '../llm/llm.service';
 import { AiModelService } from './ai-model.service';
 
@@ -50,32 +52,31 @@ describe('AiModelService', () => {
   let prisma: {
     aiModel: Record<string, jest.Mock>;
     aiModelWorkspaceMapping: Record<string, jest.Mock>;
+    $transaction: jest.Mock;
   };
   let llm: { testConnection: jest.Mock };
   let config: { get: jest.Mock };
 
   beforeEach(async () => {
-    prisma = {
-      aiModel: {
-        findMany: jest.fn(),
-        findUnique: jest.fn(),
-        findFirst: jest.fn(),
-        create: jest.fn(),
-        update: jest.fn(),
-        delete: jest.fn(),
-        updateMany: jest.fn(),
-      },
-      aiModelWorkspaceMapping: {
-        findMany: jest.fn(),
-        deleteMany: jest.fn(),
-        createMany: jest.fn(),
-        upsert: jest.fn(),
-      },
-    };
+    prisma = createPrismaMock({
+      aiModel: [
+        'findMany',
+        'findUnique',
+        'findFirst',
+        'create',
+        'update',
+        'delete',
+        'updateMany',
+      ],
+      aiModelWorkspaceMapping: [
+        'findMany',
+        'deleteMany',
+        'createMany',
+        'upsert',
+      ],
+    });
     llm = { testConnection: jest.fn() };
-    config = {
-      get: jest.fn((k: string) => (k === 'aes.key' ? TEST_KEY : undefined)),
-    };
+    config = configFrom({ 'aes.key': TEST_KEY });
 
     const module = await Test.createTestingModule({
       providers: [
@@ -83,11 +84,8 @@ describe('AiModelService', () => {
         { provide: PrismaService, useValue: prisma },
         { provide: LlmService, useValue: llm },
         { provide: ConfigService, useValue: config },
-        // $transaction is called on the PrismaService itself.
       ],
     }).compile();
-    // $transaction is called on the PrismaService itself.
-    (prisma as unknown as { $transaction: jest.Mock }).$transaction = jest.fn();
 
     service = module.get(AiModelService);
   });
@@ -431,8 +429,7 @@ describe('AiModelService', () => {
           { modelId: 1, oid: 7, weight: 0 },
         ],
       });
-      const ops = (prisma.$transaction as jest.Mock).mock
-        .calls[0][0] as unknown[];
+      const ops = prisma.$transaction.mock.calls[0][0] as unknown[];
       expect(ops).toHaveLength(2);
     });
 
@@ -443,8 +440,7 @@ describe('AiModelService', () => {
         where: { modelId: 1 },
       });
       expect(prisma.aiModelWorkspaceMapping.createMany).not.toHaveBeenCalled();
-      const ops = (prisma.$transaction as jest.Mock).mock
-        .calls[0][0] as unknown[];
+      const ops = prisma.$transaction.mock.calls[0][0] as unknown[];
       expect(ops).toHaveLength(1);
     });
 

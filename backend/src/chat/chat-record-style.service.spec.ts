@@ -7,6 +7,7 @@ import { RequestContext } from '../common/context/request-context';
 import { ChatRecordStyleService } from './chat-record-style.service';
 import { ChartStyleService } from '../chart/chart-style.service';
 import { normalizeChartStyle } from '../chart/chart-style';
+import { asPrisma, createPrismaMock } from '../testing/prisma-mock';
 
 const USER = { id: 7, account: 'ada', oid: 3, language: 'en' };
 const CHART = {
@@ -20,24 +21,21 @@ const CHART = {
 };
 
 function make(record: unknown = {}) {
-  const prisma = {
-    chatRecord: {
-      findFirst: jest.fn().mockResolvedValue({
-        id: 100,
-        chart: CHART,
-        chartType: 'column',
-        sqlExecResult: {
-          columns: ['month', 'sales', 'note'],
-          rows: [
-            ['2026-01', 12, 'secret'],
-            ['2026-02', 8, 'x'],
-          ],
-        },
-        ...record,
-      }),
-      update: jest.fn().mockResolvedValue({}),
+  const prisma = createPrismaMock({ chatRecord: ['findFirst', 'update'] });
+  prisma.chatRecord.findFirst.mockResolvedValue({
+    id: 100,
+    chart: CHART,
+    chartType: 'column',
+    sqlExecResult: {
+      columns: ['month', 'sales', 'note'],
+      rows: [
+        ['2026-01', 12, 'secret'],
+        ['2026-02', 8, 'x'],
+      ],
     },
-  };
+    ...record,
+  });
+  prisma.chatRecord.update.mockResolvedValue({});
   const chartStyle = {
     restyle: jest.fn().mockResolvedValue({
       type: 'line',
@@ -68,7 +66,7 @@ function make(record: unknown = {}) {
     chartStyle,
     themes,
     service: new ChatRecordStyleService(
-      prisma as never,
+      asPrisma(prisma),
       chartStyle as never,
       themes as never,
     ),

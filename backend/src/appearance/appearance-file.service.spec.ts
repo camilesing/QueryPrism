@@ -7,16 +7,12 @@ import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { ConfigService } from '@nestjs/config';
 import { AppearanceFileService } from './appearance-file.service';
-import { setI18n } from '../common/i18n/translate';
-import { createTestI18n } from '../common/i18n/test-i18n';
+import { configFrom } from '../testing/config-mock';
 
 const PNG = Buffer.from('89504e470d0a1a0a', 'hex');
 
 function makeService(dir: string) {
-  const config = {
-    get: (key: string) => (key === 'appearance.uploadDir' ? dir : undefined),
-  };
-  return new AppearanceFileService(config as ConfigService);
+  return new AppearanceFileService(configFrom({ 'appearance.uploadDir': dir }));
 }
 
 function upload(originalname: string, size = 8, buffer = PNG) {
@@ -24,7 +20,6 @@ function upload(originalname: string, size = 8, buffer = PNG) {
 }
 
 describe('AppearanceFileService.save', () => {
-  beforeEach(() => setI18n(createTestI18n()));
   const dir = join(tmpdir(), `appearance-spec-${Date.now()}-${Math.random()}`);
   const service = makeService(dir);
 
@@ -54,7 +49,6 @@ describe('AppearanceFileService.save', () => {
 });
 
 describe('AppearanceFileService.resolve (public GET guard)', () => {
-  beforeEach(() => setI18n(createTestI18n()));
   const dir = join(tmpdir(), `appearance-spec-${Date.now()}-${Math.random()}`);
   const service = makeService(dir);
 
@@ -90,7 +84,6 @@ describe('AppearanceFileService.resolve (public GET guard)', () => {
 });
 
 describe('AppearanceFileService residual arms', () => {
-  beforeEach(() => setI18n(createTestI18n()));
   const dir = join(
     tmpdir(),
     `appearance-spec-tail-${Date.now()}-${Math.random()}`,

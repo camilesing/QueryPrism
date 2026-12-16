@@ -16,14 +16,11 @@
 // rows via the FK onDelete:Cascade). No sweep of other suites' datasources —
 // only this suite's own test row is created/deleted (no overlap concern; the
 // chat pipeline reads DsRecommendedProblem via Prisma, not HTTP).
-import { Test, TestingModule } from '@nestjs/testing';
 import { INestApplication } from '@nestjs/common';
 import request from 'supertest';
 import { App } from 'supertest/types';
-import { AppModule } from './../src/app.module';
 import { PrismaService } from './../src/database/prisma.service';
-
-const TOKEN_HEADER = 'X-QUERYPRISM-TOKEN';
+import { TOKEN_HEADER, bootstrapApp, login } from './helpers/e2e-app';
 
 interface ApiEnvelope<T = unknown> {
   success: boolean;
@@ -44,14 +41,6 @@ interface RecommendedProblemBase {
   questions: string | null;
 }
 
-async function login(app: INestApplication<App>): Promise<string> {
-  const res = await request(app.getHttpServer())
-    .post('/api/v1/login/access-token')
-    .send({ username: 'admin', password: 'admin' });
-  expect(res.status).toBe(200); // batch7: assert login success
-  return (res.body as ApiEnvelope<{ access_token: string }>).data.access_token;
-}
-
 describe('RecommendedProblem (e2e)', () => {
   let app: INestApplication<App>;
   let token: string;
@@ -60,13 +49,8 @@ describe('RecommendedProblem (e2e)', () => {
   const dsName = `e2e-rec-prob-${Date.now()}`;
 
   beforeAll(async () => {
-    const moduleFixture: TestingModule = await Test.createTestingModule({
-      imports: [AppModule],
-    }).compile();
-    app = moduleFixture.createNestApplication();
-    app.setGlobalPrefix('api/v1');
-    await app.init();
-    prisma = moduleFixture.get(PrismaService);
+    app = await bootstrapApp();
+    prisma = app.get(PrismaService);
     token = await login(app);
     // Create a test datasource for the _base + save routes (which touch
     // Datasource.recommendedConfig). Minimal required fields: name + type.

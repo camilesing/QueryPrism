@@ -10,8 +10,6 @@ import {
   Logger,
 } from '@nestjs/common';
 import { Prisma, type RegressionCase } from '@prisma/client';
-import { setI18n } from '../common/i18n/translate';
-import { createTestI18n } from '../common/i18n/test-i18n';
 import {
   RequestContext,
   type CurrentUserInfo,
@@ -22,22 +20,7 @@ import type { ChatSseEvent } from '../chat/chat-sse-event';
 import { RegressionService } from './regression.service';
 import type { RegressionRunLauncher } from './regression-trigger.service';
 import { buildVerifySql, sqlTextHash } from './regression-policy';
-
-// --- async-iterable helper (object form: no `async function*` so ESLint's
-//     require-await stays quiet) -------------------------------------------
-function asyncFrom<T>(items: readonly T[]): AsyncIterable<T> {
-  return {
-    [Symbol.asyncIterator]: (): AsyncIterator<T> => {
-      let i = 0;
-      return {
-        next: () =>
-          i >= items.length
-            ? Promise.resolve({ done: true as const, value: undefined })
-            : Promise.resolve({ done: false as const, value: items[i++] }),
-      };
-    },
-  };
-}
+import { asyncFrom } from '../testing/async-iterable';
 
 // This Jest 30 install leaves the global setTimeout undefined after
 // useRealTimers() has un-installed fake timers, so later real-timer tests
@@ -255,7 +238,6 @@ function wireHappyPipeline(m: ReturnType<typeof makeService>) {
 }
 
 describe('RegressionService', () => {
-  beforeEach(() => setI18n(createTestI18n()));
   afterEach(() => {
     jest.useRealTimers();
   });
