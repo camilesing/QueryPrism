@@ -246,26 +246,18 @@ export const PIPELINE_GATES = {
   },
 } as const satisfies Record<SqlGateId, PipelineGateDef>;
 
+// Compile-time lockstep: the `satisfies` clause above is the single lock —
+// exactly one record per SqlGateId, no extra keys.
 export type PipelineGateId = keyof typeof PIPELINE_GATES;
-
-// Compile-time lockstep: exactly one record per SqlGateId, no extra keys.
-type RegistryCoversGates = Record<SqlGateId, PipelineGateDef>;
-const registryTypecheck: RegistryCoversGates = PIPELINE_GATES;
-void registryTypecheck;
 
 export const PIPELINE_GATE_IDS = Object.keys(
   PIPELINE_GATES,
 ) as PipelineGateId[];
 
-/** Gates in pipeline order (stable within a stage). */
+/** Gates in pipeline order (stable within a stage) — the order runCore runs
+ *  them, pinned by pipeline-gates.spec.ts. */
 export function pipelineGatesInOrder(): readonly PipelineGateDef[] {
   return PIPELINE_GATE_IDS.map((id) => PIPELINE_GATES[id]).sort(
     (a, b) => a.order - b.order,
   );
-}
-
-/** The registered gate for an id, or undefined for unknown values
- *  (defensive — callers render the raw id instead of crashing). */
-export function gateById(id: string): PipelineGateDef | undefined {
-  return (PIPELINE_GATES as Record<string, PipelineGateDef | undefined>)[id];
 }

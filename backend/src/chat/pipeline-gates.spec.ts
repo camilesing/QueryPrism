@@ -8,7 +8,6 @@ import { chatMessages } from './chat-messages';
 import {
   PIPELINE_GATE_IDS,
   PIPELINE_GATES,
-  gateById,
   pipelineGatesInOrder,
 } from './pipeline-gates';
 
@@ -100,11 +99,5 @@ describe('PIPELINE_GATES', () => {
         expect(Object.prototype.hasOwnProperty.call(en, key)).toBe(true);
       }
     }
-  });
-
-  it('gateById resolves registered ids and rejects unknown ones', () => {
-    expect(gateById('intent_llm')?.stage).toBe('intent');
-    expect(gateById('execute_fatal')?.retryable).toBe(false);
-    expect(gateById('nope')).toBeUndefined();
   });
 });
