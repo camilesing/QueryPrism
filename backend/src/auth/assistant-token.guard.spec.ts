@@ -383,46 +383,50 @@ describe('AssistantTokenGuard', () => {
       expect(m.jwtService.verifyAsync).not.toHaveBeenCalled();
     });
 
-    it('admin account is rejected for embedded tokens (bbfc4cc8)', async () => {
-      const m = makeGuard();
-      m.jwtService.decode.mockReturnValue({ id: 42 });
-      m.assistantService.decryptAppSecret.mockReturnValue('secret');
-      m.jwtService.verifyAsync.mockResolvedValue({
-        id: 42,
-        account: 'admin',
-        oid: 1,
-        assistant_id: 42,
-      });
-      m.prisma.assistant.findFirst.mockResolvedValue({
-        id: 42,
-        oid: 1,
-        type: 4,
-        appId: 'uuid-42',
-        appSecret: 'encrypted',
-        domain: null,
-        configuration: null,
-      });
-      // Admin check: uid 1 + account 'admin'.
-      m.prisma.user.findUnique.mockResolvedValue({
-        id: 1,
-        account: 'admin',
-        oid: 1,
-        status: 1,
-        language: 'zh-CN',
-      });
+    it.each(['admin', 'root'])(
+      'uid 1 (account %s) is rejected for embedded tokens (bbfc4cc8)',
+      async (account) => {
+        const m = makeGuard();
+        m.jwtService.decode.mockReturnValue({ id: 42 });
+        m.assistantService.decryptAppSecret.mockReturnValue('secret');
+        m.jwtService.verifyAsync.mockResolvedValue({
+          id: 42,
+          account,
+          oid: 1,
+          assistant_id: 42,
+        });
+        m.prisma.assistant.findFirst.mockResolvedValue({
+          id: 42,
+          oid: 1,
+          type: 4,
+          appId: 'uuid-42',
+          appSecret: 'encrypted',
+          domain: null,
+          configuration: null,
+        });
+        // Admin check is keyed on uid 1 alone — PUT /user can rename the
+        // account, and an app_secret holder could then forge the renamed admin.
+        m.prisma.user.findUnique.mockResolvedValue({
+          id: 1,
+          account,
+          oid: 1,
+          status: 1,
+          language: 'zh-CN',
+        });
 
-      const { ctx } = makeContext({
-        'x-queryprism-assistant-token': 'Embedded fake.jwt.token',
-      });
+        const { ctx } = makeContext({
+          'x-queryprism-assistant-token': 'Embedded fake.jwt.token',
+        });
 
-      let caught: unknown;
-      try {
-        await runInCtx(async () => m.guard.canActivate(ctx));
-      } catch (e) {
-        caught = e;
-      }
-      expect(caught).toBeInstanceOf(UnauthorizedException);
-    });
+        let caught: unknown;
+        try {
+          await runInCtx(async () => m.guard.canActivate(ctx));
+        } catch (e) {
+          caught = e;
+        }
+        expect(caught).toBeInstanceOf(UnauthorizedException);
+      },
+    );
   });
 
   describe('failure modes', () => {

@@ -1,7 +1,7 @@
 // AdminGuard — method-level companion to JwtAuthGuard enforcing the
 // hardcoded admin (uid 1). TS has no role system; uid 1 is the admin
 // everywhere else already: RowPermissionService.isNormalUser (id !== 1),
-// assistant-token.guard.ts's "uid 1 + account 'admin'" isAdmin equivalent,
+// assistant-token.guard.ts's embedded-path admin block (uid 1),
 // and the frontend userStore.isAdmin (uid === 1). This closes the 2026-09
 // review P0-5 hole: PATCH /user/pwd/:id was guarded only by JwtAuthGuard, so
 // ANY logged-in user could reset ANY account (incl. the admin's) to the

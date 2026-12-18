@@ -35,6 +35,7 @@ import type { Request } from 'express';
 import { AssistantService } from '../assistant/assistant.service';
 import { xorDecrypt } from '../assistant/embedded-sign.service';
 import { tr } from '../common/i18n/translate';
+import { ADMIN_UID } from './admin.guard';
 import { PrismaService } from '../database/prisma.service';
 import {
   requestContextStorage,
@@ -184,8 +185,9 @@ export class AssistantTokenGuard implements CanActivate {
       throw new UnauthorizedException(tr('auth.account_missing_or_disabled'));
     }
     // 管理员账号不允许通过 embedded token 使用：app_secret 由集成方持有，
-    // 泄露即可伪造 account=admin 的管理员身份（TS 无角色系统）
-    if (user.id === 1 && user.account === 'admin') {
+    // 泄露即可伪造管理员身份（TS 无角色系统）。管理员即 uid 1（AdminGuard
+    // 同一语义）——不能按 account='admin' 判定，PUT /user 可以改掉它。
+    if (user.id === ADMIN_UID) {
       throw new UnauthorizedException(
         tr('auth.admin_account_embedded_forbidden'),
       );
