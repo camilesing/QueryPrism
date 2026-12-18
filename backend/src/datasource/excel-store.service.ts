@@ -404,6 +404,9 @@ export class ExcelStoreService {
     }
   }
 
+  /** Generate the sheet's table name. The shape is a contract:
+   *  EXCEL_TABLE_NAME_RE (excel-table-name.ts) is what every consumer accepts,
+   *  so change both together. */
   private tableName(sheetName: string): string {
     const base =
       sheetName

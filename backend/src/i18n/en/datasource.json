@@ -18,6 +18,8 @@
   "sheet_name_too_long": "Worksheet name too long: {{name}}",
   "database_url_missing": "DATABASE_URL is not configured; Excel import unavailable",
   "table_not_in_excel": "Table {{ref}} does not belong to this Excel datasource",
+  "excel_sheet_invalid": "Sheet table \"{{name}}\" is not an imported Excel sheet",
+  "excel_sheet_already_bound": "Sheet table {{name}} already belongs to datasource #{{id}}",
   "type_unsupported": "Unsupported datasource type: {{type}}",
   "database_url_invalid": "Invalid DATABASE_URL configuration",
   "query_only": "Only query statements are allowed",

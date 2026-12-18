@@ -59,6 +59,8 @@ Per-route semantics. The route list itself is in `AGENTS.md`.
 
 Data source connection management in `backend/src/datasource/` (MySQL/PostgreSQL/SQLite/Excel connectors under `db-connector/`)
 
+Excel imports: every workspace's sheets live in ONE shared schema (`excel.storeSchema`, default `excel_store`) of the app database, and an Excel datasource is scoped only by the sheet names in its `configuration.sheets` — which a workspace admin supplies on create/update. The connector talks to the app DB with the app role, so the names are a trust boundary, not metadata: `DatasourceService.assertExcelSheetsBindable` rejects (400) any name the importer did not generate (`excel-table-name.ts` — `excel_<sheet>_<10 hex>`) and any sheet already bound to another datasource (one sheet, one datasource; checked against every other Excel datasource's configuration), and `DbConnectorFactory` only ever hands generated names to `ExcelConnector`. Known limitation: a sheet that was imported but never bound to a datasource is an orphan nobody owns — its unguessable name is its only guard; a per-workspace schema or an import-ownership table would close that (needs a migration).
+
 ## SQL generation
 
 LLM-driven NL2SQL pipeline (LangChain, SSE streaming) in `backend/src/chat/chat.service.ts` + `backend/src/llm/` — NOT rule-based

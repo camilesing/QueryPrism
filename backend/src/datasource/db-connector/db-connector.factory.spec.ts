@@ -157,25 +157,45 @@ describe('DbConnectorFactory.create excel branch', () => {
     };
   }
 
+  const sheet1 = 'excel_sheet1_0123456789';
+  const sheet2 = 'excel_订单_abcdef0123';
+
   it('collects sheet tableNames and dedupes, dropping invalid entries', () => {
     const connector = excelConnector([
-      { tableName: 'sheet1' },
-      { tableName: 'sheet1' }, // duplicate → deduped
+      { tableName: sheet1 },
+      { tableName: sheet1 }, // duplicate → deduped
       { tableName: '' }, // empty string dropped
       { tableName: 5 }, // non-string dropped
       { other: true }, // object without tableName → undefined dropped
       'bare-string', // non-object item dropped
       null,
     ]);
-    expect(connector.tableNames).toEqual(['sheet1']);
+    expect(connector.tableNames).toEqual([sheet1]);
+    void connector.inner.close();
+  });
+
+  it('drops every name the importer did not generate (catalog, app table, foreign sheet shape)', () => {
+    // The configuration is user-supplied and the connector talks to the APP
+    // database: a name that is not an imported sheet must never become
+    // queryable, whatever the datasource configuration claims.
+    const connector = excelConnector([
+      { tableName: 'pg_tables' },
+      { tableName: 'pg_catalog.pg_stat_activity' },
+      { tableName: 'User' },
+      { tableName: 'excel_user' }, // no random suffix
+      { tableName: 'excel_sheet1_0123456789 OR 1=1' },
+      { tableName: 'excel_sheet1_ABCDEF0123' }, // generator emits lower-case hex
+      { tableName: sheet2 },
+    ]);
+    expect(connector.tableNames).toEqual([sheet2]);
     void connector.inner.close();
   });
 
   it('parses sheets given as a JSON string', () => {
     const connector = excelConnector(
-      JSON.stringify([{ tableName: 'a' }, { tableName: 'b' }]),
+      JSON.stringify([{ tableName: sheet1 }, { tableName: sheet2 }]),
     );
-    expect(connector.tableNames).toEqual(['a', 'b']);
+    expect(connector.tableNames).toEqual([sheet1, sheet2]);
     void connector.inner.close();
   });
 
@@ -228,6 +248,20 @@ describe('DbConnectorFactory.create excel branch', () => {
       if (prev === undefined) delete process.env.DATABASE_URL;
       else process.env.DATABASE_URL = prev;
     }
+  });
+
+  it('exposes the raw sheet names for the ownership check (no name filtering)', () => {
+    const factory = makeFactory();
+    expect(
+      factory.excelSheetNames(
+        encryptFrontendConfig({ sheets: [{ tableName: 'pg_tables' }] }),
+      ),
+    ).toEqual(['pg_tables']);
+    expect(
+      factory.excelSheetNames({ sheets: [{ tableName: 'a' }, 7] }),
+    ).toEqual(['a']);
+    expect(factory.excelSheetNames('{not json')).toEqual([]);
+    expect(factory.excelSheetNames(null)).toEqual([]);
   });
 
   it('throws BadRequest when no DATABASE_URL is configured anywhere', () => {

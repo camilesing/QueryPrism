@@ -14,11 +14,17 @@ import { PrismaService } from '../database/prisma.service';
 import { ADMIN_UID } from '../auth/admin.guard';
 import { DbConnectorFactory } from './db-connector/db-connector.factory';
 import { ExcelStoreService } from './excel-store.service';
+import { findBoundExcelSheet, isExcelTableName } from './excel-table-name';
+import type {
+  DatasourceMutateInput,
+  FieldEditBody,
+  TableEditBody,
+  TableWithFields,
+} from './datasource-types';
 import type {
   ConnectionConfig,
   DbConnector,
   FieldMeta,
-  QueryResult,
 } from './db-connector/db-connector.interface';
 import {
   buildMSchema,
@@ -35,7 +41,7 @@ import {
 import { appendLimit } from './db-connector/limit-clause';
 import { SqlSafetyService } from '../chat/sql-safety.service';
 import { normalizeDatasourceType } from './datasource-type';
-import { effectiveSqlHash } from '../quota/quota-policy';
+import { effectiveSqlHash, markTruncation } from '../quota/quota-policy';
 import { QueryCacheService } from '../quota/query-cache.service';
 import { EmbeddingService } from '../embedding/embedding.service';
 import { embedRowText } from '../embedding/embed-text';
@@ -45,50 +51,6 @@ import {
   type CurrentUserInfo,
 } from '../common/context/request-context';
 import { tr } from '../common/i18n/translate';
-
-/**
- * Tags an execution result with whether it hit the effective row cap.
- * Conservative: rows.length === limit could also be an exact fit, so
- * consumers must treat truncated as "may be incomplete", never "is cut".
- */
-function markTruncation(result: QueryResult, max: number): QueryResult {
-  return { ...result, truncated: result.rows.length >= max, limit: max };
-}
-
-/** Table row with the fields include the keyword scorer needs. */
-type TableWithFields = Prisma.TableGetPayload<{
-  include: {
-    fields: {
-      select: { fieldName: true; fieldComment: true; customComment: true };
-    };
-  };
-}>;
-
-/** Loose mutate-input shape. `configuration` is `string | object` so BOTH the
- *  new contract (frontend pre-encrypts → string stored verbatim) and the
- *  legacy Phase 2 controller (object → encrypted here) typecheck. The
- *  service duck-types at runtime via `normalizeConfiguration`. */
-type DatasourceMutateInput = {
-  name: string;
-  description?: string | null;
-  type: string;
-  configuration?: string | object | null;
-  status?: string;
-  tables?: { table_name: string; table_comment?: string | null }[];
-};
-
-/** Snake_case body for editTable/editField — only `checked` + `custom_comment`
- *  are persisted. */
-type TableEditBody = {
-  id: number;
-  custom_comment?: string | null;
-  checked?: boolean;
-};
-type FieldEditBody = {
-  id: number;
-  custom_comment?: string | null;
-  checked?: boolean;
-};
 
 @Injectable()
 export class DatasourceService {
@@ -108,6 +70,9 @@ export class DatasourceService {
 
   async create(dto: DatasourceMutateInput) {
     const configuration = this.normalizeConfiguration(dto.configuration);
+    if (normalizeDatasourceType(dto.type) === 'excel') {
+      await this.assertExcelSheetsBindable(configuration);
+    }
     const row = await this.prisma.datasource.create({
       data: {
         oid: this.currentOid(),
@@ -130,6 +95,32 @@ export class DatasourceService {
       await this.syncTable(row.id, dto.tables);
     }
     return row;
+  }
+
+  /** Excel sheets of every workspace share one schema and a workspace admin
+   *  supplies the names: only importer-generated, never another datasource's. */
+  private async assertExcelSheetsBindable(
+    configuration: string | object | null | undefined,
+    excludeId?: number,
+  ): Promise<void> {
+    const names = this.connectorFactory.excelSheetNames(configuration);
+    const invalid = names.find((name) => !isExcelTableName(name));
+    if (invalid !== undefined) {
+      throw new BadRequestException(
+        tr('datasource.excel_sheet_invalid', { name: invalid }),
+      );
+    }
+    const bound = await findBoundExcelSheet(
+      this.prisma,
+      (cfg) => this.connectorFactory.excelSheetNames(cfg),
+      names,
+      excludeId,
+    );
+    if (bound) {
+      throw new BadRequestException(
+        tr('datasource.excel_sheet_already_bound', bound),
+      );
+    }
   }
 
   /** Normalize a configuration value for storage. A STRING is stored verbatim
@@ -183,7 +174,7 @@ export class DatasourceService {
     id: number,
     updateDatasourceDto: Partial<DatasourceMutateInput>,
   ) {
-    await this.findOne(id);
+    const existing = await this.findOne(id);
 
     const data: {
       name?: string;
@@ -205,6 +196,13 @@ export class DatasourceService {
       );
     if (updateDatasourceDto.status !== undefined)
       data.status = updateDatasourceDto.status;
+    if (
+      data.configuration !== undefined &&
+      normalizeDatasourceType(updateDatasourceDto.type ?? existing.type) ===
+        'excel'
+    ) {
+      await this.assertExcelSheetsBindable(data.configuration, id);
+    }
 
     const row = await this.prisma.datasource.update({ where: { id }, data });
     // M7: a rebind (configuration/type change) can serve different data under

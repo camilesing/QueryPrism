@@ -18,6 +18,8 @@
   "sheet_name_too_long": "工作表名过长: {{name}}",
   "database_url_missing": "DATABASE_URL 未配置，无法导入 Excel",
   "table_not_in_excel": "表 {{ref}} 不属于该 Excel 数据源",
+  "excel_sheet_invalid": "数据表 {{name}} 不是导入生成的 Excel 数据表",
+  "excel_sheet_already_bound": "数据表 {{name}} 已属于数据源 #{{id}}",
   "type_unsupported": "不支持的数据源类型: {{type}}",
   "database_url_invalid": "DATABASE_URL 配置无效",
   "query_only": "仅允许执行查询语句",

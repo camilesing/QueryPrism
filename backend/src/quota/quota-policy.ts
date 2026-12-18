@@ -6,6 +6,7 @@
 // full NL2SQL pipeline + datasource execution.
 import { createHash } from 'crypto';
 import type { RequestContextData } from '../common/context/request-context';
+import type { QueryResult } from '../datasource/db-connector/db-connector.interface';
 
 /** Subject types that carry a budget row. 'default' is the workspace
  * fallback row (subjectId null) consumed when the subject has no own row. */
@@ -136,4 +137,14 @@ export function effectiveSqlHash(finalSql: string): string {
   return createHash('sha256')
     .update(normalizeSqlForHash(finalSql))
     .digest('hex');
+}
+
+/**
+ * Tags an execution result with whether it hit the effective row cap
+ * (quota.max_rows). Conservative: rows.length === limit could also be an
+ * exact fit, so consumers must treat truncated as "may be incomplete", never
+ * "is cut".
+ */
+export function markTruncation(result: QueryResult, max: number): QueryResult {
+  return { ...result, truncated: result.rows.length >= max, limit: max };
 }

@@ -3,7 +3,7 @@
 // funnel and workspace resolution. Module boot + mocks live in
 // src/testing/datasource-service-harness.ts; the sqlite cases run against real
 // throwaway files via better-sqlite3.
-import { UnauthorizedException } from '@nestjs/common';
+import { BadRequestException, UnauthorizedException } from '@nestjs/common';
 import type { INestApplication } from '@nestjs/common';
 import * as fs from 'fs';
 import { DatasourceService } from './datasource.service';
@@ -86,6 +86,134 @@ describe('DatasourceService — row lifecycle, configuration storage, connector 
         .mockResolvedValue(mockDatasourceRow({ configuration: conf }));
       await service.update(1, { configuration: conf });
       expect(updateSpy.mock.calls[0][0].data.configuration).toBe(conf);
+    });
+  });
+
+  // ─── Excel sheets share one schema: a sheet belongs to ONE datasource ──
+  describe('create / update — Excel sheet binding', () => {
+    const mine = 'excel_sales_0123456789';
+    const taken = 'excel_orders_abcdef0123';
+    const boundRow = (id: number, tableName: string) =>
+      mockDatasourceRow({
+        id,
+        type: 'excel',
+        configuration: encryptFrontendConfig({
+          sheets: [{ tableName }],
+        }),
+      });
+
+    it('rejects an Excel sheet name the importer did not generate', async () => {
+      const createSpy = jest.spyOn(prismaService.datasource, 'create');
+      await expect(
+        service.create({
+          name: 'x',
+          type: 'excel',
+          configuration: { sheets: [{ tableName: 'pg_tables' }] },
+        }),
+      ).rejects.toThrow(BadRequestException);
+      expect(createSpy).not.toHaveBeenCalled();
+    });
+
+    it('rejects a sheet already bound to another datasource (plaintext or encrypted)', async () => {
+      jest
+        .spyOn(prismaService.datasource, 'findMany')
+        .mockResolvedValue([boundRow(7, taken)] as never);
+      const createSpy = jest.spyOn(prismaService.datasource, 'create');
+      await expect(
+        service.create({
+          name: 'x',
+          type: 'excel',
+          configuration: { sheets: [{ tableName: taken }] },
+        }),
+      ).rejects.toThrow(/#7/);
+      await expect(
+        service.create({
+          name: 'x',
+          type: 'excel',
+          configuration: encryptFrontendConfig({
+            sheets: [{ tableName: taken }],
+          }),
+        }),
+      ).rejects.toThrow(BadRequestException);
+      expect(createSpy).not.toHaveBeenCalled();
+    });
+
+    it('accepts freshly imported sheet names and scopes the lookup to other Excel datasources', async () => {
+      const findMany = jest
+        .spyOn(prismaService.datasource, 'findMany')
+        .mockResolvedValue([] as never);
+      jest
+        .spyOn(prismaService.datasource, 'create')
+        .mockResolvedValue(mockDatasourceRow({ id: 8, type: 'excel' }));
+      await service.create({
+        name: 'x',
+        type: 'excel',
+        configuration: { sheets: [{ tableName: mine }] },
+      });
+      expect(findMany).toHaveBeenCalledWith({
+        where: {
+          type: { equals: 'excel', mode: 'insensitive' },
+        },
+        select: { id: true, configuration: true },
+      });
+    });
+
+    it('update rejects a configuration claiming another sheet; its own sheets and a rebind to Excel are checked too', async () => {
+      jest
+        .spyOn(prismaService.datasource, 'findFirst')
+        .mockResolvedValue(mockDatasourceRow({ id: 3, type: 'excel' }));
+      const findMany = jest
+        .spyOn(prismaService.datasource, 'findMany')
+        .mockResolvedValue([boundRow(7, taken)] as never);
+      const upd = jest
+        .spyOn(prismaService.datasource, 'update')
+        .mockResolvedValue(mockDatasourceRow({ id: 3, type: 'excel' }));
+      await expect(
+        service.update(3, {
+          configuration: {
+            sheets: [{ tableName: mine }, { tableName: taken }],
+          },
+        }),
+      ).rejects.toThrow(/abcdef0123/);
+      expect(findMany).toHaveBeenCalledWith({
+        where: {
+          type: { equals: 'excel', mode: 'insensitive' },
+          id: { not: 3 },
+        },
+        select: { id: true, configuration: true },
+      });
+      // the datasource's own sheets stay allowed
+      await service.update(3, {
+        configuration: { sheets: [{ tableName: mine }] },
+      });
+      expect(upd).toHaveBeenCalledTimes(1);
+    });
+
+    it('a type switch to Excel validates the incoming configuration', async () => {
+      jest
+        .spyOn(prismaService.datasource, 'findFirst')
+        .mockResolvedValue(mockDatasourceRow({ id: 3, type: 'pg' }));
+      const upd = jest.spyOn(prismaService.datasource, 'update');
+      await expect(
+        service.update(3, {
+          type: 'excel',
+          configuration: { sheets: [{ tableName: 'public.User' }] },
+        }),
+      ).rejects.toThrow(BadRequestException);
+      expect(upd).not.toHaveBeenCalled();
+    });
+
+    it('does not touch the lookup for a non-Excel datasource', async () => {
+      const findMany = jest.spyOn(prismaService.datasource, 'findMany');
+      jest
+        .spyOn(prismaService.datasource, 'create')
+        .mockResolvedValue(mockDatasourceRow({ id: 9 }));
+      await service.create({
+        name: 'x',
+        type: 'sqlite',
+        configuration: { db: '/tmp/a.db' },
+      });
+      expect(findMany).not.toHaveBeenCalled();
     });
   });
 

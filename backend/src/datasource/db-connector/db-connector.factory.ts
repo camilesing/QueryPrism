@@ -17,6 +17,7 @@ import { ExcelConnector } from './excel.connector';
 import { MysqlConnector } from './mysql.connector';
 import { PostgresConnector } from './postgres.connector';
 import { SqliteConnector } from './sqlite.connector';
+import { isExcelTableName } from '../excel-table-name';
 import type { ConnectionConfig, DbConnector } from './db-connector.interface';
 import { tr } from '../../common/i18n/translate';
 
@@ -92,7 +93,9 @@ export class DbConnectorFactory {
         return new SqliteConnector(cfg);
       case 'excel':
         // Imported Excel sheets live in the app DB's dedicated schema; the
-        // datasource configuration only records the created table names.
+        // datasource configuration records the created table names — but it
+        // is user-supplied, so only importer-generated names reach the
+        // connector (see excelTableNames).
         return new ExcelConnector(
           this.excelConnectionConfig(),
           this.excelTableNames(cfg),
@@ -129,9 +132,17 @@ export class DbConnectorFactory {
     };
   }
 
-  /** Extract the imported table names from configuration.sheets. */
-  private excelTableNames(cfg: ConnectionConfig): string[] {
-    let raw: unknown = (cfg as Record<string, unknown>).sheets;
+  /** Sheet table names recorded in an Excel datasource configuration — a
+   *  plaintext object or a frontend-encrypted string. No validation here:
+   *  DatasourceService rejects names the importer did not generate, and the
+   *  connector only ever receives the generated ones (excelTableNames). */
+  excelSheetNames(configuration: string | object | null | undefined): string[] {
+    const cfg =
+      typeof configuration === 'string'
+        ? this.decryptConfiguration(configuration)
+        : configuration;
+    let raw: unknown = (cfg as Record<string, unknown> | null | undefined)
+      ?.sheets;
     if (typeof raw === 'string') {
       try {
         raw = JSON.parse(raw);
@@ -149,6 +160,16 @@ export class DbConnectorFactory {
       .filter(
         (name): name is string => typeof name === 'string' && name !== '',
       );
+  }
+
+  /** The sheets an Excel connector may reference. The configuration is
+   *  user-supplied and the connector talks to the APP database with the app
+   *  role (pg_catalog is always on the search path), so anything that is not
+   *  an importer-generated sheet name — a catalog relation, an app table — is
+   *  dropped instead of becoming queryable. DatasourceService rejects such
+   *  names at create/update; this is the layer that must hold regardless. */
+  private excelTableNames(cfg: ConnectionConfig): string[] {
+    return this.excelSheetNames(cfg).filter(isExcelTableName);
   }
 
   /** Build a connector and invoke `fn`, guaranteeing close() on exit. */
