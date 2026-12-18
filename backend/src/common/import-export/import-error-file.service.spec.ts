@@ -2,14 +2,18 @@
 // POST /system/download-fail-info and GET /user/errorRecord/:key: the
 // mandatory `_error.xlsx` suffix, basename/traversal rejection, and strict
 // inside-directory resolution.
-import { promises as fs } from 'node:fs';
+import { mkdtempSync, promises as fs } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { ConfigService } from '@nestjs/config';
 import { ImportErrorFileService } from './import-error-file.service';
 import { configFrom } from '../../testing/config-mock';
 
-const dir = join(tmpdir(), `import-error-spec-${Date.now()}-${Math.random()}`);
+// mkdtemp: run-unique and atomic (no Date/Math.random naming); removed in
+// afterAll so a spec run never leaves workbooks behind in the OS temp folder.
+const dir = mkdtempSync(join(tmpdir(), 'import-error-spec-'));
+
+afterAll(() => fs.rm(dir, { recursive: true, force: true }));
 
 function makeService() {
   return new ImportErrorFileService(configFrom({ 'importError.dir': dir }));

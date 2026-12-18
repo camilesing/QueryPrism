@@ -32,8 +32,24 @@ describe('ApiKey (e2e)', () => {
   let otherUserId: number;
   let firstId: number | undefined;
 
-  /** batch7: order-independence — tests that consume firstId provision it on
-   *  demand instead of relying on the create test having run before them. */
+  /** Order-independence: every case starts from an EMPTY key ring (so the
+   *  "initially empty" and the 5-key-cap cases hold in any order), provisions
+   *  the key it needs on demand, and afterEach sweeps again — a failed case
+   *  cannot leak a key into the next one. */
+  const clearKeys = async (): Promise<void> => {
+    const list = await request(app.getHttpServer())
+      .get('/api/v1/system/apikey')
+      .set(TOKEN_HEADER, token);
+    for (const k of (list.body as ApiEnvelope<ApiKeySnake[]>).data ?? []) {
+      await request(app.getHttpServer())
+        .delete(`/api/v1/system/apikey/${k.id}`)
+        .set(TOKEN_HEADER, token);
+    }
+    firstId = undefined;
+    createdIds.length = 0;
+  };
+
+  /** Provisions the shared key on first use within one case. */
   const ensureFirstId = async (): Promise<number> => {
     if (firstId === undefined) {
       const res = await request(app.getHttpServer())
@@ -75,18 +91,11 @@ describe('ApiKey (e2e)', () => {
       where: { account: otherAccount },
     });
     otherUserId = other!.id;
-
-    // Cleanup any apikeys left from prior runs so the max-5 test starts at 0.
-    const list = await request(app.getHttpServer())
-      .get('/api/v1/system/apikey')
-      .set(TOKEN_HEADER, token);
-    const existing = (list.body as ApiEnvelope<ApiKeySnake[]>).data ?? [];
-    for (const k of existing) {
-      await request(app.getHttpServer())
-        .delete(`/api/v1/system/apikey/${k.id}`)
-        .set(TOKEN_HEADER, token);
-    }
+    await clearKeys();
   });
+
+  beforeEach(clearKeys);
+  afterEach(clearKeys);
 
   afterAll(async () => {
     // Clean up all keys created during this run so dev.db stays pristine.
@@ -126,7 +135,20 @@ describe('ApiKey (e2e)', () => {
     createdIds.push(firstId);
   });
 
+  it('POST /system/apikey creates a SECOND distinct key (ids never repeat)', async () => {
+    const a = await ensureFirstId();
+    const res = await request(app.getHttpServer())
+      .post('/api/v1/system/apikey')
+      .set(TOKEN_HEADER, token)
+      .send({});
+    expect(res.status).toBe(200);
+    const b = (res.body as ApiEnvelope<{ id: number }>).data.id;
+    expect(b).not.toBe(a);
+    createdIds.push(b);
+  });
+
   it('GET /system/apikey returns the created key as snake_case with MASKED secret_key + epoch-ms create_time (review P0-2)', async () => {
+    const targetId = await ensureFirstId();
     const res = await request(app.getHttpServer())
       .get('/api/v1/system/apikey')
       .set(TOKEN_HEADER, token);
@@ -134,7 +156,7 @@ describe('ApiKey (e2e)', () => {
     const data = (res.body as ApiEnvelope<ApiKeySnake[]>).data;
     expect(data).toHaveLength(1);
     const k = data[0];
-    expect(k.id).toBe(firstId);
+    expect(k.id).toBe(targetId);
     expect(typeof k.access_key).toBe('string');
     expect(k.access_key.length).toBeGreaterThan(0);
     // secret_key is MASKED on the list — bulk plaintext is gone (P0-2);
@@ -147,27 +169,30 @@ describe('ApiKey (e2e)', () => {
   });
 
   it('GET /system/apikey/:id/secret without token → 401', async () => {
+    const targetId = await ensureFirstId();
     const res = await request(app.getHttpServer()).get(
-      `/api/v1/system/apikey/${firstId}/secret`,
+      `/api/v1/system/apikey/${targetId}/secret`,
     );
     expect(res.status).toBe(401);
   });
 
   it('GET /system/apikey/:id/secret (owner) → decrypts to the 64-hex plaintext', async () => {
+    const targetId = await ensureFirstId();
     const res = await request(app.getHttpServer())
-      .get(`/api/v1/system/apikey/${firstId}/secret`)
+      .get(`/api/v1/system/apikey/${targetId}/secret`)
       .set(TOKEN_HEADER, token);
     expect(res.status).toBe(200);
     const data = (res.body as ApiEnvelope<{ id: number; secret_key: string }>)
       .data;
-    expect(data.id).toBe(firstId);
+    expect(data.id).toBe(targetId);
     // secrets are generated as randomBytes(32).toString('hex')
     expect(data.secret_key).toMatch(/^[0-9a-f]{64}$/);
   });
 
   it('GET /system/apikey/:id/secret for ANOTHER user → 404 (ownership)', async () => {
+    const targetId = await ensureFirstId();
     const res = await request(app.getHttpServer())
-      .get(`/api/v1/system/apikey/${firstId}/secret`)
+      .get(`/api/v1/system/apikey/${targetId}/secret`)
       .set(TOKEN_HEADER, otherToken);
     expect(res.status).toBe(404);
   });
@@ -200,22 +225,34 @@ describe('ApiKey (e2e)', () => {
 
   it('PUT /system/apikey/status {id, status:true} toggles back on', async () => {
     const targetId = await ensureFirstId();
+    // start from OFF — a fresh key is already on, so "set true" alone
+    // would pass without the route doing anything
+    await request(app.getHttpServer())
+      .put('/api/v1/system/apikey/status')
+      .set(TOKEN_HEADER, token)
+      .send({ id: targetId, status: false });
+    const statusOf = async () =>
+      (
+        (
+          await request(app.getHttpServer())
+            .get('/api/v1/system/apikey')
+            .set(TOKEN_HEADER, token)
+        ).body as ApiEnvelope<ApiKeySnake[]>
+      ).data.find((x) => x.id === targetId)?.status;
+    expect(await statusOf()).toBe(false);
     const res = await request(app.getHttpServer())
       .put('/api/v1/system/apikey/status')
       .set(TOKEN_HEADER, token)
       .send({ id: targetId, status: true });
     expect(res.status).toBe(200);
-    const get = await request(app.getHttpServer())
-      .get('/api/v1/system/apikey')
-      .set(TOKEN_HEADER, token);
-    const k = (get.body as ApiEnvelope<ApiKeySnake[]>).data.find(
-      (x) => x.id === targetId,
-    );
-    expect(k?.status).toBe(true);
+    expect(await statusOf()).toBe(true);
   });
 
-  it('POST /system/apikey enforces the 5-key cap (6th → 400)', async () => {
-    // Create 4 more (total 5 with the first key).
+  it('POST /system/apikey enforces the 5-key cap (5 pass, the 6th → 400)', async () => {
+    // Boundary: the ring starts empty (beforeEach), the shared key is #1 and
+    // four more reach exactly the cap — the request after the cap is refused
+    // and writes nothing.
+    await ensureFirstId();
     for (let i = 0; i < 4; i++) {
       const res = await request(app.getHttpServer())
         .post('/api/v1/system/apikey')
@@ -224,12 +261,16 @@ describe('ApiKey (e2e)', () => {
       expect(res.status).toBe(200);
       createdIds.push((res.body as ApiEnvelope<{ id: number }>).data.id);
     }
-    // 6th should be rejected.
+    // 6th should be rejected — and the ring still holds exactly 5 keys.
     const over = await request(app.getHttpServer())
       .post('/api/v1/system/apikey')
       .set(TOKEN_HEADER, token)
       .send({});
     expect(over.status).toBe(400);
+    const after = await request(app.getHttpServer())
+      .get('/api/v1/system/apikey')
+      .set(TOKEN_HEADER, token);
+    expect((after.body as ApiEnvelope<ApiKeySnake[]>).data).toHaveLength(5);
   });
 
   it('DELETE /system/apikey/:id removes the key; re-GET shows one fewer', async () => {

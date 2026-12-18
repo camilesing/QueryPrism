@@ -154,11 +154,15 @@ describe('MetadataSyncSchedulerService residual arms', () => {
   });
 
   it('fires scheduled jobs and logs both Error and non-Error run failures', async () => {
+    // The cron package schedules through setTimeout + Date: a fake clock
+    // fires the every-second jobs deterministically instead of a 1.5 s
+    // wall-clock wait. setImmediate stays real so the rejection handlers
+    // (microtasks) can be drained after each tick.
+    jest.useFakeTimers({ doNotFake: ['setImmediate', 'nextTick'] });
     const m = makeScheduler();
     const errorSpy = jest
       .spyOn(Logger.prototype, 'error')
       .mockImplementation(() => undefined);
-    // every-second crons so both jobs fire on the same wall-clock tick
     m.prisma.metadataSyncSource.findMany.mockResolvedValue([
       { id: 11, oid: 1, cron: '* * * * * *' },
       { id: 12, oid: 1, cron: '* * * * * *' },
@@ -172,7 +176,8 @@ describe('MetadataSyncSchedulerService residual arms', () => {
     );
     try {
       await m.scheduler.onApplicationBootstrap();
-      await new Promise((r) => setTimeout(r, 1500));
+      jest.advanceTimersByTime(2100);
+      await new Promise((resolve) => setImmediate(resolve));
       expect(m.runner.run).toHaveBeenCalledWith(11, 'cron');
       expect(m.runner.run).toHaveBeenCalledWith(12, 'cron');
       expect(errorSpy).toHaveBeenCalledWith(
@@ -184,6 +189,7 @@ describe('MetadataSyncSchedulerService residual arms', () => {
     } finally {
       m.scheduler.onApplicationShutdown();
       errorSpy.mockRestore();
+      jest.useRealTimers();
     }
-  }, 10000);
+  });
 });

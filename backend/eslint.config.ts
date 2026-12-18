@@ -32,6 +32,14 @@ export default tseslint.config(
       },
     },
   },
+  // Test hygiene (AIR — automatic): a spec verifies through expect() only.
+  // console output inside a test is either a leftover debug statement or a
+  // result that would need human inspection. Test infrastructure
+  // (global-setup, helpers) still logs its progress.
+  {
+    files: ['src/**/*.spec.ts', 'test/**/*.e2e-spec.ts'],
+    rules: { 'no-console': 'error' },
+  },
   {
     rules: {
       '@typescript-eslint/no-explicit-any': 'off',

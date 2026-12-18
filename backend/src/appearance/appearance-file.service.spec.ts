@@ -2,7 +2,7 @@
 // back the PUBLIC unauthenticated GET /system/appearance/picture/:file route
 // and the admin upload (extension allowlist, 5MB cap, file-id shape,
 // resolve stays inside the configured directory).
-import { promises as fs } from 'node:fs';
+import { mkdtempSync, promises as fs } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { ConfigService } from '@nestjs/config';
@@ -19,8 +19,24 @@ function upload(originalname: string, size = 8, buffer = PNG) {
   return { originalname, size, buffer } as Express.Multer.File;
 }
 
+/** mkdtemp is atomic and run-unique (no Date/Math.random naming); every
+ *  directory is tracked so the spec leaves nothing behind in the OS temp
+ *  folder — a spec run must be repeatable without piling up leftovers. */
+const tmpDirs: string[] = [];
+function makeTmpDir(prefix: string): string {
+  const dir = mkdtempSync(join(tmpdir(), prefix));
+  tmpDirs.push(dir);
+  return dir;
+}
+
+afterAll(async () => {
+  await Promise.all(
+    tmpDirs.map((dir) => fs.rm(dir, { recursive: true, force: true })),
+  );
+});
+
 describe('AppearanceFileService.save', () => {
-  const dir = join(tmpdir(), `appearance-spec-${Date.now()}-${Math.random()}`);
+  const dir = makeTmpDir('appearance-spec-');
   const service = makeService(dir);
 
   it('persists a valid image and returns an opaque file id', async () => {
@@ -49,12 +65,11 @@ describe('AppearanceFileService.save', () => {
 });
 
 describe('AppearanceFileService.resolve (public GET guard)', () => {
-  const dir = join(tmpdir(), `appearance-spec-${Date.now()}-${Math.random()}`);
+  const dir = makeTmpDir('appearance-spec-');
   const service = makeService(dir);
 
   beforeAll(async () => {
-    // a real file so the happy path passes fs.access
-    await fs.mkdir(dir, { recursive: true });
+    // a real file so the happy path passes fs.access (mkdtemp made the dir)
     await fs.writeFile(join(dir, 'a'.repeat(32) + '.png'), PNG);
   });
 
@@ -84,10 +99,7 @@ describe('AppearanceFileService.resolve (public GET guard)', () => {
 });
 
 describe('AppearanceFileService residual arms', () => {
-  const dir = join(
-    tmpdir(),
-    `appearance-spec-tail-${Date.now()}-${Math.random()}`,
-  );
+  const dir = makeTmpDir('appearance-spec-tail-');
   const service = makeService(dir);
 
   it('falls back to the default upload dir when config has none', () => {

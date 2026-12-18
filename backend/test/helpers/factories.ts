@@ -8,6 +8,15 @@
 // test depends on the order maxWorkers: 1 imposes; existing specs migrate when
 // touched (test-decoupling reference: chat-feedback.e2e-spec.ts).
 //
+// Verify independence with a shuffled run — a spec that only passes in
+// declaration order still has an order dependency (a shared `let`, a fixture
+// one case deletes, count-based assertions):
+//   npx jest --config ./test/jest-e2e.json --runInBand --randomize [--seed=N]
+//
+// Known remaining order-dependent specs (2026-12, migrate when touched):
+//   attribution-governance, governance-global, semantic-meta, quota,
+//   semantic-collect-enum, table-relation, system-variable, appearance.
+//
 // Known limitations:
 //   - createTestUser posts as the system admin (POST /user is AdminGuard-ed)
 //     and resolves the uid through Prisma.

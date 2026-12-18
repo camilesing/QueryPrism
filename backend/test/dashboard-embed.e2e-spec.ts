@@ -79,6 +79,22 @@ describe('Dashboard embed links (e2e)', () => {
     api()
       .get(`/api/v1/embed/dashboard/${token}/content`)
       .set(EMBED_HEADER, accessToken);
+  /** A leaf dashboard — the only kind a link may target. */
+  async function createDashboard(name: string): Promise<number> {
+    const dash = await api()
+      .post('/api/v1/dashboard/create_canvas')
+      .set(TOKEN_HEADER, adminToken)
+      .send({
+        name,
+        pid: 'root',
+        node_type: 'leaf',
+        component_data: JSON.stringify([]),
+        canvas_style_data: JSON.stringify({ background: '#fff' }),
+        canvas_view_info: JSON.stringify({}),
+      });
+    expect(dash.status).toBe(200);
+    return (dash.body as ApiEnvelope<{ id: number }>).data.id;
+  }
 
   beforeAll(async () => {
     app = await bootstrapApp();
@@ -111,18 +127,7 @@ describe('Dashboard embed links (e2e)', () => {
 
     await prisma.dashboardEmbed.deleteMany({ where: { oid: defaultOid } });
     const suffix = Date.now();
-    const dash = await api()
-      .post('/api/v1/dashboard/create_canvas')
-      .set(TOKEN_HEADER, adminToken)
-      .send({
-        name: `e2e-embed-dash-${suffix}`,
-        pid: 'root',
-        node_type: 'leaf',
-        component_data: JSON.stringify([]),
-        canvas_style_data: JSON.stringify({ background: '#fff' }),
-        canvas_view_info: JSON.stringify({}),
-      });
-    dashboardId = (dash.body as ApiEnvelope<{ id: number }>).data.id;
+    dashboardId = await createDashboard(`e2e-embed-dash-${suffix}`);
     dashboardName = 'e2e-embed-dash-' + suffix;
     const folder = await api()
       .post('/api/v1/dashboard/create_resource')
@@ -314,23 +319,35 @@ describe('Dashboard embed links (e2e)', () => {
   });
 
   it('content is rate-limited per link: the budget a minute, then 429 — another link reads on', async () => {
+    // The limiter serves EXACTLY maxRequests reads per window and refuses the
+    // next one (the unit contract in dashboard-embed-policy.spec). The
+    // window is measured with Date.now(): freeze the clock so the whole
+    // budget is spent in one window no matter how slowly the machine serves
+    // the reads — the case must not depend on wall-clock time.
+    const now = Date.now();
+    const clock = jest.spyOn(Date, 'now').mockReturnValue(now);
     const link = await mkLink({ name: 'busy' });
     const access_token = (
       (await session(link.token)).body as ApiEnvelope<Session>
     ).data.access_token;
-    for (let i = 1; i < EMBED_CONTENT_MAX_REQUESTS; i++) {
-      expect((await content(link.token, access_token)).status).toBe(200);
+    try {
+      for (let i = 0; i < EMBED_CONTENT_MAX_REQUESTS; i++) {
+        expect((await content(link.token, access_token)).status).toBe(200);
+      }
+      const throttled = await content(link.token, access_token);
+      expect(throttled.status).toBe(429);
+      // a new session does not buy a new budget: the key is the link
+      const again = ((await session(link.token)).body as ApiEnvelope<Session>)
+        .data.access_token;
+      expect((await content(link.token, again)).status).toBe(429);
+      const calm = await mkLink({ name: 'calm' });
+      const calmToken = (
+        (await session(calm.token)).body as ApiEnvelope<Session>
+      ).data.access_token;
+      expect((await content(calm.token, calmToken)).status).toBe(200);
+    } finally {
+      clock.mockRestore();
     }
-    const throttled = await content(link.token, access_token);
-    expect(throttled.status).toBe(429);
-    // a new session does not buy a new budget: the key is the link
-    const again = ((await session(link.token)).body as ApiEnvelope<Session>)
-      .data.access_token;
-    expect((await content(link.token, again)).status).toBe(429);
-    const calm = await mkLink({ name: 'calm' });
-    const calmToken = ((await session(calm.token)).body as ApiEnvelope<Session>)
-      .data.access_token;
-    expect((await content(calm.token, calmToken)).status).toBe(200);
   });
 
   it('a new password, a new whitelist, a disable and a delete all kill issued sessions', async () => {
@@ -429,9 +446,12 @@ describe('Dashboard embed links (e2e)', () => {
   });
 
   it('deleting the dashboard deletes its links', async () => {
-    const link = await mkLink({ name: 'cascade' });
+    // A throwaway dashboard (not the shared one every other case links to):
+    // the deletion is permanent, so the case must own what it destroys.
+    const own = await createDashboard(`e2e-embed-cascade-${Date.now()}`);
+    const link = await mkLink({ dashboard_id: own, name: 'cascade' });
     await api()
-      .delete(`/api/v1/dashboard/delete_resource/${dashboardId}/cleanup`)
+      .delete(`/api/v1/dashboard/delete_resource/${own}/cleanup`)
       .set(TOKEN_HEADER, adminToken);
     expect(await prisma.dashboardEmbed.count({ where: { id: link.id } })).toBe(
       0,

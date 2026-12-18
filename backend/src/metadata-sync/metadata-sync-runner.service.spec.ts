@@ -74,6 +74,12 @@ const ADMIN = {
   userWorkspaces: [],
 };
 
+/** Drain the microtask queue (every pending promise continuation) with no
+ *  timer. The FIFO queue only chains promises, so letting the microtasks run
+ *  is the deterministic way to let a run reach its fetch await. */
+const flush = (): Promise<void> =>
+  new Promise((resolve) => setImmediate(resolve));
+
 describe('MetadataSyncRunnerService', () => {
   it('imports the fetched rows through the target service', async () => {
     const m = makeRunner();
@@ -245,19 +251,20 @@ describe('MetadataSyncRunnerService', () => {
 
     const first = m.runner.run(1, 'manual');
     // Let the first run reach its fetch await before the second is queued.
-    await new Promise((resolve) => setTimeout(resolve, 0));
+    await flush();
     const second = m.runner.run(1, 'manual');
 
     // While the first fetch is unresolved, the queued trigger must stay
     // parked. Without the FIFO chain it would reach fetchRows within a few
-    // microtasks, so this window is what makes the assertion meaningful.
-    await new Promise((resolve) => setTimeout(resolve, 25));
+    // microtasks — all of which run before setImmediate, so the drained
+    // queue is what makes the assertion meaningful (no wall-clock window).
+    await flush();
     expect(pending).toHaveLength(1);
 
     pending[0]([{ table_name: 'first' }]);
     await expect(first).resolves.toMatchObject({ status: 'success' });
     // The queued trigger starts only after the first one settles.
-    await new Promise((resolve) => setTimeout(resolve, 0));
+    await flush();
     expect(pending).toHaveLength(2);
 
     pending[1]([{ table_name: 'second' }]);
@@ -307,7 +314,7 @@ describe('MetadataSyncRunnerService', () => {
 
     const first = m.runner.run(1, 'manual');
     const second = m.runner.run(2, 'manual');
-    await new Promise((resolve) => setTimeout(resolve, 0));
+    await flush();
 
     // Separate queues: both sources fetch without waiting for one another.
     expect(m.fetchService.fetchRows).toHaveBeenCalledTimes(2);

@@ -1,9 +1,13 @@
 // Datasource e2e — Phase 10 §90/§91/§92/§96. Covers all 26 routes of the
 // rewritten datasource.controller + table-relation.controller against the
 // real AppModule + a fresh temp-sqlite DS (isolated from seed DS 1, which
-// the chat/dashboard/mcp suites depend on). Sequenced as one ordered flow:
-// add → check/introspect → chooseTables → tableList/fieldList/preview →
-// edit/sync → execSql/importToDb/update → export → table_relation → delete.
+// the chat/dashboard/mcp suites depend on).
+//
+// Order-independence: beforeEach provisions the fixture most cases need —
+// a DS created through POST /datasource/add, both tables chosen through
+// chooseTables, plus the users table id and its id-field id — and
+// afterEach deletes every DS a case created. Cases that assert on the
+// "fresh" state (add, table_relation before any save) provision their own.
 //
 // Casing assertions:
 //  - list/get/add/update/tableList/fieldList → snake_case (no createdAt etc.)
@@ -21,6 +25,7 @@ import {
   TOKEN_HEADER,
   bootstrapApp,
   login,
+  uniqueName,
   type ApiEnvelope,
 } from './helpers/e2e-app';
 import { SEED } from './helpers/seed';
@@ -66,9 +71,40 @@ describe('Datasource + table_relation (e2e)', () => {
   const stamp = Date.now();
   let tempDbPath: string;
   let configuration: string;
+  // per-case fixture (provisioned in beforeEach)
   let dsId: number;
   let tableId: number;
   let fieldId: number;
+  const createdDs: Array<{ id: number; name: string }> = [];
+
+  const api = () => request(app.getHttpServer());
+
+  /** POST /datasource/add against the suite's temp sqlite; tracks the row. */
+  async function addDs(name = uniqueName('e2e-ds')): Promise<request.Response> {
+    const res = await api()
+      .post('/api/v1/datasource/add')
+      .set(TOKEN_HEADER, token)
+      .send({
+        name,
+        description: 'e2e temp datasource',
+        type: 'sqlite',
+        configuration,
+      });
+    createdDs.push({
+      id: (res.body as ApiEnvelope<DatasourceSnake>).data.id,
+      name,
+    });
+    return res;
+  }
+  const tableList = async (id: number) =>
+    api().post(`/api/v1/datasource/tableList/${id}`).set(TOKEN_HEADER, token);
+  const fieldList = async (id: number) =>
+    (
+      await api()
+        .post(`/api/v1/datasource/fieldList/${id}`)
+        .set(TOKEN_HEADER, token)
+        .send({ fieldName: '' })
+    ).body as ApiEnvelope<FieldSnake[]>;
 
   beforeAll(async () => {
     app = await bootstrapApp();
@@ -98,23 +134,47 @@ describe('Datasource + table_relation (e2e)', () => {
     if (fs.existsSync(tempDbPath)) fs.unlinkSync(tempDbPath);
   });
 
+  beforeEach(async () => {
+    // The fixture: a DS with both tables chosen, plus the users table id and
+    // its id-field id — built through the routes, like the frontend would.
+    const added = await addDs();
+    expect(added.status).toBe(200);
+    dsId = (added.body as ApiEnvelope<DatasourceSnake>).data.id;
+    const chosen = await api()
+      .post(`/api/v1/datasource/chooseTables/${dsId}`)
+      .set(TOKEN_HEADER, token)
+      .send([
+        { table_name: 'users', table_comment: '用户表' },
+        { table_name: 'orders', table_comment: '订单表' },
+      ]);
+    expect(chosen.status).toBe(200);
+    const tables = ((await tableList(dsId)).body as ApiEnvelope<TableSnake[]>)
+      .data;
+    tableId = tables.find((t) => t.table_name === 'users')!.id;
+    fieldId = (await fieldList(tableId)).data.find(
+      (f) => f.field_name === 'id',
+    )!.id;
+  });
+
+  afterEach(async () => {
+    // Delete what the case created; a DS the case already deleted answers 404.
+    for (const { id, name } of createdDs.splice(0)) {
+      await api()
+        .post(`/api/v1/datasource/delete/${id}/${name}`)
+        .set(TOKEN_HEADER, token);
+    }
+  });
+
   // ─── add (create DS, no tables yet) ───────────────────────────────────
 
   it('POST /datasource/add creates a DS and returns snake_case (configuration verbatim)', async () => {
-    const res = await request(app.getHttpServer())
-      .post('/api/v1/datasource/add')
-      .set(TOKEN_HEADER, token)
-      .send({
-        name: `e2e-${stamp}`,
-        description: 'e2e temp datasource',
-        type: 'sqlite',
-        configuration,
-      });
+    const name = uniqueName('e2e-ds');
+    const res = await addDs(name);
     expect(res.status).toBe(200);
     const body = res.body as ApiEnvelope<DatasourceSnake>;
     expect(body.code).toBe(0);
     expect(body.data.id).toEqual(expect.any(Number));
-    expect(body.data.name).toBe(`e2e-${stamp}`);
+    expect(body.data.name).toBe(name);
     expect(body.data.type).toBe('sqlite');
     expect(body.data.type_name).toBe('SQLite');
     // configuration is stored VERBATIM (the frontend ciphertext, not re-encrypted)
@@ -124,7 +184,14 @@ describe('Datasource + table_relation (e2e)', () => {
     expect(
       (body.data as unknown as Record<string, unknown>).createdAt,
     ).toBeUndefined();
-    dsId = body.data.id;
+    // a fresh DS has selected nothing yet: num is the plain '0' until
+    // chooseTables knows the total (it reads '2/2' afterwards — the
+    // list case below locks that side of the boundary)
+    expect(body.data.num).toBe('0');
+    // and persists no Table rows until chooseTables
+    expect(
+      ((await tableList(body.data.id)).body as ApiEnvelope<TableSnake[]>).data,
+    ).toEqual([]);
   });
 
   // ─── list / get ────────────────────────────────────────────────────────
@@ -272,7 +339,7 @@ describe('Datasource + table_relation (e2e)', () => {
     expect(users.table_comment).toBe('用户表');
     expect(users.checked).toBe(true);
     expect(users.ds_id).toBe(dsId);
-    tableId = users.id;
+    expect(users.id).toBe(tableId);
   });
 
   it('POST /datasource/fieldList/:id (table id) returns snake_case Field rows', async () => {
@@ -284,7 +351,11 @@ describe('Datasource + table_relation (e2e)', () => {
     const body = res.body as ApiEnvelope<FieldSnake[]>;
     expect(body.data.some((f) => f.field_name === 'id')).toBe(true);
     expect(body.data.some((f) => f.field_name === 'name')).toBe(true);
-    fieldId = body.data.find((f) => f.field_name === 'id')!.id;
+    expect(body.data.find((f) => f.field_name === 'id')!.id).toBe(fieldId);
+    // snake fields present, camelCase absent
+    expect(
+      (body.data[0] as unknown as Record<string, unknown>).fieldName,
+    ).toBeUndefined();
   });
 
   it('POST /datasource/fieldList applies the fieldName LIKE filter', async () => {
@@ -336,15 +407,10 @@ describe('Datasource + table_relation (e2e)', () => {
     )!;
     expect(users.checked).toBe(false);
     expect(users.custom_comment).toBe('用户表备注');
-    // restore checked for previewData/syncFields below
-    await request(app.getHttpServer())
-      .post('/api/v1/datasource/editTable')
-      .set(TOKEN_HEADER, token)
-      .send({ id: tableId, checked: true });
   });
 
   it('POST /datasource/editField updates custom_comment', async () => {
-    const res = await request(app.getHttpServer())
+    const res = await api()
       .post('/api/v1/datasource/editField')
       .set(TOKEN_HEADER, token)
       .send({ id: fieldId, custom_comment: '主键' });
@@ -352,6 +418,10 @@ describe('Datasource + table_relation (e2e)', () => {
     expect((res.body as ApiEnvelope<{ success: true }>).data.success).toBe(
       true,
     );
+    // persisted: a re-read shows the comment on that field only
+    const fields = (await fieldList(tableId)).data;
+    expect(fields.find((f) => f.id === fieldId)?.custom_comment).toBe('主键');
+    expect(fields.filter((f) => f.custom_comment === '主键')).toHaveLength(1);
   });
 
   it('POST /datasource/editLocalComment returns {success} (stub, unused)', async () => {
@@ -578,7 +648,8 @@ describe('Datasource + table_relation (e2e)', () => {
       true,
     );
 
-    // confirm gone
+    // confirm gone (beforeAll made the DS; the chat row points at it)
+    expect(dsId).toEqual(expect.any(Number));
     const gone = await request(app.getHttpServer())
       .post(`/api/v1/datasource/get/${dsId}`)
       .set(TOKEN_HEADER, token);

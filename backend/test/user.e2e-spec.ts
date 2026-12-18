@@ -10,15 +10,20 @@
 //   - batchImport (multipart xlsx) returns {successCount, errorCount, dataKey};
 //     failed rows produce a downloadable + clearable error workbook
 //
-// Each test creates users with a timestamp-suffixed account so the suite is
-// order-independent and doesn't collide with the seed admin or prior runs.
+// Order-independence: the CRUD cases provision the user they act on per case
+// (through POST /user — the route under test) with run-unique accounts, and
+// afterEach removes every created row, so no case relies on the create case
+// having run before it and the password chain (reset → change → wrong old →
+// language) each starts from a fresh user's initial password.
 import { INestApplication } from '@nestjs/common';
 import request from 'supertest';
 import { App } from 'supertest/types';
+import { PrismaService } from '../src/database/prisma.service';
 import {
   TOKEN_HEADER,
   bootstrapApp,
   login,
+  uniqueName,
   type ApiEnvelope,
 } from './helpers/e2e-app';
 import ExcelJS from 'exceljs';
@@ -63,12 +68,12 @@ async function buildImportXlsx(account: string): Promise<Buffer> {
 
 describe('User mgmt + self-service (e2e)', () => {
   let app: INestApplication<App>;
+  let prisma: PrismaService;
   let token: string;
-  const stamp = Date.now();
-  const unique = (n: string) => `u_${stamp}_${n}`;
 
   beforeAll(async () => {
     app = await bootstrapApp();
+    prisma = app.get(PrismaService);
     token = await login(app);
   });
 
@@ -195,16 +200,16 @@ describe('User mgmt + self-service (e2e)', () => {
 
   // ─── mgmt CRUD (snake) ────────────────────────────────────────────────
 
-  let userA: UserSnake;
-  let userB: UserSnake;
-  let userC: UserSnake;
+  const createdUserIds: number[] = [];
+  let userA: UserSnake | undefined;
 
-  it('POST /user creates a user and returns snake_case', async () => {
+  /** POST /user with the case defaults; tracks the id for afterEach. */
+  async function createUserA(): Promise<request.Response> {
     const res = await request(app.getHttpServer())
       .post('/api/v1/user')
       .set(TOKEN_HEADER, token)
       .send({
-        account: unique('A'),
+        account: uniqueName('e2e_user_a'),
         password: 'Init1234!',
         email: 'a@example.com',
         name: 'User A',
@@ -213,36 +218,60 @@ describe('User mgmt + self-service (e2e)', () => {
         status: 1,
       });
     expect(res.status).toBe(200);
+    userA = (res.body as ApiEnvelope<UserSnake>).data;
+    createdUserIds.push(userA.id);
+    return res;
+  }
+  /** The case's user, created on first use (fresh per case). */
+  async function ensureUserA(): Promise<UserSnake> {
+    if (userA === undefined) await createUserA();
+    return userA!;
+  }
+
+  afterEach(async () => {
+    // deleteMany cascades UserWs; idempotent when the case already deleted it
+    if (createdUserIds.length) {
+      await prisma.user.deleteMany({ where: { id: { in: createdUserIds } } });
+    }
+    createdUserIds.length = 0;
+    userA = undefined;
+  });
+
+  it('POST /user creates a user and returns snake_case', async () => {
+    const res = await createUserA();
+    expect(res.status).toBe(200);
     const body = res.body as ApiEnvelope<UserSnake>;
     expect(body.code).toBe(0);
-    userA = body.data;
-    expect(userA.account).toBe(unique('A'));
-    expect(userA.name).toBe('User A');
-    expect(userA.oid).toBe(1);
-    expect(userA.oid_list).toEqual([1]);
-    expect(userA.status).toBe(1);
-    expect(userA.origin).toBe(0);
+    const created = body.data;
+    expect(created.account).toMatch(/^e2e_user_a_/);
+    expect(created.name).toBe('User A');
+    expect(created.oid).toBe(SEED.defaultWorkspace.id);
+    expect(created.oid_list).toEqual([SEED.defaultWorkspace.id]);
+    expect(created.status).toBe(1);
+    expect(created.origin).toBe(0);
     // New users default to English (migration 20261108050000_i18n_default_language).
-    expect(userA.language).toBe('en');
-    expect(typeof userA.create_time).toBe('string');
+    expect(created.language).toBe('en');
+    expect(typeof created.create_time).toBe('string');
   });
 
   it('GET /user/:key returns the snake_case user', async () => {
+    const a = await ensureUserA();
     const res = await request(app.getHttpServer())
-      .get(`/api/v1/user/${userA.id}`)
+      .get(`/api/v1/user/${a.id}`)
       .set(TOKEN_HEADER, token);
     expect(res.status).toBe(200);
     const body = res.body as ApiEnvelope<UserSnake>;
-    expect(body.data.id).toBe(userA.id);
-    expect(body.data.account).toBe(userA.account);
-    expect(body.data.oid_list).toEqual([1]);
+    expect(body.data.id).toBe(a.id);
+    expect(body.data.account).toBe(a.account);
+    expect(body.data.oid_list).toEqual([SEED.defaultWorkspace.id]);
   });
 
   it('PUT /user (body with id) updates + returns snake_case', async () => {
+    const a = await ensureUserA();
     const res = await request(app.getHttpServer())
       .put('/api/v1/user')
       .set(TOKEN_HEADER, token)
-      .send({ id: userA.id, name: 'User A Renamed', email: 'a2@example.com' });
+      .send({ id: a.id, name: 'User A Renamed', email: 'a2@example.com' });
     expect(res.status).toBe(200);
     const body = res.body as ApiEnvelope<UserSnake>;
     expect(body.data.name).toBe('User A Renamed');
@@ -258,63 +287,66 @@ describe('User mgmt + self-service (e2e)', () => {
   });
 
   it('PATCH /user/status (body {id, status}) toggles + returns snake', async () => {
+    const a = await ensureUserA();
     // disable
     const off = await request(app.getHttpServer())
       .patch('/api/v1/user/status')
       .set(TOKEN_HEADER, token)
-      .send({ id: userA.id, status: 0 });
+      .send({ id: a.id, status: 0 });
     expect(off.status).toBe(200);
     expect((off.body as ApiEnvelope<UserSnake>).data.status).toBe(0);
-    // re-enable so the password-reset tests below can log in as userA
-    // (auth.service rejects status !== 1).
+    // re-enable (auth.service rejects status !== 1, so the row is usable again)
     const on = await request(app.getHttpServer())
       .patch('/api/v1/user/status')
       .set(TOKEN_HEADER, token)
-      .send({ id: userA.id, status: 1 });
+      .send({ id: a.id, status: 1 });
     expect(on.status).toBe(200);
     expect((on.body as ApiEnvelope<UserSnake>).data.status).toBe(1);
   });
 
   it('PATCH /user/pwd/:id resets to the default password', async () => {
+    const a = await ensureUserA(); // fresh user: password 'Init1234!'
     const res = await request(app.getHttpServer())
-      .patch(`/api/v1/user/pwd/${userA.id}`)
+      .patch(`/api/v1/user/pwd/${a.id}`)
       .set(TOKEN_HEADER, token);
     expect(res.status).toBe(200);
     expect((res.body as ApiEnvelope<{ success: true }>).data.success).toBe(
       true,
     );
     // the default password ('123456') now logs the user in
-    const loginRes = await login(app, userA.account, '123456');
+    const loginRes = await login(app, a.account, '123456');
     expect(typeof loginRes).toBe('string');
     // the old password no longer works
     const oldLogin = await request(app.getHttpServer())
       .post('/api/v1/login/access-token')
-      .send({ username: userA.account, password: 'Init1234!' });
+      .send({ username: a.account, password: 'Init1234!' });
     expect(oldLogin.status).toBe(401);
   });
 
   it('PUT /user/pwd (self) changes the password with {pwd, new_pwd}', async () => {
-    const userToken = await login(app, userA.account, '123456');
+    const a = await ensureUserA(); // fresh user: password 'Init1234!'
+    const userToken = await login(app, a.account, 'Init1234!');
     const res = await request(app.getHttpServer())
       .put('/api/v1/user/pwd')
       .set(TOKEN_HEADER, userToken)
-      .send({ pwd: '123456', new_pwd: 'NewTest1!' });
+      .send({ pwd: 'Init1234!', new_pwd: 'NewTest1!' });
     expect(res.status).toBe(200);
     expect((res.body as ApiEnvelope<{ success: true }>).data.success).toBe(
       true,
     );
     // new password works
-    const newToken = await login(app, userA.account, 'NewTest1!');
+    const newToken = await login(app, a.account, 'NewTest1!');
     expect(typeof newToken).toBe('string');
     // old password fails
     const oldLogin = await request(app.getHttpServer())
       .post('/api/v1/login/access-token')
-      .send({ username: userA.account, password: '123456' });
+      .send({ username: a.account, password: 'Init1234!' });
     expect(oldLogin.status).toBe(401);
   });
 
   it('PUT /user/pwd (self) 400s on a wrong old password', async () => {
-    const userToken = await login(app, userA.account, 'NewTest1!');
+    const a = await ensureUserA();
+    const userToken = await login(app, a.account, 'Init1234!');
     const res = await request(app.getHttpServer())
       .put('/api/v1/user/pwd')
       .set(TOKEN_HEADER, userToken)
@@ -323,19 +355,29 @@ describe('User mgmt + self-service (e2e)', () => {
   });
 
   it('PUT /user/language (self) updates the current user language', async () => {
-    const userToken = await login(app, userA.account, 'NewTest1!');
+    const a = await ensureUserA();
+    const userToken = await login(app, a.account, 'Init1234!');
+    const before = await request(app.getHttpServer())
+      .get(`/api/v1/user/${a.id}`)
+      .set(TOKEN_HEADER, token);
+    expect((before.body as ApiEnvelope<UserSnake>).data.language).toBe('en');
     const res = await request(app.getHttpServer())
       .put('/api/v1/user/language')
       .set(TOKEN_HEADER, userToken)
-      .send({ language: 'en' });
+      .send({ language: 'zh-CN' });
     expect(res.status).toBe(200);
     expect((res.body as ApiEnvelope<{ success: true }>).data.success).toBe(
       true,
     );
+    // the stored language followed the change (en → zh-CN)
+    const after = await request(app.getHttpServer())
+      .get(`/api/v1/user/${a.id}`)
+      .set(TOKEN_HEADER, token);
+    expect((after.body as ApiEnvelope<UserSnake>).data.language).toBe('zh-CN');
   });
 
   it('POST /user/batchImport (multipart) returns {successCount, errorCount, dataKey}', async () => {
-    const buf = await buildImportXlsx(unique('imp'));
+    const buf = await buildImportXlsx(uniqueName('e2e_imp'));
     const res = await request(app.getHttpServer())
       .post('/api/v1/user/batchImport')
       .set(TOKEN_HEADER, token)
@@ -371,7 +413,7 @@ describe('User mgmt + self-service (e2e)', () => {
       oid: SEED.defaultWorkspace.id,
     });
     ws.addRow({
-      account: unique('bad'),
+      account: uniqueName('e2e_bad'),
       password: '',
       email: '',
       language: 'zh-CN',
@@ -420,27 +462,24 @@ describe('User mgmt + self-service (e2e)', () => {
   });
 
   it('DELETE /user (batch body {ids}) removes multiple users', async () => {
-    // create B + C
-    const createB = await request(app.getHttpServer())
-      .post('/api/v1/user')
-      .set(TOKEN_HEADER, token)
-      .send({
-        account: unique('B'),
-        password: 'Init1234!',
-        oid: SEED.defaultWorkspace.id,
-        oid_list: [SEED.defaultWorkspace.id],
-      });
-    userB = (createB.body as ApiEnvelope<UserSnake>).data;
-    const createC = await request(app.getHttpServer())
-      .post('/api/v1/user')
-      .set(TOKEN_HEADER, token)
-      .send({
-        account: unique('C'),
-        password: 'Init1234!',
-        oid: SEED.defaultWorkspace.id,
-        oid_list: [SEED.defaultWorkspace.id],
-      });
-    userC = (createC.body as ApiEnvelope<UserSnake>).data;
+    // create B + C (created here, consumed here)
+    const mk = async (account: string) => {
+      const created = await request(app.getHttpServer())
+        .post('/api/v1/user')
+        .set(TOKEN_HEADER, token)
+        .send({
+          account,
+          password: 'Init1234!',
+          oid: SEED.defaultWorkspace.id,
+          oid_list: [SEED.defaultWorkspace.id],
+        });
+      expect(created.status).toBe(200);
+      const row = (created.body as ApiEnvelope<UserSnake>).data;
+      createdUserIds.push(row.id);
+      return row;
+    };
+    const userB = await mk(uniqueName('e2e_user_b'));
+    const userC = await mk(uniqueName('e2e_user_c'));
 
     const res = await request(app.getHttpServer())
       .delete('/api/v1/user')
@@ -459,12 +498,18 @@ describe('User mgmt + self-service (e2e)', () => {
   });
 
   it('DELETE /user/:key removes a single user', async () => {
+    const a = await ensureUserA();
     const res = await request(app.getHttpServer())
-      .delete(`/api/v1/user/${userA.id}`)
+      .delete(`/api/v1/user/${a.id}`)
       .set(TOKEN_HEADER, token);
     expect(res.status).toBe(200);
     expect((res.body as ApiEnvelope<{ success: true }>).data.success).toBe(
       true,
     );
+    // confirm gone (getOne 400s on a missing row)
+    const gone = await request(app.getHttpServer())
+      .get(`/api/v1/user/${a.id}`)
+      .set(TOKEN_HEADER, token);
+    expect(gone.status).toBe(400);
   });
 });

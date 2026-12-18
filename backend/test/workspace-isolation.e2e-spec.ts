@@ -11,12 +11,19 @@
 import { INestApplication } from '@nestjs/common';
 import request from 'supertest';
 import { App } from 'supertest/types';
+import { PrismaService } from '../src/database/prisma.service';
 import {
   type ApiEnvelope,
   TOKEN_HEADER,
   bootstrapApp,
   login,
 } from './helpers/e2e-app';
+import {
+  createChatRow,
+  createDatasource,
+  createTestWorkspace,
+} from './helpers/factories';
+import { SEED } from './helpers/seed';
 
 interface WorkspaceSnake {
   id: number;
@@ -51,6 +58,7 @@ async function createUser(
 
 describe('Workspace isolation (e2e)', () => {
   let app: INestApplication<App>;
+  let prisma: PrismaService;
   let adminToken: string;
   let memberToken: string;
   let wsAdminToken: string;
@@ -60,10 +68,10 @@ describe('Workspace isolation (e2e)', () => {
   let newbieUid: number;
   let wsB: number;
   let dsB: number;
-  let chatB: number;
 
   beforeAll(async () => {
     app = await bootstrapApp();
+    prisma = app.get(PrismaService);
 
     adminToken = await login(app);
     const info = await request(app.getHttpServer())
@@ -132,6 +140,21 @@ describe('Workspace isolation (e2e)', () => {
 
     memberToken = await login(app, 'e2e-iso-member', MEMBER_PWD);
     wsAdminToken = await login(app, 'e2e-iso-admin', 'WsAdmin@1234');
+  });
+
+  beforeEach(async () => {
+    // Every case starts from the fixture baseline: admin in the default
+    // workspace, member in workspace B. Archiving resets members to their
+    // other workspace, so the switch is re-asserted per case instead of
+    // relying on the previous case having put them back.
+    await request(app.getHttpServer())
+      .put(`/api/v1/user/ws/${defaultOid}`)
+      .set(TOKEN_HEADER, adminToken)
+      .expect(200);
+    await request(app.getHttpServer())
+      .put(`/api/v1/user/ws/${wsB}`)
+      .set(TOKEN_HEADER, memberToken)
+      .expect(200);
   });
 
   afterAll(async () => {
@@ -277,6 +300,14 @@ describe('Workspace isolation (e2e)', () => {
       .set(TOKEN_HEADER, memberToken)
       .send({ uid_list: [wsAdminUid], oid: wsB })
       .expect(403);
+
+    // Restore the fixture: the member is an ordinary member again for the
+    // cases that assume it (the role is re-read per request).
+    await request(app.getHttpServer())
+      .put('/api/v1/system/workspace/uws')
+      .set(TOKEN_HEADER, adminToken)
+      .send({ uid: memberUid, oid: wsB, weight: 0 })
+      .expect(200);
   });
 
   // ─── chat isolation ──────────────────────────────────────────────────
@@ -287,7 +318,7 @@ describe('Workspace isolation (e2e)', () => {
       .set(TOKEN_HEADER, memberToken)
       .send({ datasource: dsB });
     expect(start.status).toBe(200);
-    chatB = (start.body as ApiEnvelope<ChatSnake>).data.id;
+    const chatB = (start.body as ApiEnvelope<ChatSnake>).data.id;
 
     await request(app.getHttpServer())
       .put(`/api/v1/user/ws/${defaultOid}`)
@@ -371,9 +402,21 @@ describe('Workspace isolation (e2e)', () => {
       .put(`/api/v1/user/ws/${defaultOid}`)
       .set(TOKEN_HEADER, adminToken)
       .expect(200);
+
+    // Restore the fixture so the other cases find an ACTIVE workspace B
+    // regardless of order (the restore case archives it again by itself).
+    await request(app.getHttpServer())
+      .put(`/api/v1/system/workspace/${wsB}/restore`)
+      .set(TOKEN_HEADER, adminToken)
+      .expect(200);
   });
 
   it('restores an archived workspace', async () => {
+    // archive first — the case does not depend on the archive case
+    await request(app.getHttpServer())
+      .delete(`/api/v1/system/workspace/${wsB}`)
+      .set(TOKEN_HEADER, adminToken)
+      .expect(200);
     await request(app.getHttpServer())
       .put(`/api/v1/system/workspace/${wsB}/restore`)
       .set(TOKEN_HEADER, adminToken)
@@ -401,37 +444,62 @@ describe('Workspace isolation (e2e)', () => {
   });
 
   it('permanently deletes an archived workspace and its data', async () => {
+    // A throwaway workspace (not the fixture's B): its datasource, chat row
+    // and member binding are created here and consumed here.
+    const wsC = await createTestWorkspace(app, adminToken);
+    await request(app.getHttpServer())
+      .put(`/api/v1/user/ws/${wsC}`)
+      .set(TOKEN_HEADER, adminToken)
+      .expect(200);
+    const dsC = await createDatasource(app, adminToken, { name: 'iso-ds-c' });
+    await request(app.getHttpServer())
+      .put(`/api/v1/user/ws/${defaultOid}`)
+      .set(TOKEN_HEADER, adminToken)
+      .expect(200);
+    const chatC = await createChatRow(prisma, {
+      oid: wsC,
+      createBy: SEED.admin.id,
+      title: 'iso chat c',
+    });
+    // the member can target it while it exists
+    await request(app.getHttpServer())
+      .post('/api/v1/system/workspace/uws')
+      .set(TOKEN_HEADER, adminToken)
+      .send({ uid_list: [memberUid], oid: wsC })
+      .expect(200);
+    await request(app.getHttpServer())
+      .put(`/api/v1/user/ws/${wsC}`)
+      .set(TOKEN_HEADER, memberToken)
+      .expect(200);
     await request(app.getHttpServer())
       .put(`/api/v1/user/ws/${defaultOid}`)
       .set(TOKEN_HEADER, memberToken)
       .expect(200);
+
     await request(app.getHttpServer())
-      .delete(`/api/v1/system/workspace/${wsB}`)
+      .delete(`/api/v1/system/workspace/${wsC}`)
       .set(TOKEN_HEADER, adminToken)
       .expect(200);
     await request(app.getHttpServer())
-      .delete(`/api/v1/system/workspace/${wsB}/permanent`)
+      .delete(`/api/v1/system/workspace/${wsC}/permanent`)
       .set(TOKEN_HEADER, adminToken)
       .expect(200);
 
     await request(app.getHttpServer())
-      .get(`/api/v1/system/workspace/${wsB}`)
+      .get(`/api/v1/system/workspace/${wsC}`)
       .set(TOKEN_HEADER, adminToken)
       .expect(404);
-    // Datasource + chat rows are gone; the member can no longer target it.
+    // Datasource + chat rows are gone — checked directly: the admin's
+    // workspace would hide them behind a cross-workspace 404 anyway, which
+    // would pass even before the deletion.
+    expect(
+      await prisma.datasource.findUnique({ where: { id: dsC } }),
+    ).toBeNull();
+    expect(await prisma.chat.findUnique({ where: { id: chatC } })).toBeNull();
+    // The member can no longer target the workspace.
     await request(app.getHttpServer())
-      .post(`/api/v1/datasource/get/${dsB}`)
-      .set(TOKEN_HEADER, adminToken)
-      .expect(404);
-    await request(app.getHttpServer())
-      .put(`/api/v1/user/ws/${wsB}`)
+      .put(`/api/v1/user/ws/${wsC}`)
       .set(TOKEN_HEADER, memberToken)
       .expect(404);
-    const chats = await request(app.getHttpServer())
-      .get('/api/v1/chat/list')
-      .set(TOKEN_HEADER, adminToken);
-    expect(
-      (chats.body as ApiEnvelope<ChatSnake[]>).data.some((c) => c.id === chatB),
-    ).toBe(false);
   });
 });

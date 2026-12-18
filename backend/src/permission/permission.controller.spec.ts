@@ -4,6 +4,8 @@
 // Prisma cascades live in permission.service.spec.
 import { PermissionController } from './permission.controller';
 import { PermissionService } from './permission.service';
+import { SYSTEMLOG_KEY } from '../audit/system-log.decorator';
+import type { LogConfig } from '../audit/log-config.interface';
 import { mockService, type ServiceMock } from '../testing/service-mock';
 
 describe('PermissionController', () => {
@@ -40,5 +42,33 @@ describe('PermissionController', () => {
     permissionService.remove.mockResolvedValue([{ id: 1 }]);
     await expect(controller.remove(1)).resolves.toEqual([{ id: 1 }]);
     expect(permissionService.remove).toHaveBeenCalledWith(1);
+  });
+
+  // ─── @SystemLog audit metadata (invoked by the audit interceptor with the
+  //     handler's raw return value) ────────────────────────────────────────
+
+  it('save @SystemLog resources maps the saved rule group to one audit row', () => {
+    const cfg = Reflect.getMetadata(
+      SYSTEMLOG_KEY,
+      PermissionController.prototype.save,
+    ) as LogConfig;
+    expect(cfg.resources!({ id: 4, name: 'gold-tier' })).toEqual([
+      { name: 'gold-tier', originId: 4 },
+    ]);
+  });
+
+  it('remove @SystemLog resources maps every removed rule group by id', () => {
+    const cfg = Reflect.getMetadata(
+      SYSTEMLOG_KEY,
+      PermissionController.prototype.remove,
+    ) as LogConfig;
+    expect(cfg.resources!([{ id: 1 }, { id: 2 }])).toEqual([
+      { name: '1', originId: 1 },
+      { name: '2', originId: 2 },
+    ]);
+    // Error arm: the service returned nothing (null) — the audit path must
+    // still produce an empty list instead of throwing.
+    expect(cfg.resources!(null)).toEqual([]);
+    expect(cfg.resources!(undefined)).toEqual([]);
   });
 });

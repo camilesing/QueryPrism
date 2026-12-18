@@ -79,7 +79,6 @@ describe('Regression suite (e2e)', () => {
   let adminToken: string;
   let memberToken: string;
   let dsId: number;
-  let caseId: number;
 
   beforeAll(async () => {
     const db = new Database(tempDbPath);
@@ -220,29 +219,58 @@ describe('Regression suite (e2e)', () => {
     }) as unknown as Promise<RunCaseRow[]>;
   }
 
-  it('creates the case and captures the baseline on the first manual run', async () => {
-    const res = await createCase();
-    expect(res.status).toBe(200);
-    caseId = (res.body as ApiEnvelope<{ id: number }>).data.id;
+  // ── staged preconditions ──────────────────────────────────────────────
+  // The suite walks ONE case through baseline → flagged → promoted. Each
+  // case establishes the stage it needs on demand (memoized per run, like a
+  // factory) instead of relying on the previous case having run, so the
+  // cases pass in any order and one can be re-run alone with -t.
+  let caseId: number | undefined;
+  let baselineRunId: number | undefined;
+  let baselineSnapshot: unknown;
+  let flaggedRunId: number | undefined;
+  let promoted = false;
 
-    const runId = await startManualRun();
-    await waitRunDone(runId);
+  /** Stage 1 — the case exists and its first manual run captured the
+   *  baseline (DB-side COUNT/SUM via real execSql). */
+  async function ensureCaseWithBaseline(): Promise<{
+    caseId: number;
+    runId: number;
+    cases: RunCaseRow[];
+    /** The baseline AS CAPTURED — the live row changes once promoted. */
+    baseline: unknown;
+  }> {
+    if (caseId === undefined) {
+      const res = await createCase();
+      expect(res.status).toBe(200);
+      caseId = (res.body as ApiEnvelope<{ id: number }>).data.id;
+      baselineRunId = await startManualRun();
+      await waitRunDone(baselineRunId);
+      const cases = await runCasesOf(baselineRunId);
+      expect(cases).toHaveLength(1);
+      expect(cases[0].status).toBe('baseline_captured');
+      const row = await prisma.regressionCase.findUniqueOrThrow({
+        where: { id: caseId },
+      });
+      baselineSnapshot = row.baseline;
+    }
+    return {
+      caseId,
+      runId: baselineRunId!,
+      cases: await runCasesOf(baselineRunId!),
+      baseline: baselineSnapshot,
+    };
+  }
 
-    const cases = await runCasesOf(runId);
-    expect(cases).toHaveLength(1);
-    expect(cases[0].status).toBe('baseline_captured');
-    // DB-side aggregates: 1 group ('A'), SUM(amount)=100 — NOT the capped
-    // sample rows.
-    expect(cases[0].rowCount).toBe(1);
-    expect(cases[0].sums?.total).toBe(100);
-
-    const row = await prisma.regressionCase.findUniqueOrThrow({
-      where: { id: caseId },
-    });
-    expect((row.baseline as { rowCount: number }).rowCount).toBe(1);
-  });
-
-  it('an approved semantic change auto-triggers a run that FLAGS the widened caliber', async () => {
+  /** Stage 2 — a member proposal approved by the admin auto-triggered a run
+   *  (approval hook, ~30s debounce) that FLAGGED the widened caliber. */
+  async function ensureFlaggedRun(): Promise<{
+    runId: number;
+    cases: RunCaseRow[];
+  }> {
+    if (flaggedRunId !== undefined) {
+      return { runId: flaggedRunId, cases: await runCasesOf(flaggedRunId) };
+    }
+    await ensureCaseWithBaseline();
     // The "accident": after the semantic change the LLM drops the WHERE.
     fakeSql = SQL_WIDE;
 
@@ -285,7 +313,42 @@ describe('Regression suite (e2e)', () => {
     );
     expect(run!.id).toBeGreaterThan(beforeRuns);
 
-    const cases = await runCasesOf(run!.id);
+    flaggedRunId = run!.id;
+    return { runId: run!.id, cases: await runCasesOf(run!.id) };
+  }
+
+  /** Stage 3 — the flagged run was promoted: the baseline now holds the
+   *  widened aggregates (2 groups, SUM 150). */
+  async function ensurePromoted(): Promise<number> {
+    if (!promoted) {
+      const { runId } = await ensureFlaggedRun();
+      const promote = await request(app.getHttpServer())
+        .post(`/api/v1/system/regression/run/${runId}/promote`)
+        .set(TOKEN_HEADER, adminToken);
+      expect(promote.status).toBe(200);
+      promoted = true;
+    }
+    const { caseId: id } = await ensureCaseWithBaseline();
+    const row = await prisma.regressionCase.findUniqueOrThrow({
+      where: { id },
+    });
+    expect((row.baseline as { sums: { total: number } }).sums.total).toBe(150);
+    return id;
+  }
+
+  it('creates the case and captures the baseline on the first manual run', async () => {
+    const { cases, baseline } = await ensureCaseWithBaseline();
+    // DB-side aggregates: 1 group ('A'), SUM(amount)=100 — NOT the capped
+    // sample rows.
+    expect(cases).toHaveLength(1);
+    expect(cases[0].rowCount).toBe(1);
+    expect(cases[0].sums?.total).toBe(100);
+    expect((baseline as { rowCount: number }).rowCount).toBe(1);
+    expect((baseline as { sums: { total: number } }).sums.total).toBe(100);
+  });
+
+  it('an approved semantic change auto-triggers a run that FLAGS the widened caliber', async () => {
+    const { cases } = await ensureFlaggedRun();
     expect(cases).toHaveLength(1);
     expect(cases[0].status).toBe('flagged');
     expect(cases[0].rowCount).toBe(2); // A + B groups (fan-out)
@@ -296,21 +359,10 @@ describe('Regression suite (e2e)', () => {
   });
 
   it('promote adopts the new aggregates; the same SQL then passes', async () => {
-    const runs = await prisma.regressionRun.findMany({
-      where: { trigger: 'approval', status: 'done' },
-      orderBy: { id: 'desc' },
-      take: 1,
-    });
-
-    const promote = await request(app.getHttpServer())
-      .post(`/api/v1/system/regression/run/${runs[0].id}/promote`)
-      .set(TOKEN_HEADER, adminToken);
-    expect(promote.status).toBe(200);
-
-    const row = await prisma.regressionCase.findUniqueOrThrow({
-      where: { id: caseId },
-    });
-    expect((row.baseline as { sums: { total: number } }).sums.total).toBe(150);
+    await ensurePromoted();
+    // The caliber the promoted baseline represents: the LLM still drops the
+    // WHERE (set explicitly — a previous case may have switched the fake).
+    fakeSql = SQL_WIDE;
 
     const runId = await startManualRun();
     await waitRunDone(runId);
@@ -320,6 +372,7 @@ describe('Regression suite (e2e)', () => {
   });
 
   it('a pure LLM alias rename passes without schema_changed', async () => {
+    await ensurePromoted();
     // Same wide caliber, alias total → total_renamed: identical aggregates
     // under a different name must not flag the case.
     fakeSql = SQL_WIDE_RENAMED;
@@ -339,6 +392,7 @@ describe('Regression suite (e2e)', () => {
   });
 
   it('a rename on a genuinely changed caliber still flags (schema_changed)', async () => {
+    await ensurePromoted();
     // Alias drifted AND the caliber narrowed (150 → 100, beyond the 10%
     // tolerance): the pairing cannot prove a rename, so the case stays
     // loud — schema_changed plus the row-count shrink.
@@ -356,6 +410,8 @@ describe('Regression suite (e2e)', () => {
   });
 
   it('cleans up its transient regression chats (origin=2)', async () => {
+    // At least one run must have executed for this assertion to mean anything.
+    await ensureCaseWithBaseline();
     // Scope to THIS suite's case title: other suites (embedded assistant) also
     // create origin=2 chats and must not decide this assertion.
     const leftovers = await prisma.chat.count({

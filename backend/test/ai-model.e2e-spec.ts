@@ -2,6 +2,10 @@
 // /system/aimodel routes + 4 ws_mapping routes + the 401 guard. The SSE status route is exercised via a no-apiKey model so
 // LlmService.resolveModel returns null → {success:false, message:'未配置...'}
 // WITHOUT a network call (fast, deterministic, no LLM endpoint needed).
+//
+// Order-independence: every case creates the model (and bindings) it needs
+// through createModel() and asserts on its own rows; afterAll deletes
+// whatever is left. No case reads a model another case created.
 import { INestApplication } from '@nestjs/common';
 import request from 'supertest';
 import { App } from 'supertest/types';
@@ -9,6 +13,7 @@ import {
   TOKEN_HEADER,
   bootstrapApp,
   login,
+  uniqueName,
   type ApiEnvelope,
 } from './helpers/e2e-app';
 
@@ -32,29 +37,56 @@ interface AiModelSnake {
 describe('AiModel + platform (e2e)', () => {
   let app: INestApplication<App>;
   let token: string;
-  let modelId: number;
   let defaultWsOid: number;
+  const createdModelIds: number[] = [];
+
+  const api = () => request(app.getHttpServer());
+  /** An agent carrying the admin JWT on every verb. */
+  const asAdmin = () =>
+    request.agent(app.getHttpServer()).set(TOKEN_HEADER, token);
+
+  /** POST a model with the e2e defaults; tracks the id for afterAll. */
+  async function createModel(over: Record<string, unknown> = {}) {
+    const res = await asAdmin()
+      .post('/api/v1/system/aimodel')
+      .send({
+        supplier: 1,
+        name: uniqueName('e2e-model'),
+        modelType: 0,
+        baseModel: 'qwen-plus',
+        apiKey: 'sk-plaintext-e2e',
+        apiDomain: 'http://127.0.0.1:39999/v1',
+        protocol: 1,
+        config: { temperature: 0.7 },
+        status: 'active',
+        ...over,
+      });
+    createdModelIds.push((res.body as ApiEnvelope<AiModelSnake>).data.id);
+    return res;
+  }
+  const wsMapping = async (id: number) =>
+    api()
+      .get(`/api/v1/system/aimodel/${id}/ws_mapping`)
+      .set(TOKEN_HEADER, token)
+      .then((res) => (res.body as ApiEnvelope<string[]>).data);
 
   beforeAll(async () => {
     app = await bootstrapApp();
-
     token = await login(app);
 
     // Derive the admin's default workspace oid (seeded 'default' workspace)
     // for ws_mapping + list_by_ws (which read currentUser.oid).
-    const info = await request(app.getHttpServer())
-      .get('/api/v1/user/info')
-      .set(TOKEN_HEADER, token);
+    const info = await api().get('/api/v1/user/info').set(TOKEN_HEADER, token);
     defaultWsOid = (info.body as ApiEnvelope<{ oid: number }>).data.oid;
   });
 
   afterAll(async () => {
-    // Best-effort cleanup of the test model (delete cascades mappings).
-    if (modelId) {
-      await request(app.getHttpServer())
-        .delete(`/api/v1/system/aimodel/${modelId}`)
+    // Delete cascades mappings and clears the default flag.
+    for (const id of createdModelIds) {
+      await api()
+        .delete(`/api/v1/system/aimodel/${id}`)
         .set(TOKEN_HEADER, token)
-        .catch(() => {});
+        .catch(() => undefined);
     }
     await app.close();
   });
@@ -62,35 +94,47 @@ describe('AiModel + platform (e2e)', () => {
   // ─── list / default / by_ws (specific literals before :id, §92) ────────
 
   it('GET /system/aimodel returns a snake_case list (no api_key, has has_api_key)', async () => {
-    const res = await request(app.getHttpServer())
+    await createModel(); // the list must have at least one row to inspect
+    const res = await api()
       .get('/api/v1/system/aimodel')
       .set(TOKEN_HEADER, token);
     expect(res.status).toBe(200);
     const body = res.body as ApiEnvelope<AiModelSnake[]>;
     expect(body.success).toBe(true);
     expect(Array.isArray(body.data)).toBe(true);
-    if (body.data.length > 0) {
-      const m = body.data[0];
-      expect(typeof m.supplier).toBe('number');
-      expect(typeof m.model_type).toBe('number');
-      expect(typeof m.protocol).toBe('number');
-      expect(typeof m.has_api_key).toBe('boolean');
-      // list mode never leaks api_key
-      expect(m.api_key).toBeUndefined();
-    }
+    expect(body.data.length).toBeGreaterThan(0);
+    const m = body.data[0];
+    expect(typeof m.supplier).toBe('number');
+    expect(typeof m.model_type).toBe('number');
+    expect(typeof m.protocol).toBe('number');
+    expect(typeof m.has_api_key).toBe('boolean');
+    // list mode never leaks api_key
+    expect(m.api_key).toBeUndefined();
   });
 
   it('GET /system/aimodel?keyword= filters by name substring', async () => {
-    const res = await request(app.getHttpServer())
+    const created = await createModel({ name: uniqueName('e2e-keyword') });
+    const name = (created.body as ApiEnvelope<AiModelSnake>).data.name;
+    const hit = await api()
+      .get('/api/v1/system/aimodel')
+      .query({ keyword: name })
+      .set(TOKEN_HEADER, token);
+    expect(hit.status).toBe(200);
+    expect(
+      (hit.body as ApiEnvelope<AiModelSnake[]>).data.some(
+        (m) => m.name === name,
+      ),
+    ).toBe(true);
+    const miss = await api()
       .get('/api/v1/system/aimodel')
       .query({ keyword: '__no_such_model__' })
       .set(TOKEN_HEADER, token);
-    expect(res.status).toBe(200);
-    expect((res.body as ApiEnvelope<unknown[]>).data).toHaveLength(0);
+    expect(miss.status).toBe(200);
+    expect((miss.body as ApiEnvelope<unknown[]>).data).toHaveLength(0);
   });
 
   it('GET /system/aimodel/list/by_ws derives oid from the JWT (no query param)', async () => {
-    const res = await request(app.getHttpServer())
+    const res = await api()
       .get('/api/v1/system/aimodel/list/by_ws')
       .set(TOKEN_HEADER, token);
     expect(res.status).toBe(200);
@@ -100,20 +144,7 @@ describe('AiModel + platform (e2e)', () => {
   // ─── create → get/:id (§67) → update → setDefault → ws_mapping → delete ─
 
   it('POST /system/aimodel creates a model (numeric supplier/protocol coerced; apiKey AES-encrypted at rest)', async () => {
-    const res = await request(app.getHttpServer())
-      .post('/api/v1/system/aimodel')
-      .set(TOKEN_HEADER, token)
-      .send({
-        supplier: 1,
-        name: `e2e-model-${Date.now()}`,
-        modelType: 0,
-        baseModel: 'qwen-plus',
-        apiKey: 'sk-plaintext-e2e',
-        apiDomain: 'http://127.0.0.1:39999/v1',
-        protocol: 1,
-        config: { temperature: 0.7 },
-        status: 'active',
-      });
+    const res = await createModel();
     expect(res.status).toBe(200);
     const m = (res.body as ApiEnvelope<AiModelSnake>).data;
     expect(m.supplier).toBe(1);
@@ -123,12 +154,12 @@ describe('AiModel + platform (e2e)', () => {
     // create response is list-mode (no api_key) — frontend re-fetches via GET /:id
     expect(m.api_key).toBeUndefined();
     expect(m.config).toEqual({ temperature: 0.7 });
-    modelId = m.id;
   });
 
   it('GET /system/aimodel/:id returns the model with api_key DECRYPTED to plaintext (§67)', async () => {
-    const res = await request(app.getHttpServer())
-      .get(`/api/v1/system/aimodel/${modelId}`)
+    const { id } = (await createModel()).body.data as AiModelSnake;
+    const res = await api()
+      .get(`/api/v1/system/aimodel/${id}`)
       .set(TOKEN_HEADER, token);
     expect(res.status).toBe(200);
     const m = (res.body as ApiEnvelope<AiModelSnake>).data;
@@ -138,7 +169,7 @@ describe('AiModel + platform (e2e)', () => {
   });
 
   it('GET /system/aimodel/:id 404s (plain string) for an unknown id', async () => {
-    const res = await request(app.getHttpServer())
+    const res = await api()
       .get('/api/v1/system/aimodel/999999')
       .set(TOKEN_HEADER, token);
     expect(res.status).toBe(404);
@@ -146,20 +177,20 @@ describe('AiModel + platform (e2e)', () => {
   });
 
   it('PUT /system/aimodel (body-id) updates provided fields + re-encrypts apiKey', async () => {
-    const res = await request(app.getHttpServer())
+    const { id } = (await createModel()).body.data as AiModelSnake;
+    const res = await asAdmin()
       .put('/api/v1/system/aimodel')
-      .set(TOKEN_HEADER, token)
       .send({
-        id: modelId,
-        name: `e2e-model-renamed-${Date.now()}`,
+        id,
+        name: uniqueName('e2e-model-renamed'),
         apiKey: 'sk-rotated',
       });
     expect(res.status).toBe(200);
     const m = (res.body as ApiEnvelope<AiModelSnake>).data;
-    expect(m.id).toBe(modelId);
+    expect(m.id).toBe(id);
     // re-GET to confirm the rotated key is decryptable to the new plaintext
-    const get = await request(app.getHttpServer())
-      .get(`/api/v1/system/aimodel/${modelId}`)
+    const get = await api()
+      .get(`/api/v1/system/aimodel/${id}`)
       .set(TOKEN_HEADER, token);
     expect((get.body as ApiEnvelope<AiModelSnake>).data.api_key).toBe(
       'sk-rotated',
@@ -167,31 +198,29 @@ describe('AiModel + platform (e2e)', () => {
   });
 
   it('PUT /system/aimodel 400s when id is missing', async () => {
-    const res = await request(app.getHttpServer())
+    const res = await asAdmin()
       .put('/api/v1/system/aimodel')
-      .set(TOKEN_HEADER, token)
       .send({ name: 'no-id' });
     expect(res.status).toBe(400);
   });
 
-  it('PUT /system/aimodel/default/:id sets this model as default', async () => {
-    const res = await request(app.getHttpServer())
-      .put(`/api/v1/system/aimodel/default/${modelId}`)
-      .set(TOKEN_HEADER, token);
+  it('PUT /system/aimodel/default/:id sets this model as default; GET /default returns it', async () => {
+    const { id } = (await createModel()).body.data as AiModelSnake;
+    const res = await asAdmin()
+      .put(`/api/v1/system/aimodel/default/${id}`)
+      .send({});
     expect(res.status).toBe(200);
     expect((res.body as ApiEnvelope<AiModelSnake>).data.default_model).toBe(
       true,
     );
-  });
-
-  it('GET /system/aimodel/default returns the (now-default) model', async () => {
-    const res = await request(app.getHttpServer())
+    // the default lookup answers with the model that was just promoted
+    const get = await api()
       .get('/api/v1/system/aimodel/default')
       .set(TOKEN_HEADER, token);
-    expect(res.status).toBe(200);
-    const data = (res.body as ApiEnvelope<AiModelSnake | null>).data;
+    expect(get.status).toBe(200);
+    const data = (get.body as ApiEnvelope<AiModelSnake | null>).data;
     expect(data).not.toBeNull();
-    expect(data?.id).toBe(modelId);
+    expect(data?.id).toBe(id);
   });
 
   // ─── SSE status (no-apiKey path → resolveModel null → no network call) ─
@@ -199,36 +228,25 @@ describe('AiModel + platform (e2e)', () => {
   it('POST /system/aimodel/status streams an SSE error frame for a model with no apiKey (no network)', async () => {
     // Create a no-apiKey model so LlmService.resolveModel returns null →
     // {success:false, message:'未配置...'} without any HTTP call.
-    const create = await request(app.getHttpServer())
-      .post('/api/v1/system/aimodel')
-      .set(TOKEN_HEADER, token)
-      .send({
-        supplier: 1,
-        name: `e2e-nokey-${Date.now()}`,
-        modelType: 0,
-        protocol: 1,
-      });
-    const noKeyId = (create.body as ApiEnvelope<AiModelSnake>).data.id;
+    const created = await createModel({
+      apiKey: undefined,
+      name: uniqueName('e2e-nokey'),
+    });
+    const noKeyId = (created.body as ApiEnvelope<AiModelSnake>).data.id;
 
-    const res = await request(app.getHttpServer())
+    const res = await asAdmin()
       .post('/api/v1/system/aimodel/status')
-      .set(TOKEN_HEADER, token)
       .send({ id: noKeyId });
     expect(res.status).toBe(200);
     expect(res.headers['content-type']).toContain('text/event-stream');
     // one data: frame carrying an error key (frontend reads data.error)
     expect(res.text).toContain('data:');
     expect(res.text).toContain('error');
-
-    await request(app.getHttpServer())
-      .delete(`/api/v1/system/aimodel/${noKeyId}`)
-      .set(TOKEN_HEADER, token);
   });
 
   it('POST /system/aimodel/status 404s (plain string) for an unknown id (before stream opens)', async () => {
-    const res = await request(app.getHttpServer())
+    const res = await asAdmin()
       .post('/api/v1/system/aimodel/status')
-      .set(TOKEN_HEADER, token)
       .send({ id: 999999 });
     expect(res.status).toBe(404);
     expect(res.text.length).toBeGreaterThan(0); // batch7: was a tautological typeof check
@@ -242,19 +260,25 @@ describe('AiModel + platform (e2e)', () => {
   // ForModelAdd.vue:186 + Draw.vue:261/288 send `string[]`).
 
   it('POST /system/aimodel/:id/ws_mapping bulk-adds bindings (string[])', async () => {
-    const res = await request(app.getHttpServer())
-      .post(`/api/v1/system/aimodel/${modelId}/ws_mapping`)
-      .set(TOKEN_HEADER, token)
+    const { id } = (await createModel()).body.data as AiModelSnake;
+    expect(await wsMapping(id)).toEqual([]); // nothing bound on a fresh model
+    const res = await asAdmin()
+      .post(`/api/v1/system/aimodel/${id}/ws_mapping`)
       .send([String(defaultWsOid)]);
     expect(res.status).toBe(200);
     expect((res.body as ApiEnvelope<{ success: true }>).data.success).toBe(
       true,
     );
+    expect(await wsMapping(id)).toEqual([String(defaultWsOid)]);
   });
 
   it('GET /system/aimodel/:id/ws_mapping lists as string[] of oid', async () => {
-    const res = await request(app.getHttpServer())
-      .get(`/api/v1/system/aimodel/${modelId}/ws_mapping`)
+    const { id } = (await createModel()).body.data as AiModelSnake;
+    await asAdmin()
+      .post(`/api/v1/system/aimodel/${id}/ws_mapping`)
+      .send([String(defaultWsOid)]);
+    const res = await api()
+      .get(`/api/v1/system/aimodel/${id}/ws_mapping`)
       .set(TOKEN_HEADER, token);
     expect(res.status).toBe(200);
     const data = (res.body as ApiEnvelope<string[]>).data;
@@ -264,64 +288,61 @@ describe('AiModel + platform (e2e)', () => {
   });
 
   it('PUT /system/aimodel/:id/ws_mapping bulk-replaces with empty (wipes)', async () => {
-    const res = await request(app.getHttpServer())
-      .put(`/api/v1/system/aimodel/${modelId}/ws_mapping`)
-      .set(TOKEN_HEADER, token)
+    const { id } = (await createModel()).body.data as AiModelSnake;
+    await asAdmin()
+      .post(`/api/v1/system/aimodel/${id}/ws_mapping`)
+      .send([String(defaultWsOid)]);
+    expect(await wsMapping(id)).toEqual([String(defaultWsOid)]);
+    const res = await asAdmin()
+      .put(`/api/v1/system/aimodel/${id}/ws_mapping`)
       .send([]); // replace entire set with nothing → wipe
     expect(res.status).toBe(200);
     expect((res.body as ApiEnvelope<{ success: true }>).data.success).toBe(
       true,
     );
     // Verify wipe semantics: GET now empty.
-    const getRes = await request(app.getHttpServer())
-      .get(`/api/v1/system/aimodel/${modelId}/ws_mapping`)
-      .set(TOKEN_HEADER, token);
-    expect((getRes.body as ApiEnvelope<string[]>).data).toEqual([]);
+    expect(await wsMapping(id)).toEqual([]);
   });
 
   it('DELETE /system/aimodel/:id/ws_mapping bulk-removes (string[])', async () => {
-    // Re-add a binding first (PUT wiped it in the previous test).
-    await request(app.getHttpServer())
-      .post(`/api/v1/system/aimodel/${modelId}/ws_mapping`)
-      .set(TOKEN_HEADER, token)
+    const { id } = (await createModel()).body.data as AiModelSnake;
+    await asAdmin()
+      .post(`/api/v1/system/aimodel/${id}/ws_mapping`)
       .send([String(defaultWsOid)]);
-    const res = await request(app.getHttpServer())
-      .delete(`/api/v1/system/aimodel/${modelId}/ws_mapping`)
-      .set(TOKEN_HEADER, token)
+    const res = await asAdmin()
+      .delete(`/api/v1/system/aimodel/${id}/ws_mapping`)
       .send([String(defaultWsOid)]);
     expect(res.status).toBe(200);
     expect((res.body as ApiEnvelope<{ success: true }>).data.success).toBe(
       true,
     );
     // Verify removal: GET empty.
-    const getRes = await request(app.getHttpServer())
-      .get(`/api/v1/system/aimodel/${modelId}/ws_mapping`)
-      .set(TOKEN_HEADER, token);
-    expect((getRes.body as ApiEnvelope<string[]>).data).toEqual([]);
+    expect(await wsMapping(id)).toEqual([]);
   });
 
   // ─── DELETE + 401 guard ────────────────────────────────────────────────
 
   it('DELETE /system/aimodel/:id removes the model (cascade drops mappings)', async () => {
-    const res = await request(app.getHttpServer())
-      .delete(`/api/v1/system/aimodel/${modelId}`)
+    const { id } = (await createModel()).body.data as AiModelSnake;
+    await asAdmin()
+      .post(`/api/v1/system/aimodel/${id}/ws_mapping`)
+      .send([String(defaultWsOid)]);
+    const res = await api()
+      .delete(`/api/v1/system/aimodel/${id}`)
       .set(TOKEN_HEADER, token);
     expect(res.status).toBe(200);
     expect((res.body as ApiEnvelope<{ success: true }>).data.success).toBe(
       true,
     );
     // confirm it's gone
-    const get = await request(app.getHttpServer())
-      .get(`/api/v1/system/aimodel/${modelId}`)
+    const get = await api()
+      .get(`/api/v1/system/aimodel/${id}`)
       .set(TOKEN_HEADER, token);
     expect(get.status).toBe(404);
-    modelId = 0; // skip afterAll cleanup
   });
 
   it('rejects unauthenticated GET /system/aimodel with 401', async () => {
-    const res = await request(app.getHttpServer()).get(
-      '/api/v1/system/aimodel',
-    );
+    const res = await api().get('/api/v1/system/aimodel');
     expect(res.status).toBe(401);
   });
 });

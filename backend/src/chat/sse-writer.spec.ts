@@ -2,6 +2,13 @@ import { EventEmitter } from 'node:events';
 import type { Response } from 'express';
 import { SseWriter } from './sse-writer';
 
+/** Run every pending promise continuation before resolving. The writer only
+ *  ever awaits promises (write → 'drain'/'close'), so this is the
+ *  deterministic stand-in for a `setTimeout` sleep: it cannot pass or fail
+ *  depending on machine load. */
+const flushMicrotasks = (): Promise<void> =>
+  new Promise((resolve) => setImmediate(resolve));
+
 // The frontend SSE consumer uses regex `/data:.*}\n\n/g` +
 // `str.replace('data:{','{')` + JSONBig.parse — it does NOT read `event:`
 // lines. So SseWriter.send emits `data:<json>\n\n` with `type` merged into the
@@ -128,7 +135,7 @@ describe('SseWriter', () => {
     void pending.then(() => {
       resolved = true;
     });
-    await new Promise((r) => setTimeout(r, 10));
+    await flushMicrotasks();
     expect(resolved).toBe(false);
     res.emitter.emit('drain');
     await pending;
@@ -141,7 +148,14 @@ describe('SseWriter', () => {
     res.writeReturns = false;
     const pending = w.send('sql', { sql: 'SELECT 1' });
     res.emitter.emit('close');
-    await pending; // must not hang
+    await expect(pending).resolves.toBeUndefined(); // must not hang
+    // The frame was written exactly once (before close); the writer is closed
+    // and a late 'drain' must not resurrect anything.
+    expect(w.isClosed).toBe(true);
+    expect(res.chunks).toHaveLength(1);
+    res.emitter.emit('drain');
+    await flushMicrotasks();
+    expect(res.chunks).toHaveLength(1);
   });
 
   it('ping() writes a comment heartbeat line', () => {

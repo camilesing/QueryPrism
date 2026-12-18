@@ -200,7 +200,6 @@ describe('ChatService Phase 11C §115(c) (start_log/end_log lifecycle split)', (
         }),
       }),
     );
-    console.log('UPD', JSON.stringify(m.prisma.chatLog.update.mock.calls));
     expect(m.prisma.chatLog.update).toHaveBeenCalledTimes(2);
     expect(m.prisma.chatLog.update).toHaveBeenCalledWith(
       expect.objectContaining({
