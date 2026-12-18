@@ -1678,10 +1678,8 @@ export class ChatService {
       }
 
       // --- SQL safety ----------------------------------------------------
-      const ds = await this.datasourceService.findOne(datasourceId);
-      const allowedTables = ds.tables
-        .filter((t) => t.checked)
-        .map((t) => t.tableName);
+      const ds = dsTables; // the run's snapshot, not a per-round re-read
+      const allowedTables = [...checkedTableNames];
       const safety = this.sqlSafety.validate(sql, allowedTables, ds.type);
       if (!safety.ok) {
         const cause = safety.reason ?? msgs.sqlSafetyFailed;

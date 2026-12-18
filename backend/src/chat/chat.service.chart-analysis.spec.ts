@@ -1174,8 +1174,9 @@ describe('ChatService chart step + quota charging + guess-question warmer', () =
       origin: 0,
       recommendedQuestion: null,
     });
-    // The main flow resolves sqlite (3 findOne calls); the warmer's 4th call
-    // sees an unmapped type → engine null → early return.
+    // The main flow resolves sqlite (2 findOne calls: start + the run's
+    // dsTables snapshot — the SQL loop no longer re-reads it); the warmer's
+    // 3rd call sees an unmapped type → engine null → early return.
     let calls = 0;
     const sqliteDs = {
       id: 1,
@@ -1187,7 +1188,7 @@ describe('ChatService chart step + quota charging + guess-question warmer', () =
     m.datasourceService.findOne.mockImplementation(() => {
       calls += 1;
       return Promise.resolve(
-        calls <= 3 ? sqliteDs : { ...sqliteDs, type: 'mongodb' },
+        calls <= 2 ? sqliteDs : { ...sqliteDs, type: 'mongodb' },
       );
     });
 
