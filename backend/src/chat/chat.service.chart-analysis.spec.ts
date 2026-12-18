@@ -321,44 +321,6 @@ describe('ChatService Phase 5b (analysis / predict / quick-cmd / reads)', () => 
     });
   });
 
-  it('getRecordDataLive re-runs execSql against the live DB', async () => {
-    const m = makeService();
-    m.prisma.chatRecord.findFirst.mockResolvedValue(sourceRecord());
-    m.prisma.chat.findFirst.mockResolvedValue({
-      id: 1,
-      oid: 1,
-      datasourceId: 1,
-    });
-    m.datasourceService.execSql.mockResolvedValue({
-      columns: ['id'],
-      rows: [[1], [2]],
-    });
-
-    const data = await run(1, () => m.service.getRecordDataLive(1, 100));
-
-    expect(m.datasourceService.execSql).toHaveBeenCalledWith(
-      1,
-      'SELECT * FROM users',
-    );
-    // Wire shape — no `sql` field, data as
-    // array of row objects.
-    expect(data).toEqual({
-      fields: ['id'],
-      fields_info: null,
-      data: [{ id: 1 }, { id: 2 }],
-    });
-  });
-
-  it('getRecordDataLive 400s when the record has no SQL', async () => {
-    const m = makeService();
-    m.prisma.chatRecord.findFirst.mockResolvedValue(
-      sourceRecord({ sql: null }),
-    );
-    await expect(
-      run(1, () => m.service.getRecordDataLive(1, 100)),
-    ).rejects.toThrow(BadRequestException);
-  });
-
   it('getPredictData returns the persisted predict payload', async () => {
     const m = makeService();
     m.prisma.chatRecord.findFirst.mockResolvedValue(
@@ -366,42 +328,6 @@ describe('ChatService Phase 5b (analysis / predict / quick-cmd / reads)', () => 
     );
     const data = await run(1, () => m.service.getPredictData(1, 100));
     expect(data).toEqual([{ label: 'x', value: 9 }]);
-  });
-
-  it('getRecordLogs maps each ChatLog row', async () => {
-    const startedAt = new Date('2026-01-01T00:00:00Z');
-    const endedAt = new Date('2026-01-01T00:00:05Z');
-    const m = makeService();
-    m.prisma.chatRecord.findFirst.mockResolvedValue({
-      id: 100,
-      logs: [
-        {
-          id: 1,
-          messages: null,
-          reasoningContent: '思考',
-          tokenUsage: {
-            promptTokens: 10,
-            completionTokens: 5,
-            totalTokens: 15,
-          },
-          startedAt,
-          endedAt,
-        },
-      ],
-    });
-
-    const logs = await run(1, () => m.service.getRecordLogs(1, 100));
-
-    expect(logs).toEqual([
-      {
-        id: 1,
-        messages: null,
-        reasoningContent: '思考',
-        tokenUsage: { promptTokens: 10, completionTokens: 5, totalTokens: 15 },
-        startedAt,
-        endedAt,
-      },
-    ]);
   });
 
   it('getRecordUsage returns the ChatLogHistory shape with steps:[]', async () => {
@@ -471,26 +397,6 @@ describe('ChatService Phase 5b (analysis / predict / quick-cmd / reads)', () => 
       orderBy: { createdAt: 'desc' },
       take: 50,
       select: { question: true },
-    });
-  });
-
-  it('getRecommendQuestions merges cached LLM questions + seeded problems', async () => {
-    const m = makeService();
-    m.prisma.chat.findFirst.mockResolvedValue({
-      id: 1,
-      oid: 1,
-      datasourceId: 1,
-      recommendedQuestion: ['缓存推荐'],
-    });
-    m.prisma.dsRecommendedProblem.findMany.mockResolvedValue([
-      { id: 7, question: '示例问题' },
-    ]);
-
-    const res = await run(1, () => m.service.getRecommendQuestions(1));
-
-    expect(res).toEqual({
-      questions: ['缓存推荐'],
-      recommended: [{ id: 7, question: '示例问题' }],
     });
   });
 

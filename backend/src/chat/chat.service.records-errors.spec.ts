@@ -7,11 +7,7 @@
 // side-effects; every call runs inside a request context via run(oid, fn).
 // Sibling files, one per pipeline stage: chat.service.sql / .clarify /
 // .permission-audit / .chart-analysis / .records-errors .spec.ts.
-import {
-  BadRequestException,
-  NotFoundException,
-  UnauthorizedException,
-} from '@nestjs/common';
+import { NotFoundException, UnauthorizedException } from '@nestjs/common';
 import { asyncFrom, collect } from '../testing/async-iterable';
 import { runAs as run } from '../testing/request-context';
 import type { LlmGenEvent } from '../llm/generator.service';
@@ -175,20 +171,6 @@ describe('ChatService CRUD (oid-scoped)', () => {
     });
   });
 
-  it('rename updates the title', async () => {
-    const m = makeService();
-    m.prisma.chat.findFirst.mockResolvedValue({ id: 1, oid: 1, title: 'old' });
-    m.prisma.chat.update.mockResolvedValue({ id: 1, title: 'new' });
-
-    const chat = await run(1, () => m.service.rename(1, 'new'));
-
-    expect(chat.title).toBe('new');
-    expect(m.prisma.chat.update).toHaveBeenCalledWith({
-      where: { id: 1 },
-      data: { title: 'new' },
-    });
-  });
-
   it('remove deletes the chat', async () => {
     const m = makeService();
     m.prisma.chat.findFirst.mockResolvedValue({ id: 1, oid: 1 });
@@ -205,10 +187,8 @@ describe('ChatService CRUD + record-read error branches', () => {
   it.each([
     ['findOne', (s: ChatService) => s.findOne(1)],
     ['getWithData', (s: ChatService) => s.getWithData(1)],
-    ['rename', (s: ChatService) => s.rename(1, 't')],
     ['renameBrief', (s: ChatService) => s.renameBrief(1, 'b')],
     ['remove', (s: ChatService) => s.remove(1)],
-    ['getRecommendQuestions', (s: ChatService) => s.getRecommendQuestions(1)],
   ])('%s 404s on a missing chat', async (_name, call) => {
     const m = makeService();
     m.prisma.chat.findFirst.mockResolvedValue(null);
@@ -232,9 +212,7 @@ describe('ChatService CRUD + record-read error branches', () => {
 
   it.each([
     ['getRecordData', (s: ChatService) => s.getRecordData(1, 9)],
-    ['getRecordDataLive', (s: ChatService) => s.getRecordDataLive(1, 9)],
     ['getPredictData', (s: ChatService) => s.getPredictData(1, 9)],
-    ['getRecordLogs', (s: ChatService) => s.getRecordLogs(1, 9)],
     ['getRecordUsage', (s: ChatService) => s.getRecordUsage(1, 9)],
     ['getRecordLogHistory', (s: ChatService) => s.getRecordLogHistory(9)],
     ['exportRecordExcel', (s: ChatService) => s.exportRecordExcel(1, 9)],
@@ -255,19 +233,6 @@ describe('ChatService CRUD + record-read error branches', () => {
     const data = await run(1, () => m.service.getRecordData(1, 100));
 
     expect(data).toEqual({ fields: [], fields_info: null, data: [] });
-  });
-
-  it('getRecordDataLive 400s when the chat has no datasource', async () => {
-    const m = makeService();
-    m.prisma.chatRecord.findFirst.mockResolvedValue(sourceRecord());
-    m.prisma.chat.findFirst.mockResolvedValue({
-      id: 1,
-      oid: 1,
-      datasourceId: null,
-    });
-    await expect(
-      run(1, () => m.service.getRecordDataLive(1, 100)),
-    ).rejects.toThrow(BadRequestException);
   });
 
   it('getRecordChartData returns raw rows + truncation flag + chartType', async () => {
@@ -376,21 +341,6 @@ describe('ChatService CRUD + record-read error branches', () => {
       select: { question: true },
     });
     expect(res).toEqual({ questions: ['q1'] });
-  });
-
-  it('getRecommendQuestions returns empty lists for a datasource-less chat', async () => {
-    const m = makeService();
-    m.prisma.chat.findFirst.mockResolvedValue({
-      id: 1,
-      oid: 1,
-      datasourceId: null,
-      recommendedQuestion: null,
-    });
-
-    const res = await run(1, () => m.service.getRecommendQuestions(1));
-
-    expect(res).toEqual({ questions: [], recommended: [] });
-    expect(m.prisma.dsRecommendedProblem.findMany).not.toHaveBeenCalled();
   });
 });
 

@@ -2,7 +2,7 @@
 // RecommendedProblemController + RecommendedProblemService. Imports
 // DatabaseModule (PrismaService) + AuthModule (JwtAuthGuard). NOT exported —
 // the chat pipeline reads DsRecommendedProblem via Prisma directly
-// (chat.service.ts getRecommendQuestions), not via this HTTP module. This
+// (chat.service.ts generateAndCacheGuessQuestions), not via this HTTP module. This
 // module is admin-UI-only at the HTTP layer (RecommendedProblemConfigDialog).
 import { Module } from '@nestjs/common';
 import { DatabaseModule } from '../database/database.module';

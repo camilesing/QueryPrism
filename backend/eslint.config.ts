@@ -99,7 +99,7 @@ export default tseslint.config(
     // shared quota/charge-generator.ts. 3373 → 3369: a clarify resume's
     // forced-table resolution moved to clarify-resume.ts. 3369 → 3368: the
     // values pause no longer waits for a second domain rejection.
-    rules: { 'max-lines': ['error', { max: 3358 }] },
+    rules: { 'max-lines': ['error', { max: 3248 }] },
   },
   {
     files: ['src/datasource/datasource.service.ts'],

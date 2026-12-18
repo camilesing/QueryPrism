@@ -2421,20 +2421,9 @@ export class ChatService {
     return chat;
   }
 
-  async rename(id: number, title: string): Promise<Chat> {
-    const oid = this.currentOid();
-    const existing = await this.prisma.chat.findFirst({
-      where: this.ownedChatWhere(id, oid),
-    });
-    if (!existing)
-      throw new NotFoundException(tr('chat.chat_not_found', { id }));
-    return this.prisma.chat.update({ where: { id }, data: { title } });
-  }
-
-  /** Contract rename: the frontend renames `brief`
-   *  (the exposed display field), so this updates BOTH `brief` + the internal
-   *  `title` to keep them in sync. Distinct from `rename` (which the Phase 5b
-   *  spec pins to `data: { title }` exactly) so that contract stays green. */
+  /** Contract rename: the frontend renames `brief` (the exposed display
+   *  field), so this updates BOTH `brief` + the internal `title` to keep them
+   *  in sync. */
   async renameBrief(id: number, brief: string): Promise<Chat> {
     const oid = this.currentOid();
     const existing = await this.prisma.chat.findFirst({
@@ -2478,29 +2467,6 @@ export class ChatService {
     return toQueryPrismDataShape(qr);
   }
 
-  /** Re-run the record's SQL against the live DB (fresh rows), returning the
-   *  same wire shape (no `sql` field, unlike exec_sql). The stored SQL was
-   *  safety-validated at first run; re-running
-   *  it is acceptable. */
-  async getRecordDataLive(
-    chatId: number,
-    rid: number,
-  ): Promise<QueryPrismDataShape> {
-    const record = await this.requireRecord(chatId, rid);
-    if (!record.sql) {
-      throw new BadRequestException(tr('chat.record_no_sql'));
-    }
-    const chat = await this.requireChat(chatId);
-    if (chat.datasourceId == null) {
-      throw new BadRequestException(tr('chat.chat_no_datasource'));
-    }
-    const qr = await this.datasourceService.execSql(
-      chat.datasourceId,
-      record.sql,
-    );
-    return toQueryPrismDataShape(qr);
-  }
-
   /** Combined record snapshot for the MCP non-streaming path. The
    *  9c SSE contract no longer inlines query rows or chartType in the stream
    *  (sql-data carries only `{content:'execute-success'}`; chart carries only
@@ -2541,49 +2507,6 @@ export class ChatService {
   ): Promise<Record<string, unknown>[]> {
     const record = await this.requireRecord(chatId, rid);
     return toQueryPrismListShape(record.predictData);
-  }
-
-  /** Per-LLM-call logs for a record (the execution-details viewer). */
-  async getRecordLogs(
-    chatId: number,
-    rid: number,
-  ): Promise<
-    Array<{
-      id: number;
-      messages: unknown;
-      reasoningContent: string | null;
-      tokenUsage: unknown;
-      startedAt: Date;
-      endedAt: Date | null;
-    }>
-  > {
-    const oid = this.currentOid();
-    const record = await this.prisma.chatRecord.findFirst({
-      where: {
-        id: rid,
-        chatId,
-        oid,
-        OR: [{ createBy: this.currentUid() }, { createBy: null }],
-      },
-      // Exclude the background GENERATE_RECOMMENDED_QUESTIONS log from
-      // the user-visible step list.
-      include: {
-        logs: {
-          where: { operate: { not: 'GENERATE_RECOMMENDED_QUESTIONS' } },
-          orderBy: { startedAt: 'asc' },
-        },
-      },
-    });
-    if (!record)
-      throw new NotFoundException(tr('chat.record_not_found', { id: rid }));
-    return record.logs.map((l) => ({
-      id: l.id,
-      messages: l.messages,
-      reasoningContent: l.reasoningContent,
-      tokenUsage: l.tokenUsage,
-      startedAt: l.startedAt,
-      endedAt: l.endedAt,
-    }));
   }
 
   /** Aggregated token usage across all LLM calls for a record, in the
@@ -2867,26 +2790,6 @@ export class ChatService {
     return { questions };
   }
 
-  /** Recommended questions for a chat: the cached LLM guess (generated
-   *  fire-and-forget on the first successful question) + the datasource's
-   *  seeded DsRecommendedProblem rows. Pure cache read — never calls the LLM. */
-  async getRecommendQuestions(chatId: number): Promise<{
-    questions: string[];
-    recommended: Array<{ id: number; question: string }>;
-  }> {
-    const chat = await this.requireChat(chatId);
-    const questions = (chat.recommendedQuestion as string[] | null) ?? [];
-    let recommended: Array<{ id: number; question: string }> = [];
-    if (chat.datasourceId != null) {
-      recommended = await this.prisma.dsRecommendedProblem.findMany({
-        where: { datasourceId: chat.datasourceId },
-        orderBy: { createdAt: 'asc' },
-        select: { id: true, question: true },
-      });
-    }
-    return { questions, recommended };
-  }
-
   /** Export a record's query result to an .xlsx buffer. `rid` picks a specific
    *  record; omitted → the chat's latest record. Mirrors the admin export
    *  paths (export-only needs no LoadParam cast). */
@@ -3065,19 +2968,6 @@ export class ChatService {
   /** Chat lookup scoped to the workspace AND the current user. Legacy rows
    *  (createBy null) stay visible to the whole workspace. */
   private ownedChatWhere(id: number, oid: number): Prisma.ChatWhereInput {
-    return {
-      id,
-      oid,
-      OR: [{ createBy: this.currentUid() }, { createBy: null }],
-    };
-  }
-
-  /** Record lookup scoped to the owning chat + the current user (legacy null
-   *  rows remain visible within the workspace). */
-  private ownedRecordWhere(
-    id: number,
-    oid: number,
-  ): Prisma.ChatRecordWhereInput {
     return {
       id,
       oid,

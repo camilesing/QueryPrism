@@ -20,7 +20,7 @@
 //
 // The chat pipeline does NOT call these HTTP routes — it reads the
 // DsRecommendedProblem table directly via Prisma (chat.service.ts
-// getRecommendQuestions). This module is admin-UI-only at the HTTP layer.
+// generateAndCacheGuessQuestions). This module is admin-UI-only at the HTTP layer.
 import {
   Injectable,
   NotFoundException,

@@ -607,28 +607,6 @@ describe('ChatService Phase 11E §115(d) save_error_message + (e) GENERATE_RECOM
     });
   });
 
-  it('getRecordLogs → logs include excludes GENERATE_RECOMMENDED_QUESTIONS', async () => {
-    const m = makeService();
-    m.prisma.chatRecord.findFirst.mockResolvedValue({ id: 100, logs: [] });
-
-    await run(1, () => m.service.getRecordLogs(1, 100));
-
-    expect(m.prisma.chatRecord.findFirst).toHaveBeenCalledWith({
-      where: {
-        id: 100,
-        chatId: 1,
-        oid: 1,
-        OR: [{ createBy: 1 }, { createBy: null }],
-      },
-      include: {
-        logs: {
-          where: { operate: { not: 'GENERATE_RECOMMENDED_QUESTIONS' } },
-          orderBy: { startedAt: 'asc' },
-        },
-      },
-    });
-  });
-
   it('getWithData → records.logs include excludes GENERATE_RECOMMENDED_QUESTIONS', async () => {
     const m = makeService();
     m.prisma.chat.findFirst.mockResolvedValue({ id: 1 });
