@@ -406,6 +406,9 @@ describe('ChatService Phase 11E §115(d) save_error_message + (e) GENERATE_RECOM
       where: { id: 100 },
       data: { finish: true, error: 'LLM down' },
     });
+    // Both writes share ONE transaction — no half-applied state.
+    expect(m.prisma.$transaction).toHaveBeenCalledTimes(1);
+    expect(m.prisma.$transaction.mock.calls[0][0]).toHaveLength(2);
   });
 
   it('success path → chatLog.updateMany NOT called (error=null guard)', async () => {

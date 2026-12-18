@@ -3305,28 +3305,27 @@ export class ChatService {
     recordId: number,
     error: string | null,
   ): Promise<void> {
-    // On a record-level crash (error ≠ null), bulk-mark every
-    // not-yet-finished ChatLog row for this record as errored + stamp endedAt.
-    // The success path (error === null) skips this — every step's endLog
-    // already fired, so there are no dangling logs. The where:endedAt:null
-    // filter leaves already-ended rows untouched (triggerLogError'd rows
-    // already carry endedAt → excluded from the bulk-update).
-    if (error !== null) {
-      await this.markUnfinishedLogsErrored(recordId);
-    }
-    await this.prisma.chatRecord.update({
+    // Record-level crash (error ≠ null): bulk-mark every not-yet-finished
+    // ChatLog row of this record errored + endedAt. The success path skips
+    // it — every step's endLog already fired; endedAt:null leaves the
+    // triggerLogError'd rows untouched. ONE transaction for both writes: a
+    // crash between them used to leave the logs errored while the record
+    // still read finish:false.
+    const finish = this.prisma.chatRecord.update({
       where: { id: recordId },
       data: { finish: true, error },
     });
+    const writes =
+      error === null
+        ? [finish]
+        : [this.unfinishedLogsErrored(recordId), finish];
+    await this.prisma.$transaction(writes);
   }
 
-  /** Bulk-mark every not-yet-finished ChatLog row for a record as
-   *  errored + stamp endedAt. The record-level crash safety net — catches any
-   *  log that started but never got an endLog/triggerLogError (e.g. a step
-   *  that threw before its catch fired): rows with a null endedAt get
-   *  error=true + endedAt=now in one bulk update. */
-  private async markUnfinishedLogsErrored(recordId: number): Promise<void> {
-    await this.prisma.chatLog.updateMany({
+  /** Bulk-mark the record's not-yet-finished ChatLog rows errored + endedAt —
+   *  the crash safety net for logs that never got endLog/triggerLogError. */
+  private unfinishedLogsErrored(recordId: number) {
+    return this.prisma.chatLog.updateMany({
       where: { chatRecordId: recordId, endedAt: null },
       data: { error: true, endedAt: new Date() },
     });
