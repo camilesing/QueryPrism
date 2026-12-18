@@ -34,6 +34,7 @@ import { PrismaService } from '../database/prisma.service';
 import { DatasourceService } from '../datasource/datasource.service';
 import type { QueryResult } from '../datasource/db-connector/db-connector.interface';
 import { isNonRetryableSqlError } from '../datasource/sql-exec-error';
+import { NEWEST_RECORD, lastActivity } from './chat-activity';
 import { AiQuestionService } from '../llm/ai-question.service';
 import {
   GeneratorService,
@@ -2367,26 +2368,18 @@ export class ChatService {
   async findAll(limit?: number): Promise<Chat[]> {
     const oid = this.currentOid();
     const take = limit ?? this.config.get<number>('chat.chatLimit') ?? 20;
-    // e58d1822: order by the NEWEST record's create_time (coalesce → the
-    // chat's own create_time when it has no records) instead of updatedAt
-    // (which only moves on explicit chat.update). maintainChatLimit caps the
-    // per-workspace chat count, so fetch-all + JS sort is bounded work.
+    // Ordered by last activity (newest record's create_time, coalesced to the
+    // chat's own) instead of updatedAt — see chat-activity.ts. The per-user
+    // chat cap keeps fetch-all + JS sort bounded.
     const chats = await this.prisma.chat.findMany({
       where: {
         oid,
         OR: [{ createBy: this.currentUid() }, { createBy: null }],
       },
-      include: {
-        datasource: true,
-        records: { take: 1, orderBy: { createdAt: 'desc' } },
-      },
+      include: { datasource: true, records: NEWEST_RECORD },
     });
     return chats
-      .sort(
-        (a, b) =>
-          (b.records?.[0]?.createdAt ?? b.createdAt).getTime() -
-          (a.records?.[0]?.createdAt ?? a.createdAt).getTime(),
-      )
+      .sort((a, b) => lastActivity(b) - lastActivity(a))
       .slice(0, take);
   }
 
@@ -3335,19 +3328,19 @@ export class ChatService {
     const limit = this.config.get<number>('chat.chatLimit') ?? 20;
     const uid = this.currentUid();
     // Per-user cap (Chat.create_by scoping): legacy null-owner chats are
-    // excluded so this cleanup never deletes another user's conversation.
-    // The cap applies PER ORIGIN: an MCP integration (origin 1) runs as its
-    // creator — a workspace admin — and its traffic must never evict that
-    // admin's own page conversations (origin 0) or any other origin's.
+    // excluded, so this never deletes another user's conversation. PER
+    // ORIGIN: MCP traffic (origin 1) never evicts its creator's page chats.
     const where = { oid, createBy: uid, origin };
     const count = await this.prisma.chat.count({ where });
     if (count <= limit) return;
-    const surplus = await this.prisma.chat.findMany({
+    // Evict by last activity (the key findAll sorts by; see chat-activity.ts).
+    // Bounded: the cap keeps this set at about limit + 1 chats.
+    const chats = await this.prisma.chat.findMany({
       where,
-      orderBy: { updatedAt: 'asc' },
-      take: count - limit,
+      select: { id: true, createdAt: true, records: NEWEST_RECORD },
     });
-    const ids = surplus.map((c) => c.id);
+    chats.sort((a, b) => lastActivity(a) - lastActivity(b));
+    const ids = chats.slice(0, count - limit).map((c) => c.id);
     if (ids.length > 0) {
       await this.prisma.chat.deleteMany({ where: { id: { in: ids } } });
     }

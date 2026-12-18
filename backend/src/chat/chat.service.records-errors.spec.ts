@@ -120,7 +120,11 @@ describe('ChatService CRUD (oid-scoped)', () => {
           OR: [{ createBy: 1 }, { createBy: null }],
         },
         include: expect.objectContaining({
-          records: { take: 1, orderBy: { createdAt: 'desc' } },
+          records: {
+            select: { createdAt: true },
+            orderBy: { createdAt: 'desc' },
+            take: 1,
+          },
         }),
       }),
     );
@@ -536,14 +540,37 @@ describe('ChatService helpers (ALS guards, history rounds, chat cap, keyword sen
     // No saved chat.chatLimit row → default 20; 21 chats → 1 surplus.
     m.config.get.mockImplementation(() => undefined);
     m.prisma.chat.count.mockResolvedValue(21);
-    m.prisma.chat.findMany.mockResolvedValue([{ id: 99 }]);
+    const ts = (d: string) => new Date(d);
+    m.prisma.chat.findMany.mockResolvedValue([
+      // created first but active last → survives
+      {
+        id: 98,
+        createdAt: ts('2026-01-01'),
+        records: [{ createdAt: ts('2026-03-01') }],
+      },
+      // created later but idle since → evicted
+      {
+        id: 99,
+        createdAt: ts('2026-02-01'),
+        records: [{ createdAt: ts('2026-02-10') }],
+      },
+    ]);
 
     await run(1, () => m.service.start());
 
+    // Evicted by last activity (newest record createdAt — findAll's key),
+    // not by Chat.updatedAt (only moves on chat.update) or creation order.
     expect(m.prisma.chat.findMany).toHaveBeenCalledWith({
       where: { oid: 1, createBy: 1, origin: 0 },
-      orderBy: { updatedAt: 'asc' },
-      take: 1,
+      select: {
+        id: true,
+        createdAt: true,
+        records: {
+          select: { createdAt: true },
+          orderBy: { createdAt: 'desc' },
+          take: 1,
+        },
+      },
     });
     expect(m.prisma.chat.deleteMany).toHaveBeenCalledWith({
       where: { id: { in: [99] } },
@@ -560,18 +587,18 @@ describe('ChatService helpers (ALS guards, history rounds, chat cap, keyword sen
     m.prisma.chatRecord.create.mockResolvedValue({ id: 51 });
     m.config.get.mockImplementation(() => undefined);
     m.prisma.chat.count.mockResolvedValue(21);
-    m.prisma.chat.findMany.mockResolvedValue([{ id: 99 }]);
+    m.prisma.chat.findMany.mockResolvedValue([
+      { id: 99, createdAt: new Date('2026-01-01'), records: [] },
+    ]);
 
     await run(1, () => m.service.start({ origin: 1 }));
 
     expect(m.prisma.chat.count).toHaveBeenCalledWith({
       where: { oid: 1, createBy: 1, origin: 1 },
     });
-    expect(m.prisma.chat.findMany).toHaveBeenCalledWith({
-      where: { oid: 1, createBy: 1, origin: 1 },
-      orderBy: { updatedAt: 'asc' },
-      take: 1,
-    });
+    expect(m.prisma.chat.findMany).toHaveBeenCalledWith(
+      expect.objectContaining({ where: { oid: 1, createBy: 1, origin: 1 } }),
+    );
   });
 
   it('maintainChatLimit skips the delete when the surplus query comes back empty', async () => {
