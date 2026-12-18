@@ -276,6 +276,17 @@ describe('ChatController', () => {
     expect(service.getRecentQuestions).toHaveBeenCalledWith(5);
   });
 
+  it('recentQuestions treats a non-numeric dsid as omitted (workspace-wide)', async () => {
+    service.getRecentQuestions.mockResolvedValue([]);
+    for (const bad of ['undefined', 'null', 'abc', '0', '-3', '1.5']) {
+      await controller.recentQuestions(bad);
+    }
+    expect(service.getRecentQuestions).toHaveBeenCalledTimes(6);
+    for (const call of service.getRecentQuestions.mock.calls) {
+      expect(call[0]).toBeUndefined();
+    }
+  });
+
   it('findOne maps with withData:false and falls back to chat.dsType', async () => {
     const chat = mkChat({ datasource: undefined });
     const record = mkRecord({ chart: { type: 'column-chart' } as never });

@@ -80,7 +80,13 @@ export class ChatController {
   // captured as :id.
   @Get('recent_questions/:dsid')
   recentQuestions(@Param('dsid') dsid: string) {
-    return this.chatService.getRecentQuestions(+dsid);
+    // The client omits the datasource as the literal segment "undefined"
+    // (api/chat.ts recentQuestions()); +dsid made that NaN, which defeated
+    // the service's workspace-wide fallback and reached Prisma as Int NaN.
+    const id = Number(dsid);
+    return this.chatService.getRecentQuestions(
+      Number.isInteger(id) && id > 0 ? id : undefined,
+    );
   }
 
   @Get(':id')
