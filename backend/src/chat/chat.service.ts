@@ -701,12 +701,11 @@ export class ChatService {
     }
   }
 
-  /** Generate a free-text analysis of an existing record's SQL result. The
-   *  analysis text is persisted in-place on the source ChatRecord(:rid) (no
-   *  new record). generate_analysis returns prose, so content deltas stream
-   *  live as `analysis-result{content}` and reasoning as `analysis-result{
-   *  reasoning_content}`; `analysis_finish{}` terminates. A missing chat/
-   *  record throws 404 pre-stream; later failures → error+analysis_finish. */
+  /** Generate a free-text analysis of an existing record's SQL result, persisted
+   *  in-place on the source ChatRecord(:rid) (no new record). generate_analysis
+   *  returns prose: content streams as `analysis-result{content}`, reasoning as
+   *  `analysis-result{reasoning_content}`; `analysis_finish{}` terminates. A
+   *  missing chat/record throws 404 pre-stream; later failures → error+finish. */
   async *runAnalysis(
     chatId: number,
     rid: number,
@@ -796,11 +795,13 @@ export class ChatService {
       if (consistency.flagged) {
         yield consistencyInfo(msgs.analysisNumbersFlagged, consistency);
       }
+      // error: null: an earlier failed run must not keep the record flagged.
       await this.prisma.chatRecord.update({
         where: { id: rid },
         data: {
           analysis: analysis.analysis,
           analysisCheck: toDetailJson(consistency),
+          error: null,
         },
       });
       yield { type: 'analysis_finish', data: {} };
@@ -919,10 +920,9 @@ export class ChatService {
           predictContent: predict.predict,
           predictCheck: toDetailJson(consistency),
           predictData: predict.predictData as Prisma.InputJsonValue,
+          error: null,
         },
       });
-      // The parsed predict payload is persisted; the frontend GETs it via
-      // /chat/record/:rid/predict_data on receipt of predict-success.
       yield { type: 'predict-success', data: {} };
       yield { type: 'predict_finish', data: {} };
       this.audit

@@ -36,6 +36,7 @@ describe('ChatService Phase 5b (analysis / predict / quick-cmd / reads)', () => 
         analysis: '这是分析',
         // persisted next to the text: nothing to check (no figure in it)
         analysisCheck: expect.objectContaining({ flagged: false, reasons: [] }),
+        error: null, // a failed earlier run must not keep the record flagged
       },
     });
     expect(m.prisma.chatLog.create).toHaveBeenCalledTimes(1);
@@ -104,6 +105,7 @@ describe('ChatService Phase 5b (analysis / predict / quick-cmd / reads)', () => 
           flagged: true,
           reasons: ['headline_mismatch'],
         }),
+        error: null,
       },
     });
     // rewrite_once is OFF by default: exactly one generate_analysis call
@@ -133,6 +135,7 @@ describe('ChatService Phase 5b (analysis / predict / quick-cmd / reads)', () => 
             flagged: false,
             matched: { by: 'cell', value: 12500.5 },
           }),
+          error: null,
         },
       }),
     );
@@ -168,6 +171,7 @@ describe('ChatService Phase 5b (analysis / predict / quick-cmd / reads)', () => 
           flagged: false,
         }),
         predictData: [{ label: 'x', value: 1 }],
+        error: null,
       },
     });
     expect(m.prisma.chatLog.create).toHaveBeenCalledTimes(1);
@@ -802,6 +806,7 @@ describe('ChatService analysis / predict edges', () => {
         predictContent: '平稳',
         predictCheck: expect.objectContaining({ flagged: false }),
         predictData: [],
+        error: null,
       },
     });
   });
