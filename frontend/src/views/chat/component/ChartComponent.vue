@@ -90,6 +90,9 @@ const axis = computed(() => {
 let chartInstance: BaseChart | undefined
 
 function renderChart() {
+  // Re-rendering without destroying leaked the previous G2 instance and its
+  // canvas (label toggle, tick format and style-panel previews each add one).
+  destroyChart()
   chartInstance = getChartInstance(params.type, chartId.value)
   if (chartInstance) {
     chartInstance.showLabel = params.showLabel
