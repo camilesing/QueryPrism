@@ -137,7 +137,9 @@ export default tseslint.config(
       ],
     },
   },
-  {
+  // One brace group for every depth: `../x` only matched files directly under
+  // common/, so common/dtos/* reached business modules through `../../x`.
+  ...['../', '../../'].map((up) => ({
     files: ['src/common/**/*.ts'],
     rules: {
       'no-restricted-imports': [
@@ -146,13 +148,13 @@ export default tseslint.config(
           patterns: [
             {
               group: [
-                '../{chat,datasource,llm,permission,semantic,mcp,meta,regression,quota,user,workspace,audit,ai-model,apikey,appearance,assistant,chart,custom-prompt,dashboard,database,embedded,embedding,parameter,recommended-problem,system-variable,vector}',
-                '../{chat,datasource,llm,permission,semantic,mcp,meta,regression,quota,user,workspace,audit,ai-model,apikey,appearance,assistant,chart,custom-prompt,dashboard,database,embedded,embedding,parameter,recommended-problem,system-variable,vector}/*',
+                `${up}{auth,chat,datasource,llm,permission,semantic,mcp,meta,regression,quota,metadata-sync,user,workspace,audit,ai-model,apikey,appearance,assistant,chart,custom-prompt,dashboard,database,embedded,embedding,parameter,recommended-problem,skill,system-variable,vector}`,
+                `${up}{auth,chat,datasource,llm,permission,semantic,mcp,meta,regression,quota,metadata-sync,user,workspace,audit,ai-model,apikey,appearance,assistant,chart,custom-prompt,dashboard,database,embedded,embedding,parameter,recommended-problem,skill,system-variable,vector}/*`,
               ],
             },
           ],
         },
       ],
     },
-  },
+  })),
 );

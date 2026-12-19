@@ -17,7 +17,7 @@ import {
   type SyncHttpMethod,
   type SyncKind,
   type SyncTarget,
-} from '../../metadata-sync/metadata-sync-policy';
+} from '../constants/governed-vocab';
 
 /** Body for POST/PUT `/system/metadata-sync` (MetaDataImprove M5). `id` is
  *  present on update. `auth` is write-only: the service AES-encrypts it and

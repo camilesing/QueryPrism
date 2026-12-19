@@ -27,17 +27,17 @@ import { pickEffectiveRow } from './semantic-policy';
 
 // ---- kind discriminators ----------------------------------------------
 
-export const METRIC_KINDS = [
-  'atomic',
-  'modifier',
-  'period',
-  'derived',
-  'composite',
-] as const;
-export type MetricKind = (typeof METRIC_KINDS)[number];
-
-export const STANDARD_KINDS = ['unit', 'naming'] as const;
-export type StandardKind = (typeof STANDARD_KINDS)[number];
+// The vocabularies live in common/constants (the DTOs validate against them
+// without importing this business module); re-exported here for callers.
+export {
+  METRIC_KINDS,
+  STANDARD_KINDS,
+} from '../common/constants/governed-vocab';
+import type { MetricKind } from '../common/constants/governed-vocab';
+export type {
+  MetricKind,
+  StandardKind,
+} from '../common/constants/governed-vocab';
 
 export const METRIC_AGGREGATIONS = [
   'SUM',
@@ -82,12 +82,10 @@ export const PERIOD_ANCHORS = [
 ] as const;
 export type PeriodAnchor = (typeof PERIOD_ANCHORS)[number];
 
-export const UNIT_CATEGORIES = ['currency', 'count', 'time', 'other'] as const;
-export const NAMING_CATEGORIES = [
-  'business_noun',
-  'table_root',
-  'field_root',
-] as const;
+export {
+  NAMING_CATEGORIES,
+  UNIT_CATEGORIES,
+} from '../common/constants/governed-vocab';
 
 // ---- definition shapes (strict parse targets of the Json column) --------
 

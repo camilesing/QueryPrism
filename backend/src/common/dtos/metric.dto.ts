@@ -15,7 +15,7 @@ import {
   NAMING_CATEGORIES,
   STANDARD_KINDS,
   UNIT_CATEGORIES,
-} from '../../semantic/metric-policy';
+} from '../constants/governed-vocab';
 
 /** Body for `PUT /system/metric` (MetaDataImprove M4). Per-kind definition
  *  presence (aggregation for atomics, expression for composites, ...) is

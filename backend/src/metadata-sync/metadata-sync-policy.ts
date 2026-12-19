@@ -4,14 +4,20 @@
 
 import { CronTime } from 'cron';
 
-export const SYNC_KINDS = ['HTTP_API', 'MCP'] as const;
-export type SyncKind = (typeof SYNC_KINDS)[number];
-
-export const SYNC_TARGETS = ['semantic', 'metric', 'standard'] as const;
-export type SyncTarget = (typeof SYNC_TARGETS)[number];
-
-export const SYNC_HTTP_METHODS = ['GET', 'POST'] as const;
-export type SyncHttpMethod = (typeof SYNC_HTTP_METHODS)[number];
+// The vocabularies live in common/constants (the DTO validates against them
+// without importing this business module); re-exported here for callers.
+import type { SyncAuth } from '../common/constants/governed-vocab';
+export {
+  SYNC_KINDS,
+  SYNC_TARGETS,
+  SYNC_HTTP_METHODS,
+} from '../common/constants/governed-vocab';
+export type {
+  SyncAuth,
+  SyncHttpMethod,
+  SyncKind,
+  SyncTarget,
+} from '../common/constants/governed-vocab';
 
 /** Same batch ceiling as the /meta/* push endpoints. */
 export const SYNC_MAX_ROWS = 5000;
@@ -19,13 +25,6 @@ export const SYNC_MAX_ROWS = 5000;
 export const SYNC_MAX_FAILURES = 50;
 /** One pull must finish within this window. */
 export const SYNC_TIMEOUT_MS = 30_000;
-
-export interface SyncAuth {
-  /** Extra request headers, e.g. X-API-Key. */
-  headers?: Record<string, string>;
-  /** Convenience: sent as Authorization: Bearer <token>. */
-  token?: string;
-}
 
 /** Only http(s) endpoints are allowed (admin-configured; no file/other).
  *  Loopback/private hosts stay allowed on purpose — internal APIs are a
