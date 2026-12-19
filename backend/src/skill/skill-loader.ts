@@ -28,7 +28,7 @@
 // its description and token files; the brief is text only (no images); the
 // license is sniffed from the LICENSE file's first lines, not verified.
 
-import { readdirSync, readFileSync, statSync } from 'node:fs';
+import { lstatSync, readdirSync, readFileSync } from 'node:fs';
 import { basename, dirname, extname, join, resolve } from 'node:path';
 import { parse as parseYaml } from 'yaml';
 
@@ -219,9 +219,12 @@ export function sniffLicense(text: string | undefined): SkillLicense {
 
 // --- scanning ---------------------------------------------------------------
 
+// lstat, never stat: a symlink shipped inside a SKILL_ROOTS directory must not
+// make the loader walk or read files outside the configured root.
 function isDirectory(path: string): boolean {
   try {
-    return statSync(path).isDirectory();
+    const st = lstatSync(path);
+    return st.isDirectory() && !st.isSymbolicLink();
   } catch {
     return false;
   }
@@ -229,7 +232,8 @@ function isDirectory(path: string): boolean {
 
 function isFile(path: string): boolean {
   try {
-    return statSync(path).isFile();
+    const st = lstatSync(path);
+    return st.isFile() && !st.isSymbolicLink();
   } catch {
     return false;
   }
@@ -271,7 +275,9 @@ function indexResources(
       }
       let size: number;
       try {
-        size = statSync(full).size;
+        const st = lstatSync(full);
+        if (st.isSymbolicLink()) continue; // never count or read through a link
+        size = st.size;
       } catch {
         continue;
       }
@@ -414,12 +420,15 @@ function sectionRank(heading: string): number {
   return 2;
 }
 
-/** The brief's per-item character cap, with an explicit truncation mark. */
+/** The brief's per-item character cap, with an explicit truncation mark. A
+ *  non-finite or negative budget is clamped to 0 (a negative max used to
+ *  slice characters off the END of the text instead of truncating). */
 function cap(text: string, max: number): { text: string; cut: boolean } {
   const t = text.trim();
-  if (t.length <= max) return { text: t, cut: false };
+  const limit = Number.isFinite(max) ? Math.max(0, Math.floor(max)) : 0;
+  if (t.length <= limit) return { text: t, cut: false };
   return {
-    text: t.slice(0, max).replace(/\s+\S*$/, '') + '\n…[truncated]',
+    text: t.slice(0, limit).replace(/\s+\S*$/, '') + '\n…[truncated]',
     cut: true,
   };
 }
