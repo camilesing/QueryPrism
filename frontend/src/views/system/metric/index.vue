@@ -92,12 +92,21 @@ const namingCategoryOptions = ['business_noun', 'table_root', 'field_root'].map(
 
 const dsName = (id: number) => datasources.value.find((d) => d.id === id)?.name ?? `#${id}`
 
+// Only the latest request may paint: a fast tab or naming/unit switch used
+// to leave rows of another kind on screen, and editing such a row upserted
+// it with the wrong kind.
+let searchSeq = 0
 function search(page = 1) {
   loading.value = true
+  const seq = ++searchSeq
   const done = (res: { data: typeof rows.value; current_page: number; total_count: number }) => {
+    if (seq !== searchSeq) return
     rows.value = res.data ?? []
     pageInfo.currentPage = res.current_page
     pageInfo.total = res.total_count
+  }
+  const settled = () => {
+    if (seq === searchSeq) loading.value = false
   }
   if (activeTab.value === 'standard') {
     standardApi
@@ -106,7 +115,7 @@ function search(page = 1) {
         keyword: keyword.value || undefined,
       })
       .then(done)
-      .finally(() => (loading.value = false))
+      .finally(settled)
     return
   }
   metricApi
@@ -116,7 +125,7 @@ function search(page = 1) {
       keyword: keyword.value || undefined,
     })
     .then(done)
-    .finally(() => (loading.value = false))
+    .finally(settled)
 }
 
 function switchTab(tab: string | number) {
