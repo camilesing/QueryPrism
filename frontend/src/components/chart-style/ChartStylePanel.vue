@@ -97,6 +97,7 @@ watch(
   () => props.modelValue,
   (open) => {
     if (!open) return
+    session++
     draft.type = props.chart.type
     draft.title = props.chart.title
     draft.style = props.chart.style
@@ -108,8 +109,14 @@ watch(
   }
 )
 
-/** A manual edit previews at once and is written when the panel closes. */
+/** A manual edit previews at once and is written when the panel closes. A
+ *  result that lands AFTER the drawer closed (a slow resolve/generate) has
+ *  no close event left to persist it, so it is written directly. */
 function touch() {
+  if (!props.modelValue) {
+    emit('persist', snapshot())
+    return
+  }
   dirty = true
   emit('preview', snapshot())
 }
@@ -170,6 +177,10 @@ function setFollowTheme(follow: boolean) {
   if (follow && resolvedStyles.value?.[draft.type]) applyResolvedFor(draft.type)
 }
 
+/** Bumped on every open: an async theme result belongs to the session it
+ *  started in — one that lands after a reopen must not land on the new draft. */
+let session = 0
+
 /** Adopt a theme outcome: tokens, name, advisory contrast codes, and the
  *  chart style it resolves to for the draft's type — the draft follows it. */
 function adoptTheme(outcome: ThemeOutcome, keepName = false) {
@@ -191,6 +202,7 @@ function applyResolvedFor(type: ChartStyleType) {
 async function generateTheme(text?: string) {
   const prompt = (text ?? instruction.value).trim()
   if (!prompt || themeGenerating.value) return
+  const started = session
   themeGenerating.value = true
   try {
     const outcome = await styleThemeApi.generate({
@@ -198,6 +210,7 @@ async function generateTheme(text?: string) {
       // a follow-up request refines the draft instead of starting over
       base_theme: draftTheme.value ?? undefined,
     })
+    if (started !== session) return
     adoptTheme(outcome)
     instruction.value = ''
   } catch (e) {
@@ -224,10 +237,12 @@ function setToken(prop: ThemeProp, value: unknown) {
   if (!draftTheme.value) return
   draftTheme.value = setThemeValue(draftTheme.value, prop.path, value)
   if (resolveTimer) clearTimeout(resolveTimer)
+  const started = session
   resolveTimer = setTimeout(async () => {
     if (!draftTheme.value) return
     try {
       const outcome = await styleThemeApi.resolve(draftTheme.value)
+      if (started !== session) return
       adoptTheme({ ...outcome, name: themeName.value }, true)
     } catch (e) {
       console.error('theme resolve failed', e)
