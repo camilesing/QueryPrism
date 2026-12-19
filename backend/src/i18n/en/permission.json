@@ -3,5 +3,12 @@
   "group_not_found": "Permission group #{{id}} not found",
   "item_invalid_structure": "Permission item #{{n}} has an invalid expression structure",
   "item_missing_items": "Permission item #{{n}} is missing items",
-  "item_unknown_operator": "Permission item #{{n}} contains an unknown condition operator"
+  "item_unknown_operator": "Permission item #{{n}} contains an unknown condition operator",
+  "item_invalid_json": "Permission item #{{n}} expression is not valid JSON",
+  "item_invalid_logic": "Permission item #{{n}} logic must be AND or OR",
+  "item_missing_variable_id": "Permission item #{{n}} variable condition lacks a valid variable_id",
+  "item_bad_between": "Permission item #{{n}} between condition needs exactly two operands",
+  "item_empty_enum": "Permission item #{{n}} enum condition lacks a value",
+  "item_ds_not_in_workspace": "A permission item references a datasource outside this workspace",
+  "item_table_not_in_workspace": "A permission item references a table outside this workspace"
 }

@@ -3,5 +3,12 @@
   "group_not_found": "权限组 #{{id}} 不存在",
   "item_invalid_structure": "权限项 #{{n}} 的表达式结构不合法",
   "item_missing_items": "权限项 #{{n}} 的表达式缺少 items",
-  "item_unknown_operator": "权限项 #{{n}} 含未知条件运算符"
+  "item_unknown_operator": "权限项 #{{n}} 含未知条件运算符",
+  "item_invalid_json": "权限项 #{{n}} 的表达式不是合法 JSON",
+  "item_invalid_logic": "权限项 #{{n}} 的逻辑运算符必须是 AND 或 OR",
+  "item_missing_variable_id": "权限项 #{{n}} 的变量条件缺少有效的 variable_id",
+  "item_bad_between": "权限项 #{{n}} 的 between 条件需要恰好两个操作数",
+  "item_empty_enum": "权限项 #{{n}} 的枚举条件缺少取值",
+  "item_ds_not_in_workspace": "权限项引用的数据源不存在或不属于当前工作空间",
+  "item_table_not_in_workspace": "权限项引用的表不存在或不属于当前工作空间"
 }

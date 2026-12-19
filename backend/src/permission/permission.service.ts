@@ -170,7 +170,7 @@ export class PermissionService {
       parsed = JSON.parse(raw);
     } catch {
       throw new BadRequestException(
-        `权限项 #${index + 1} 的表达式不是合法 JSON`,
+        tr('permission.item_invalid_json', { n: index + 1 }),
       );
     }
     this.validateTreeNode(parsed, index);
@@ -190,7 +190,7 @@ export class PermissionService {
     const logic = typeof n.logic === 'string' ? n.logic.toUpperCase() : '';
     if (logic !== 'AND' && logic !== 'OR') {
       throw new BadRequestException(
-        `权限项 #${index + 1} 的逻辑运算符必须是 AND 或 OR`,
+        tr('permission.item_invalid_logic', { n: index + 1 }),
       );
     }
     if (!Array.isArray(n.items)) {
@@ -218,7 +218,7 @@ export class PermissionService {
         const variableId = Number(c.variable_id);
         if (!Number.isInteger(variableId) || variableId <= 0) {
           throw new BadRequestException(
-            `权限项 #${index + 1} 的变量条件缺少有效的 variable_id`,
+            tr('permission.item_missing_variable_id', { n: index + 1 }),
           );
         }
       }
@@ -235,7 +235,7 @@ export class PermissionService {
         const parts = valueStr.split(',');
         if (parts.length !== 2 || parts.some((p) => p.trim() === '')) {
           throw new BadRequestException(
-            `权限项 #${index + 1} 的 between 条件需要恰好两个操作数`,
+            tr('permission.item_bad_between', { n: index + 1 }),
           );
         }
       }
@@ -244,7 +244,7 @@ export class PermissionService {
         (!Array.isArray(c.enum_value) || c.enum_value.length === 0)
       ) {
         throw new BadRequestException(
-          `权限项 #${index + 1} 的枚举条件缺少取值`,
+          tr('permission.item_empty_enum', { n: index + 1 }),
         );
       }
     }
@@ -299,7 +299,7 @@ export class PermissionService {
       });
       if (found !== dsIds.length) {
         throw new BadRequestException(
-          '权限项引用的数据源不存在或不属于当前工作空间',
+          tr('permission.item_ds_not_in_workspace'),
         );
       }
     }
@@ -316,7 +316,7 @@ export class PermissionService {
       });
       if (found !== tableIds.length) {
         throw new BadRequestException(
-          '权限项引用的表不存在或不属于当前工作空间',
+          tr('permission.item_table_not_in_workspace'),
         );
       }
     }
