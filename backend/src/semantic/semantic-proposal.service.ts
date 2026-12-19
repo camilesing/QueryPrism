@@ -77,9 +77,15 @@ export interface ProposalAcceptResult {
   failed: ProposalAcceptFailure[];
 }
 
+/** Text of a sampled dimension value. null/undefined are NOT values: the
+ *  old String(null) turned a NULL cell into the enum member "null". */
 function valueText(v: unknown): string {
+  if (v === null || v === undefined) return '';
+  const value: unknown = v;
   const text =
-    typeof v === 'object' && v !== null ? JSON.stringify(v) : String(v);
+    typeof value === 'object' && value !== null
+      ? JSON.stringify(value)
+      : String(value);
   return text.trim();
 }
 
