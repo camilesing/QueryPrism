@@ -776,9 +776,10 @@ describe('UserService self-service (language/password)', () => {
       id: 5,
       password: await bcrypt.hash('OldPassw0rd!', 10),
     });
+    // Localized through auth.password_format_invalid (en or zh-CN).
     await expect(
       service.changeOwnPassword(makeCurrentUser(), 'OldPassw0rd!', 'weak'),
-    ).rejects.toThrow('密码格式错误');
+    ).rejects.toThrow(/password format|密码格式/i);
     expect(prisma.user.update).not.toHaveBeenCalled();
   });
 

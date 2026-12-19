@@ -444,9 +444,7 @@ export class UserService {
       throw new BadRequestException(tr('user.wrong_original_password'));
     }
     if (!PWD_REGEX.test(newPassword)) {
-      throw new BadRequestException(
-        '密码格式错误（8-20位，需包含大写字母、小写字母、数字和特殊字符）',
-      );
+      throw new BadRequestException(tr('auth.password_format_invalid'));
     }
     if (
       (await initialPwdDisabled(this.prisma)) &&
