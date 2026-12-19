@@ -111,6 +111,12 @@ const sendMessage = async () => {
 
     const controller: AbortController = new AbortController()
     const response = await chatApi.predict(currentRecord.predict_record_id, controller)
+    // Pre-stream failures (404 record, quota, 401) are plain-text non-2xx
+    // bodies — without this check they are read as a stream and discarded.
+    if (!response.ok) {
+      const text = await response.text().catch(() => '')
+      throw new Error(text || `HTTP ${response.status}`)
+    }
     const reader = response.body.getReader()
     const decoder = new TextDecoder('utf-8')
 
@@ -199,6 +205,8 @@ const sendMessage = async () => {
                 getChatPredictData(currentRecord.id)
                 emits('finish', currentRecord.id)
                 break
+              // predict_finish closes the stream; the record itself keeps its
+              // finish flag from the Q&A (a failed predict emits error instead)
               case 'predict_finish':
                 _loading.value = false
                 break
