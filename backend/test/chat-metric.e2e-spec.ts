@@ -72,6 +72,12 @@ describe('Chat metric definitions + naming rules (e2e)', () => {
   let capturedNamingRules: string | undefined;
   /** What the faked keyword extraction returns for a turn ('EMPTY' = none). */
   let extractedKeywords: string;
+  // Only this suite's rows are swept (per-case reset + afterEach): the codes
+  // are the ones its cases create, so other specs' metrics/standards survive.
+  const OWN_METRICS = { where: { code: { in: ['pay_amount', 'pay_7d'] } } };
+  const OWN_STANDARDS = {
+    where: { code: { in: ['annual_revenue', 'customer_master'] } },
+  };
 
   beforeEach(async () => {
     capturedTableIds = undefined;
@@ -169,8 +175,8 @@ describe('Chat metric definitions + naming rules (e2e)', () => {
     await app.init();
     prisma = app.get(PrismaService);
     token = await login(app);
-    await prisma.metricDef.deleteMany({});
-    await prisma.dataStandard.deleteMany({});
+    await prisma.metricDef.deleteMany(OWN_METRICS);
+    await prisma.dataStandard.deleteMany(OWN_STANDARDS);
     await prisma.systemVariable.deleteMany({
       where: {
         type: 'parameter',
@@ -182,8 +188,8 @@ describe('Chat metric definitions + naming rules (e2e)', () => {
   });
 
   afterEach(async () => {
-    await prisma.metricDef.deleteMany({}).catch(() => undefined);
-    await prisma.dataStandard.deleteMany({}).catch(() => undefined);
+    await prisma.metricDef.deleteMany(OWN_METRICS).catch(() => undefined);
+    await prisma.dataStandard.deleteMany(OWN_STANDARDS).catch(() => undefined);
     await prisma.systemVariable
       .deleteMany({
         where: {
