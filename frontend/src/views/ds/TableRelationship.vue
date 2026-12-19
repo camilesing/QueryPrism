@@ -393,6 +393,7 @@ const getTableData = () => {
   datasourceApi
     .relationGet(props.id)
     .then((data: any) => {
+      if (disposed) return
       // Re-reads (restore / datasource switch) must replace the rendered graph,
       // never append the new cells on top of the old ones.
       cells.value = []
@@ -405,6 +406,7 @@ const getTableData = () => {
         return
       }
       nextTick(() => {
+        if (disposed) return
         if (!graph) {
           initGraph()
         }
@@ -442,7 +444,11 @@ const reloadGraph = () => {
 onMounted(() => {
   getTableData()
 })
+/** Set on unmount: a relationGet/fieldList response that lands afterwards
+ *  must not mount an orphan graph nobody disposes. */
+let disposed = false
 onBeforeUnmount(() => {
+  disposed = true
   // Dispose releases the canvas and the document-level listeners X6 attaches;
   // dropping the reference alone leaked them on every visit of the editor.
   graph?.dispose()
@@ -488,6 +494,7 @@ const clickTable = (table: any) => {
   datasourceApi
     .fieldList(table.id)
     .then((res: AnyColumn) => {
+      if (disposed) return
       const node = {
         id: table.id,
         shape: 'er-rect',
@@ -511,6 +518,7 @@ const clickTable = (table: any) => {
       }
       nodeIds.value = [...nodeIds.value, table.id]
       nextTick(() => {
+        if (disposed) return
         addNode(node, table.x, table.y)
       })
       emits('getTableName', [...nodeIds.value])
