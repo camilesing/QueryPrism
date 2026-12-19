@@ -312,7 +312,17 @@ describe('AiModelService', () => {
         .mockResolvedValueOnce(mockRow()) // existence check
         .mockResolvedValueOnce(mockRow({ defaultModel: true })); // post-set fetch
       const row = await service.setDefault(1);
-      expect(prisma.$transaction).toHaveBeenCalled();
+      // BOTH writes travel in ONE array transaction (atomic flip)
+      expect(prisma.$transaction).toHaveBeenCalledTimes(1);
+      expect(prisma.$transaction.mock.calls[0][0]).toHaveLength(2);
+      expect(prisma.aiModel.updateMany).toHaveBeenCalledWith({
+        where: { defaultModel: true },
+        data: { defaultModel: false },
+      });
+      expect(prisma.aiModel.update).toHaveBeenCalledWith({
+        where: { id: 1 },
+        data: { defaultModel: true },
+      });
       expect(row.defaultModel).toBe(true);
     });
 
