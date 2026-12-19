@@ -158,9 +158,7 @@ export class DashboardService {
     if (!row)
       throw new NotFoundException(tr('dashboard.dashboard_not_found', { id }));
     if (!this.isOwned(row, uid)) {
-      throw new ForbiddenException(
-        'You do not have permission to access this resource',
-      );
+      throw new ForbiddenException(tr('dashboard.not_owned'));
     }
     const [creator, updater] = await Promise.all([
       row.createBy != null
@@ -354,11 +352,11 @@ export class DashboardService {
   async validateName(dto: DashboardCheckNameBody): Promise<boolean> {
     const { oid, uid } = this.currentUser();
     const opt = dto.opt;
-    if (!opt) throw new BadRequestException('opt is required');
+    if (!opt) throw new BadRequestException(tr('dashboard.opt_required'));
     const updateOpts = ['updateLeaf', 'updateFolder', 'rename'];
     const createOpts = ['newLeaf', 'newFolder'];
     if (!updateOpts.includes(opt) && !createOpts.includes(opt)) {
-      throw new BadRequestException(`Invalid opt value: ${opt}`);
+      throw new BadRequestException(tr('dashboard.opt_invalid', { opt }));
     }
     const where: Prisma.CoreDashboardWhereInput = {
       oid,
@@ -367,7 +365,7 @@ export class DashboardService {
     };
     if (updateOpts.includes(opt)) {
       if (dto.id == null || dto.id === '') {
-        throw new BadRequestException('id is required for update operation');
+        throw new BadRequestException(tr('dashboard.id_required_for_update'));
       }
       // P2-1: strict parse — Number('abc') is NaN, which Prisma rejects
       // with an opaque validation 500.
@@ -489,9 +487,7 @@ export class DashboardService {
     uid: number,
   ): void {
     if (!this.isOwned(row, uid)) {
-      throw new ForbiddenException(
-        `Resource with id ${row.id} not owned by the current user`,
-      );
+      throw new ForbiddenException(tr('dashboard.not_owned'));
     }
   }
 

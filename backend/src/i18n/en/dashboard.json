@@ -1,5 +1,9 @@
 {
   "dashboard_not_found": "Dashboard #{{id}} not found",
+  "not_owned": "You do not have permission to access this resource",
+  "opt_required": "opt is required",
+  "opt_invalid": "Invalid opt value: {{opt}}",
+  "id_required_for_update": "id is required for update operation",
   "delete_children_first": "Delete the child nodes first",
   "parent_not_found": "Parent node #{{id}} not found",
   "move_into_self": "A node cannot be moved into itself",

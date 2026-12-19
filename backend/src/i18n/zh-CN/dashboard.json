@@ -1,5 +1,9 @@
 {
   "dashboard_not_found": "仪表盘 #{{id}} 不存在",
+  "not_owned": "没有权限访问该资源",
+  "opt_required": "缺少 opt 参数",
+  "opt_invalid": "无效的 opt 值：{{opt}}",
+  "id_required_for_update": "更新操作需要 id",
   "delete_children_first": "请先删除子节点",
   "move_into_self": "不能将节点移动到自身",
   "move_into_descendant": "不能将节点移动到它的子节点中",
