@@ -145,6 +145,13 @@ const handleAddEmbedded = (val: any) => {
       delete dsForm[ele]
     }
   })
+  // Purge, then seed the defaults: Object.assign alone kept every extra
+  // key of a previously edited advanced app (logo/theme/welcome/float_icon)
+  // and persisted it into the new one.
+  const form = urlForm as Record<string, unknown>
+  Object.keys(form).forEach((key) => {
+    delete form[key]
+  })
   Object.assign(urlForm, cloneDeep(defaultUrlForm))
   currentEmbedded.type = val
   if (val === 0) {
