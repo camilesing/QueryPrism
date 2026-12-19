@@ -119,7 +119,7 @@ export class MysqlConnector implements DbConnector {
     assertSingleStatement(sql);
     let finalSql = sql;
     if (limit !== undefined) {
-      finalSql = appendLimit(sql, limit);
+      finalSql = appendLimit(sql, limit, 'mysql');
     }
     const { rows, fields } = await this.execute(finalSql);
     let columns = fields.map((f) => f.name);

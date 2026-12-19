@@ -14,15 +14,23 @@
 import { Parser } from 'node-sql-parser';
 
 const parser = new Parser();
-const ANY_LIMIT_RE = /\blimit\b/i;
+/** A LIMIT that ends the statement — the fallback for statements the parser
+ *  cannot read. Only this shape counts as an outer limit: a LIMIT buried in
+ *  a subquery must not suppress the append. */
+const TRAILING_LIMIT_RE =
+  /\blimit\s+\d+(?:\s*,\s*\d+)?(?:\s+offset\s+\d+)?\s*$/i;
 
 interface StatementAst {
   limit?: { value?: unknown[] } | null;
 }
 
-function topLevelLimit(sql: string): { value?: unknown[] } | null | undefined {
+function topLevelLimit(
+  sql: string,
+  engine: string,
+): { value?: unknown[] } | null | undefined {
   try {
-    const ast = parser.astify(sql);
+    const database = parserDatabase(engine);
+    const ast = parser.astify(sql, database ? { database } : undefined);
     const first = Array.isArray(ast) ? ast[0] : ast;
     return (first as StatementAst | undefined)?.limit;
   } catch {
@@ -32,10 +40,12 @@ function topLevelLimit(sql: string): { value?: unknown[] } | null | undefined {
 
 /** True when the OUTERMOST statement of `sql` already limits its row count.
  *  A subquery/CTE-only LIMIT returns false (the outer query is unbounded).
- *  Unparseable statements conservatively match a LIMIT anywhere. */
-export function hasTopLevelLimit(sql: string): boolean {
-  const limit = topLevelLimit(sql);
-  if (limit === undefined) return ANY_LIMIT_RE.test(sql);
+ *  The statement is parsed under the datasource's dialect: PG-only syntax
+ *  (`NULLS LAST`, `FILTER`) used to fail the default MySQL grammar and fall
+ *  back to matching a LIMIT anywhere, which re-opened the subquery hole. */
+export function hasTopLevelLimit(sql: string, engine = ''): boolean {
+  const limit = topLevelLimit(sql, engine);
+  if (limit === undefined) return TRAILING_LIMIT_RE.test(sql);
   return limit != null && Array.isArray(limit.value) && limit.value.length > 0;
 }
 
@@ -108,9 +118,10 @@ export function stripOuterLimit(sql: string, engine = ''): string {
   }
 }
 
-/** Append `LIMIT n` to the outermost statement unless it already limits rows. */
-export function appendLimit(sql: string, limit: number): string {
+/** Append `LIMIT n` to the outermost statement unless it already limits rows.
+ *  `engine` is the datasource type (pg/mysql/sqlite) for the dialect parse. */
+export function appendLimit(sql: string, limit: number, engine = ''): string {
   const stripped = stripTrailingSemicolon(sql);
-  if (hasTopLevelLimit(stripped)) return stripped;
+  if (hasTopLevelLimit(stripped, engine)) return stripped;
   return `${stripped} LIMIT ${limit}`;
 }

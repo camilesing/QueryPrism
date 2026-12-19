@@ -452,7 +452,7 @@ export class DatasourceService {
         max,
       );
     }
-    const finalSql = appendLimit(sql, max);
+    const finalSql = appendLimit(sql, max, datasource.type);
     const sqlHash = effectiveSqlHash(finalSql);
     const revision = await this.queryCache.currentRevision(oid);
     const hit = await this.queryCache.lookup(oid, id, sqlHash, revision);

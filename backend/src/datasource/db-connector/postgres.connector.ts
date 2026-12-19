@@ -137,7 +137,7 @@ ORDER BY a.attnum`;
     assertSingleStatement(sql);
     let finalSql = sql.trim();
     if (limit !== undefined) {
-      finalSql = appendLimit(finalSql, limit);
+      finalSql = appendLimit(finalSql, limit, 'postgresql');
     }
     const res = await this.pool.query<Record<string, unknown>>(finalSql);
     return this.buildResult(res);

@@ -144,7 +144,7 @@ export class SqliteConnector implements DbConnector {
 
     let finalSql = sql;
     if (limit !== undefined) {
-      finalSql = appendLimit(sql, limit);
+      finalSql = appendLimit(sql, limit, 'sqlite');
     }
 
     const stmt = this.conn().prepare(finalSql);

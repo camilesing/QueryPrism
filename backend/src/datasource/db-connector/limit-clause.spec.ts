@@ -71,6 +71,32 @@ describe('limit-clause', () => {
 // ─────────────── residual branch arms (coverage tail) ──────────────────────
 
 describe('limit-clause — residual arms (coverage tail)', () => {
+  it('parses under the datasource dialect: PG-only syntax keeps the subquery hole closed', () => {
+    // The default (MySQL) grammar fails on NULLS LAST / FILTER; that fallback
+    // used to match the inner LIMIT and leave the outer query unbounded.
+    const sql =
+      'SELECT * FROM (SELECT * FROM t ORDER BY ts DESC NULLS LAST LIMIT 50000) q';
+    expect(hasTopLevelLimit(sql, 'pg')).toBe(false);
+    expect(appendLimit(sql, 100, 'pg')).toMatch(/\) q LIMIT 100$/);
+    expect(
+      appendLimit(
+        'SELECT count(*) FILTER (WHERE ok) FROM t LIMIT 7',
+        100,
+        'pg',
+      ),
+    ).toMatch(/LIMIT 7$/);
+  });
+
+  it('an unmapped engine still answers from the default grammar', () => {
+    expect(
+      hasTopLevelLimit(
+        'SELECT * FROM (SELECT * FROM t LIMIT 50000) q',
+        'oracle',
+      ),
+    ).toBe(false);
+    expect(hasTopLevelLimit('SELECT a FROM t LIMIT 3', 'oracle')).toBe(true);
+  });
+
   it('hasTopLevelLimit inspects only the FIRST statement of a multi-statement AST', () => {
     // array AST: the LIMIT on the second statement is not the outer limit
     expect(hasTopLevelLimit('SELECT a FROM t; SELECT b FROM u LIMIT 3')).toBe(
