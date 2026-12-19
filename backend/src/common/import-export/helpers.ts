@@ -3,6 +3,7 @@
 // to drift); they now live here once. Pure functions + a prisma client param
 // (no DI) so both services and their specs reuse the same implementations.
 import type { PrismaService } from '../../database/prisma.service';
+import { parseStrictInt } from '../utils/parse-int';
 
 /** ExcelJS cell value → plain string. Handles richText arrays, formula
  *  results ({result: ...}), bare text/number/boolean cells; null-safe. */
@@ -96,10 +97,10 @@ export async function buildAdvancedAppNamesMap(
 ): Promise<Map<number, string>> {
   const ids = new Set<number>();
   for (const r of rows) {
-    if (r.advancedApplication != null && r.advancedApplication !== '') {
-      const n = Number(r.advancedApplication);
-      if (!Number.isNaN(n)) ids.add(n);
-    }
+    // Strict parse: a stored "1.5" used to put a float into id: { in: [...] }
+    // and fail every list/export of the workspace with a Prisma Int error.
+    const n = parseStrictInt(r.advancedApplication);
+    if (n !== null) ids.add(n);
   }
   if (ids.size === 0) return new Map();
   const found = await prisma.assistant.findMany({
