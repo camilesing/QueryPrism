@@ -868,12 +868,19 @@ function startMove(e: MouseEvent, item: CanvasItem, index: number) {
 
   // A plain click (select, text cursor, resize start) reaches mousedown too:
   // rendering the deep clone on every one of them cost a full html2canvas
-  // pass per click. Skip when there is nothing to render.
-  if (clonedSlot && clonedSlot.childElementCount > 0) {
-    html2canvas(clonedSlot).then((canvas) => {
-      img.src = canvas.toDataURL()
-      infoBox.value.cloneItem?.appendChild(img)
-    })
+  // pass per click. Skip when there is nothing to render, and skip resize
+  // starts (the ghost never moves). A rejected render (detached node, tainted
+  // canvas) leaves the clone without its snapshot instead of surfacing an
+  // unhandled rejection. Known limitation: a select/text-cursor click on a
+  // draggable item still renders one snapshot.
+  const resizing = className.includes('resizeHandle')
+  if (!resizing && clonedSlot && clonedSlot.childElementCount > 0) {
+    html2canvas(clonedSlot)
+      .then((canvas) => {
+        img.src = canvas.toDataURL()
+        infoBox.value.cloneItem?.appendChild(img)
+      })
+      .catch(() => undefined)
   }
 
   if (containerRef.value) {
