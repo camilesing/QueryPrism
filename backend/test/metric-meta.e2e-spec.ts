@@ -22,13 +22,23 @@ describe('Metric + standard ingestion (e2e)', () => {
   let apiKeyId: number | null = null;
   let accessKey = '';
   let secret = '';
+  // Codes this suite imports (JSON batches + the Excel workbook): the sweeps
+  // remove only those rows, so other specs' metrics/standards survive.
+  const OWN_METRICS = {
+    where: {
+      code: { in: ['api_pay_amount', 'api_personal_metric', 'excel_7d'] },
+    },
+  };
+  const OWN_STANDARDS = {
+    where: { code: { in: ['api_gmv', 'api_personal_std', 'excel_jian'] } },
+  };
 
   beforeAll(async () => {
     app = await bootstrapApp();
     prisma = app.get(PrismaService);
     token = await login(app);
-    await prisma.metricDef.deleteMany({});
-    await prisma.dataStandard.deleteMany({});
+    await prisma.metricDef.deleteMany(OWN_METRICS);
+    await prisma.dataStandard.deleteMany(OWN_STANDARDS);
 
     // Provision one API key for the admin (uid 1) — created + revealed via
     // the existing apikey admin surface.
@@ -53,8 +63,8 @@ describe('Metric + standard ingestion (e2e)', () => {
   });
 
   afterAll(async () => {
-    await prisma.metricDef.deleteMany({}).catch(() => undefined);
-    await prisma.dataStandard.deleteMany({}).catch(() => undefined);
+    await prisma.metricDef.deleteMany(OWN_METRICS).catch(() => undefined);
+    await prisma.dataStandard.deleteMany(OWN_STANDARDS).catch(() => undefined);
     if (apiKeyId != null) {
       await prisma.apiKey
         .delete({ where: { id: apiKeyId } })
@@ -215,22 +225,6 @@ describe('Metric + standard ingestion (e2e)', () => {
   });
 
   it('Excel export → import round-trips rows across sheets', async () => {
-    const exported = await request(app.getHttpServer())
-      .get('/api/v1/system/metric/export')
-      .set(TOKEN_HEADER, token)
-      .responseType('blob');
-    expect(exported.status).toBe(200);
-    expect(exported.headers['content-type']).toContain('spreadsheetml');
-    const exportedWb = new ExcelJS.Workbook();
-    const exportedBytes: unknown = exported.body;
-    await exportedWb.xlsx.load(exportedBytes as ExcelJS.Buffer);
-    expect(exportedWb.getWorksheet('time_periods')!.getRow(1).values).toContain(
-      'scope',
-    );
-    expect(
-      exportedWb.getWorksheet('data_standards')!.getRow(1).values,
-    ).toContain('scope');
-
     // Build a tiny import workbook (one metric sheet + the standards sheet).
     const wb = new ExcelJS.Workbook();
     const period = wb.addWorksheet('time_periods');
@@ -302,7 +296,25 @@ describe('Metric + standard ingestion (e2e)', () => {
     expect(unitRow?.term).toBe('件');
     expect(unitRow?.enabled).toBe(false);
 
-    // The exported workbook itself re-imports cleanly (round-trip shape).
+    // Export AFTER the import above: the workbook must re-import cleanly
+    // (round-trip shape) and now always holds this case's own rows, so the
+    // case does not depend on the sibling cases having run first.
+    const exported = await request(app.getHttpServer())
+      .get('/api/v1/system/metric/export')
+      .set(TOKEN_HEADER, token)
+      .responseType('blob');
+    expect(exported.status).toBe(200);
+    expect(exported.headers['content-type']).toContain('spreadsheetml');
+    const exportedWb = new ExcelJS.Workbook();
+    const exportedBytes: unknown = exported.body;
+    await exportedWb.xlsx.load(exportedBytes as ExcelJS.Buffer);
+    expect(exportedWb.getWorksheet('time_periods')!.getRow(1).values).toContain(
+      'scope',
+    );
+    expect(
+      exportedWb.getWorksheet('data_standards')!.getRow(1).values,
+    ).toContain('scope');
+
     const reupload = await request(app.getHttpServer())
       .post('/api/v1/system/metric/uploadExcel')
       .set(TOKEN_HEADER, token)
