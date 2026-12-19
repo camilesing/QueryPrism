@@ -120,6 +120,9 @@ const accepting = ref(false)
 const suggestions = ref<Row[]>([])
 const selected = ref<Row[]>([])
 const sampledRows = ref(0)
+/** The selection the current suggestions were generated for. */
+const genDs = ref<number>()
+const genTable = ref<string>()
 
 async function loadTables() {
   tables.value = []
@@ -142,6 +145,14 @@ watch(
   (value) => (selectedDs.value = value ?? undefined)
 )
 watch(selectedDs, loadTables, { immediate: true })
+// Suggestions belong to the datasource/table they were generated for: a
+// selection change invalidates them, otherwise Accept writes field semantics
+// of table A against table B.
+watch([selectedDs, tableName], () => {
+  suggestions.value = []
+  selected.value = []
+  sampledRows.value = 0
+})
 
 function kindTag(kind: string): 'primary' | 'success' | 'warning' {
   if (kind === 'role') return 'primary'
@@ -154,6 +165,8 @@ async function generate() {
   loading.value = true
   try {
     const result = await semanticApi.propose(selectedDs.value, tableName.value)
+    genDs.value = selectedDs.value
+    genTable.value = tableName.value
     suggestions.value = result.suggestions.map((s) => ({
       ...s,
       key: `${s.kind}:${s.field}`,
@@ -171,8 +184,8 @@ function onSelectionChange(rows: Row[]) {
 
 function toItem(row: Row): ProposalAcceptItem {
   const base = {
-    datasource_id: selectedDs.value as number,
-    table_name: tableName.value,
+    datasource_id: (genDs.value ?? selectedDs.value) as number,
+    table_name: genTable.value ?? tableName.value,
     field_name: row.field,
     kind: row.kind,
   }
