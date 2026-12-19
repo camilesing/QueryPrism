@@ -199,37 +199,46 @@ export class DashboardService {
       return viewInfo;
     }
     const view = viewInfo as Record<string, unknown>;
-    for (const item of Object.values(view)) {
-      if (item == null || typeof item !== 'object' || Array.isArray(item)) {
-        continue;
-      }
-      const chart = item as Record<string, unknown>;
-      const datasourceId = Number(chart.datasource);
-      const sql = chart.sql;
-      if (
-        !Number.isInteger(datasourceId) ||
-        typeof sql !== 'string' ||
-        sql.trim() === ''
-      ) {
-        continue;
-      }
-      try {
-        const result = await this.datasourceService.execSql(datasourceId, sql);
-        const data =
-          chart.data != null &&
-          typeof chart.data === 'object' &&
-          !Array.isArray(chart.data)
-            ? (chart.data as Record<string, unknown>)
-            : {};
-        data.data = toQueryPrismDataShape(result).data;
-        chart.data = data;
-        chart.status = 'success';
-        chart.message = '';
-      } catch (e) {
-        chart.status = 'failed';
-        chart.message = e instanceof Error ? e.message : String(e);
-      }
-    }
+    const charts = Object.values(view).filter(
+      (item): item is Record<string, unknown> =>
+        item != null && typeof item === 'object' && !Array.isArray(item),
+    );
+    // One business-DB round trip per chart: they are independent, so they run
+    // concurrently (a dashboard with N charts used to cost N sequential
+    // round trips on every load and on every public embed content read).
+    // Per-chart success/failure assignment is unchanged.
+    await Promise.all(
+      charts.map(async (chart) => {
+        const datasourceId = Number(chart.datasource);
+        const sql = chart.sql;
+        if (
+          !Number.isInteger(datasourceId) ||
+          typeof sql !== 'string' ||
+          sql.trim() === ''
+        ) {
+          return;
+        }
+        try {
+          const result = await this.datasourceService.execSql(
+            datasourceId,
+            sql,
+          );
+          const data =
+            chart.data != null &&
+            typeof chart.data === 'object' &&
+            !Array.isArray(chart.data)
+              ? (chart.data as Record<string, unknown>)
+              : {};
+          data.data = toQueryPrismDataShape(result).data;
+          chart.data = data;
+          chart.status = 'success';
+          chart.message = '';
+        } catch (e) {
+          chart.status = 'failed';
+          chart.message = e instanceof Error ? e.message : String(e);
+        }
+      }),
+    );
     return view as unknown as Prisma.JsonValue;
   }
 
