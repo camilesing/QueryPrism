@@ -157,15 +157,28 @@ function pct(ratio: number): string {
   return `${Math.round(ratio * 100)}%`;
 }
 
+/** Stable 32-bit FNV-1a of the raw name, base 36 — disambiguates column names
+ *  whose ASCII slug is empty (non-Latin scripts) without carrying vocabulary. */
+function fnv1a(text: string): string {
+  let hash = 0x811c9dc5;
+  for (const ch of text) {
+    hash ^= ch.codePointAt(0) ?? 0;
+    hash = Math.imul(hash, 0x01000193) >>> 0;
+  }
+  return hash.toString(36);
+}
+
 /** Metric `code` (a lower-case identifier) derived from the column name — the
- *  only name a suggestion ever produces; it carries no business vocabulary. */
+ *  only name a suggestion ever produces; it carries no business vocabulary.
+ *  Non-ASCII names all collapsed to `value_<agg>`, so bulk-accepting metric
+ *  suggestions overwrote earlier metrics; they now get a stable digest. */
 export function metricCode(field: string, aggregation: string): string {
   const base = field
     .toLowerCase()
     .replace(/[^a-z0-9_]+/g, '_')
     .replace(/^_+|_+$/g, '')
     .slice(0, 60);
-  return `${base || 'value'}_${aggregation.toLowerCase()}`;
+  return `${base || `col_${fnv1a(field)}`}_${aggregation.toLowerCase()}`;
 }
 
 function enumSuggestion(

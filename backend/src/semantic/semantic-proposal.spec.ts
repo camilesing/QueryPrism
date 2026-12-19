@@ -1,4 +1,5 @@
 import {
+  metricCode,
   profileColumns,
   suggestForField,
   type FieldProfile,
@@ -148,5 +149,19 @@ describe('suggestForField', () => {
     const [p] = profileColumns(['订单 amount'], [[1], [2], [3], [2], [1], [2]]);
     const [, metric] = suggestForField(p, opts);
     expect(metric.metric?.name).toBe('amount_sum');
+  });
+});
+
+describe('metricCode', () => {
+  it('keeps ASCII slugs and disambiguates non-ASCII column names', () => {
+    expect(metricCode('Pay Amount', 'SUM')).toBe('pay_amount_sum');
+    // Every non-ASCII name used to collapse to value_<agg> — bulk-accepting
+    // suggestions then overwrote earlier metrics.
+    const a = metricCode('支付金额', 'sum');
+    const b = metricCode('订单数量', 'sum');
+    expect(a).not.toBe(b);
+    expect(a).toMatch(/^col_[0-9a-z]+_sum$/);
+    // stable across calls
+    expect(metricCode('支付金额', 'sum')).toBe(a);
   });
 });
