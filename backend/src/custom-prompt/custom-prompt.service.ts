@@ -223,12 +223,25 @@ export class CustomPromptService {
         ? String(info.advanced_application)
         : null;
 
-    if (info.id) {
-      // Verify ownership (throws NotFound if the id isn't in this workspace).
-      await this.findOneOrFail(info.id);
-      return this.prisma.customPrompt.update({
-        where: { id: info.id },
+    try {
+      if (info.id) {
+        // Verify ownership (throws NotFound if the id isn't in this workspace).
+        await this.findOneOrFail(info.id);
+        return await this.prisma.customPrompt.update({
+          where: { id: info.id },
+          data: {
+            type,
+            name,
+            prompt,
+            specificDs,
+            datasourceIds: this.jsonIds(datasourceIds),
+            advancedApplication,
+          },
+        });
+      }
+      return await this.prisma.customPrompt.create({
         data: {
+          oid,
           type,
           name,
           prompt,
@@ -237,18 +250,16 @@ export class CustomPromptService {
           advancedApplication,
         },
       });
+    } catch (e) {
+      // @@unique([oid, type, name]): a duplicate name used to surface as a
+      // generic 500 from the Prisma error.
+      if ((e as { code?: string }).code === 'P2002') {
+        throw new BadRequestException(
+          tr('custom-prompt.name_exists', { name }),
+        );
+      }
+      throw e;
     }
-    return this.prisma.customPrompt.create({
-      data: {
-        oid,
-        type,
-        name,
-        prompt,
-        specificDs,
-        datasourceIds: this.jsonIds(datasourceIds),
-        advancedApplication,
-      },
-    });
   }
 
   /** DELETE /system/custom_prompt — batch delete by id. Body is a BARE ARRAY

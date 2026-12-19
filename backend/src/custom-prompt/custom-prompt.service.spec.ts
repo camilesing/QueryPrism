@@ -602,6 +602,24 @@ describe('CustomPromptService — extended', () => {
       ).toEqual([5, 7]);
     });
 
+    it('a duplicate name surfaces as a 400 (unique oid+type+name), not a Prisma 500', async () => {
+      prisma.customPrompt.create.mockRejectedValue(
+        Object.assign(new Error('Unique constraint failed'), { code: 'P2002' }),
+      );
+      await expect(
+        withUser(1, () =>
+          makeService(prisma).upsert({ type: 'GENERATE_SQL', name: 'dup' }),
+        ),
+      ).rejects.toMatchObject({ status: 400 });
+      // other database errors are not disguised
+      prisma.customPrompt.create.mockRejectedValue(new Error('boom'));
+      await expect(
+        withUser(1, () =>
+          makeService(prisma).upsert({ type: 'GENERATE_SQL', name: 'dup' }),
+        ),
+      ).rejects.toThrow('boom');
+    });
+
     it('create defaults: blank prompt → null, specific_ds omitted → false, no adv app → null, no ids → JsonNull', async () => {
       prisma.customPrompt.create.mockResolvedValue(
         cp({ id: 9, type: 'GENERATE_SQL' }),
