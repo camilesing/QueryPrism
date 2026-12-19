@@ -150,7 +150,15 @@ function adaptorChartInfoList(chatInfo: ChatInfo) {
           data: data,
           chart: {},
         }
-        const chartBaseInfo = JSON.parse(record.chart)
+        // A record with SQL but no usable chart must not abort the whole
+        // list with an unhandled parse error.
+        if (!record.chart) return
+        let chartBaseInfo: any
+        try {
+          chartBaseInfo = JSON.parse(record.chart)
+        } catch {
+          return
+        }
         if (chartBaseInfo) {
           let yAxis = []
           const axis = chartBaseInfo?.axis
