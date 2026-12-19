@@ -5,11 +5,14 @@ import icon_database from '@/assets/svg/menu/icon_database_filled.svg'
 import icon_form_outlined from '@/assets/svg/icon_form_outlined.svg'
 import icon_chat_outlined from '@/assets/svg/icon_new-chat_outlined.svg'
 import { computed, ref, unref } from 'vue'
-import { ClickOutside as vClickOutside } from 'element-plus-secondary'
+import { ClickOutside as vClickOutside, ElMessage } from 'element-plus-secondary'
+import { useI18n } from 'vue-i18n'
 import { dsTypeImg } from './js/ds-type'
 import edit from '@/assets/svg/icon_edit_outlined.svg'
 import icon_recommended_problem from '@/assets/svg/icon_recommended_problem.svg'
 import { datasourceApi } from '@/api/datasource.ts'
+
+const { t } = useI18n()
 
 const props = withDefaults(
   defineProps<{
@@ -62,7 +65,22 @@ const handleQuestion = () => {
     .then((res: any) => {
       if (res) {
         emits('question', props.id)
+      } else {
+        // the stored connection cannot be reached: say so instead of
+        // silently doing nothing
+        ElMessage({
+          message: t('datasource.connection_failed'),
+          type: 'error',
+          showClose: true,
+        })
       }
+    })
+    .catch((error: any) => {
+      ElMessage({
+        message: error?.message || t('datasource.connection_failed'),
+        type: 'error',
+        showClose: true,
+      })
     })
     .finally(() => {
       emits('endChecking')
