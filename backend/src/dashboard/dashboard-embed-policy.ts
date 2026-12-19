@@ -179,9 +179,22 @@ export class PasswordAttemptLimiter {
     return true;
   }
 
+  /** Drop every failure window that fully aged out without reaching the lock.
+   *  A link that sees 1..maxAttempts-1 wrong passwords and is then abandoned
+   *  (or deleted) kept its timestamps forever; the content limiter prunes on
+   *  every call, this one only on lock expiry. */
+  prune(now: number = Date.now()): void {
+    for (const [key, ats] of this.failures) {
+      if (ats.every((at) => now - at >= this.opts.windowMs)) {
+        this.failures.delete(key);
+      }
+    }
+  }
+
   /** Count one wrong password; the maxAttempts-th failure locks the key. */
   recordFailure(key: string, now: number = Date.now()): void {
     if (this.isLocked(key, now)) return;
+    this.prune(now);
     const recent = (this.failures.get(key) ?? []).filter(
       (at) => now - at < this.opts.windowMs,
     );

@@ -150,6 +150,12 @@ describe('dashboard-embed-policy', () => {
     expect(limiter.isLocked('other', t0 + 40)).toBe(false);
     // the lock expires
     expect(limiter.isLocked('k', t0 + 600)).toBe(false);
+    // a window that fully aged out without a lock is forgotten on the next
+    // failure of ANY key (no unbounded growth from abandoned links)
+    expect(limiter.size).toBe(0);
+    limiter.recordFailure('abandoned', t0);
+    limiter.recordFailure('other', t0 + 5000);
+    expect(limiter.size).toBe(1);
     // failures older than the window do not add up to a lock
     const slow = new PasswordAttemptLimiter({
       maxAttempts: 2,
