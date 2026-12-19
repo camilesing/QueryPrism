@@ -124,14 +124,18 @@ export class AuditService {
     query: AuditLogQuery,
   ): Promise<{ data: AuditLogSnake[]; total_count: number }> {
     const { where } = this.buildWhere(query);
+    // Clamp the page: pageNum=0/negative yielded a negative skip (Prisma
+    // validation error → 500); an unbounded pageSize is a full-table dump.
+    const pn = Math.max(1, Math.floor(pageNum) || 1);
+    const ps = Math.min(500, Math.max(1, Math.floor(pageSize) || 10));
     const [total, rows] = await this.prisma.$transaction(
       [
         this.prisma.systemLog.count({ where }),
         this.prisma.systemLog.findMany({
           where,
           orderBy: { createdAt: 'desc' },
-          skip: (pageNum - 1) * pageSize,
-          take: pageSize,
+          skip: (pn - 1) * ps,
+          take: ps,
           include: { resources: { select: { name: true } } },
         }),
       ],
