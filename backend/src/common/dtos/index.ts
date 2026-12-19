@@ -1,5 +1,4 @@
 export { CreateChatDto } from './create-chat.dto';
-export { CreateMessageDto } from './create-message.dto';
 export { StartChatDto } from './start-chat.dto';
 export { QuestionDto } from './question.dto';
 export { ClarifyAnswerDto } from './clarify-answer.dto';

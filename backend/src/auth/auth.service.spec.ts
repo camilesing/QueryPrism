@@ -27,7 +27,6 @@ import { PrismaService } from '../database/prisma.service';
 import { createPrismaMock } from '../testing/prisma-mock';
 import { AuthService } from './auth.service';
 import { DEFAULT_PWD } from '../user/user.service';
-import { decrypt } from '../common/utils/aes';
 
 // A complete-enough User row for the paths under test.
 const baseUser = {
@@ -294,32 +293,5 @@ describe('AuthService login failures + remaining helpers', () => {
 
   it('logout returns null (client-side discard)', () => {
     expect(service.logout()).toBeNull();
-  });
-
-  it('info returns the safe profile of an existing user', async () => {
-    prisma.user.findUnique.mockResolvedValue({ ...baseUser });
-    await expect(service.info(5)).resolves.toEqual({
-      id: 5,
-      account: 'demo',
-      email: null,
-      oid: 1,
-      status: 1,
-      language: 'zh-CN',
-    });
-  });
-
-  it('info rejects an unknown id', async () => {
-    prisma.user.findUnique.mockResolvedValue(null);
-    await expect(service.info(404)).rejects.toThrow('user.not_found');
-  });
-
-  it('hashPassword delegates to bcrypt hashSync', () => {
-    expect(service.hashPassword('x')).toBe('hashed-new-pwd');
-  });
-
-  it('encryptSecret returns an AES payload that decrypts back', () => {
-    const payload = service.encryptSecret('super-secret');
-    expect(payload.split(':')).toHaveLength(3);
-    expect(decrypt(payload, 'spec-aes-key')).toBe('super-secret');
   });
 });

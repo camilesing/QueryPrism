@@ -10,7 +10,6 @@ import { ConfigService } from '@nestjs/config';
 import * as bcrypt from 'bcryptjs';
 import { PrismaService } from '../database/prisma.service';
 import { tr } from '../common/i18n/translate';
-import { encrypt } from '../common/utils/aes';
 import { PWD_REGEX, initialPwdDisabled } from './password-policy';
 import { DEFAULT_PWD } from '../user/user.service';
 
@@ -156,27 +155,5 @@ export class AuthService {
    *  used as window.location.href, breaking for local (non-SSO) users. */
   logout(): null {
     return null;
-  }
-
-  /** Fetch the current user's safe profile (for /auth/info). */
-  async info(userId: number): Promise<SafeUser> {
-    const user = await this.prisma.user.findUnique({ where: { id: userId } });
-    if (!user) {
-      throw new UnauthorizedException(tr('user.not_found'));
-    }
-    return toSafeUser(user);
-  }
-
-  /** Hash a plaintext password (used by user module create/update/reset). */
-  hashPassword(plain: string): string {
-    return bcrypt.hashSync(plain, 10);
-  }
-
-  /**
-   * Sanity helper for API keys / secrets used by MCP-style access keys.
-   * Returns the AES-encrypted secret (mirrors ai_model.api_key handling).
-   */
-  encryptSecret(plain: string): string {
-    return encrypt(plain, this.config.get<string>('aes.key')!);
   }
 }

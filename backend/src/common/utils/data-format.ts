@@ -99,35 +99,3 @@ export function convertLargeNumbersInObjectArray(
     return out;
   });
 }
-
-/** Normalize an arbitrary column name into a safe field key for charts. */
-export function normalizeColumnKey(key: string): string {
-  let normalized = String(key)
-    .trim()
-    .replace(/[^a-zA-Z0-9_]/g, '_');
-  if (/^[0-9]/.test(normalized)) {
-    normalized = `_${normalized}`;
-  }
-  return normalized || '_';
-}
-
-/** Format a number for display with thousands separators. */
-export function formatNumber(value: number, fractionDigits = 2): string {
-  if (value === null || value === undefined || !Number.isFinite(value)) {
-    return String(value);
-  }
-  return value.toLocaleString('en-US', {
-    minimumFractionDigits: 0,
-    maximumFractionDigits: fractionDigits,
-  });
-}
-
-/** True when a value represents an empty result set / blank cell. */
-export function isBlank(value: unknown): boolean {
-  return (
-    value === null ||
-    value === undefined ||
-    value === '' ||
-    (Array.isArray(value) && value.length === 0)
-  );
-}
