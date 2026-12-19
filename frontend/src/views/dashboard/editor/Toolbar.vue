@@ -87,7 +87,6 @@ const openViewDialog = () => {
   chatChartSelectionRef.value?.dialogInit()
 }
 
-import cloneDeep from 'lodash/cloneDeep'
 import SQFullscreen from '@/views/dashboard/common/SQFullscreen.vue'
 
 let nameEdit = ref(false)
@@ -196,12 +195,9 @@ const backToMain = () => {
 }
 
 const addChatChart = (views: any) => {
+  // ONE array emit: the editor's handler expects an array and threw on the
+  // second, per-chart object emit (charts were added twice).
   emits('addComponents', 'SQView', views)
-  views.forEach((view: any) => {
-    const target = cloneDeep(view)
-    delete target.chart.sourceType
-    emits('addComponents', 'SQView', target)
-  })
   ElMessage({
     type: 'success',
     message: t('dashboard.add_success'),
