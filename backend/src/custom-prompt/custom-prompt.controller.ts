@@ -163,7 +163,9 @@ export class CustomPromptController {
    *  TransformInterceptor envelope wraps it (el-upload does its own XHR). */
   @Post(':type/uploadExcel')
   @HttpCode(200) // §91: POST routes return 200, not NestJS's default 201.
-  @UseInterceptors(FileInterceptor('file'))
+  @UseInterceptors(
+    FileInterceptor('file', { limits: { fileSize: 10 * 1024 * 1024 } }),
+  )
   @SystemLog({
     module: OperationModule.CUSTOM_PROMPT,
     type: OperationType.IMPORT,

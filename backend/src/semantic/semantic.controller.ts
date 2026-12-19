@@ -30,6 +30,7 @@ import { OperationModule, OperationType } from '../audit/operation.enum';
 import { SemanticReviewDto, SemanticUpsertDto } from '../common/dtos';
 import { SemanticService } from './semantic.service';
 import { SemanticImportService } from './semantic-import.service';
+import { tr } from '../common/i18n/translate';
 
 @Controller('system/semantic')
 @UseGuards(JwtAuthGuard)
@@ -171,7 +172,11 @@ export class SemanticController {
    *  in the response, one bad row never aborts the batch. */
   @Post('uploadExcel')
   @HttpCode(200)
-  @UseInterceptors(FileInterceptor('file'))
+  // 10 MB cap at the multer level: the whole body is memory-buffered before
+  // the service ever looks at it
+  @UseInterceptors(
+    FileInterceptor('file', { limits: { fileSize: 10 * 1024 * 1024 } }),
+  )
   @SystemLog({
     module: OperationModule.SEMANTIC,
     type: OperationType.IMPORT,
@@ -179,7 +184,7 @@ export class SemanticController {
   })
   uploadExcel(@UploadedFile() file?: Express.Multer.File) {
     if (!file?.buffer?.length) {
-      throw new BadRequestException('file is required');
+      throw new BadRequestException(tr('common.file_required'));
     }
     return this.importService.importExcel(file.buffer);
   }

@@ -162,16 +162,16 @@ describe('SemanticController', () => {
     expect(XLSX_TYPE).toBe(SemanticImportService.XLSX_TYPE); // sanity: mime
   });
 
-  it('uploadExcel throws a plain BadRequest when the file is missing', () => {
+  it('uploadExcel throws a translated BadRequest when the file is missing', () => {
     expect(() => controller.uploadExcel(undefined)).toThrow(
-      new BadRequestException('file is required'),
+      BadRequestException,
     );
     expect(importService.importExcel).not.toHaveBeenCalled();
   });
 
-  it('uploadExcel throws a plain BadRequest when the buffer is empty', () => {
+  it('uploadExcel throws a translated BadRequest when the buffer is empty', () => {
     expect(() => controller.uploadExcel({ buffer: Buffer.alloc(0) })).toThrow(
-      new BadRequestException('file is required'),
+      BadRequestException,
     );
     expect(importService.importExcel).not.toHaveBeenCalled();
   });

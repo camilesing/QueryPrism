@@ -32,6 +32,7 @@ import { JwtAuthGuard } from '../auth/jwt-auth.guard';
 import { SystemLog } from '../audit/system-log.decorator';
 import { OperationModule, OperationType } from '../audit/operation.enum';
 import { MetricReviewDto, MetricUpsertDto } from '../common/dtos';
+import { tr } from '../common/i18n/translate';
 import { MetricService } from './metric.service';
 import { MetricImportService } from './metric-import.service';
 
@@ -166,7 +167,9 @@ export class MetricController {
    *  Failures are reported in the response, one bad row never aborts. */
   @Post('uploadExcel')
   @HttpCode(200)
-  @UseInterceptors(FileInterceptor('file'))
+  @UseInterceptors(
+    FileInterceptor('file', { limits: { fileSize: 10 * 1024 * 1024 } }),
+  )
   @SystemLog({
     module: OperationModule.METRIC,
     type: OperationType.IMPORT,
@@ -174,7 +177,7 @@ export class MetricController {
   })
   uploadExcel(@UploadedFile() file?: Express.Multer.File) {
     if (!file?.buffer?.length) {
-      throw new BadRequestException('file is required');
+      throw new BadRequestException(tr('common.file_required'));
     }
     return this.importService.importExcel(file.buffer);
   }
