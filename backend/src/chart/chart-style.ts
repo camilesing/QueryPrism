@@ -465,8 +465,9 @@ export function restyleTypeOptions(type: ChartStyleType): ChartStyleType[] {
 }
 
 /** Keep only the whitelisted, well-typed properties that apply to `type`.
- *  Unknown keys, wrong types and out-of-range values are dropped — never
- *  guessed. This is the boundary for everything a model or a client sends. */
+ *  Unknown keys and wrong types are dropped — never guessed; numeric values
+ *  outside the allowed range are clamped into it (coerceNumber). This is the
+ *  boundary for everything a model or a client sends. */
 export function normalizeChartStyle(
   input: unknown,
   type: ChartStyleType,

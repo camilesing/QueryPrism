@@ -140,8 +140,9 @@ export function pickHeadline(
 }
 
 /** A cell as a comparable number: a finite number, or a numeric string
- *  (optionally thousands-separated, optionally signed). Anything else is
- *  `null` — booleans, objects, blanks, dates, ids with leading zeros. */
+ *  (optionally thousands-separated, optionally signed; leading zeros are
+ *  kept, so `'0012'` parses as 12). Anything else is `null` — booleans,
+ *  objects, blanks, dates. */
 export function numericCell(cell: unknown): number | null {
   if (typeof cell === 'number') return Number.isFinite(cell) ? cell : null;
   if (typeof cell === 'string') {

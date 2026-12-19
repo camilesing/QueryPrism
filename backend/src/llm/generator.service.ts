@@ -419,12 +419,6 @@ function parseSelectDsResult(text: string): SelectDsResult | null {
   return { datasourceId: num };
 }
 
-/** Parse the generateFilter LLM response. The filter template
- *  returns `{"success":true,"sql":"..."}` or `{"success":false,"message":
- *  "..."}`. A null result (unparseable) means the merge output is unusable.
- *  A missing or non-boolean success is a failure (fail closed): the caller
- *  must not execute SQL whose row-permission merge cannot be trusted. */
-/** Result of the optional intent cross-check. */
 /** Current local date/time rendered for the generate_sql prompt — the
  *  anchor the model needs to resolve relative time expressions ("today",
  *  "last month", YTD) against real dates instead of guessing.
@@ -492,6 +486,7 @@ function zonedParts(
   };
 }
 
+/** Result of the optional intent cross-check. */
 export interface IntentCheckResult {
   /** false when the parser could not produce a usable verdict. */
   success: boolean;
@@ -566,6 +561,11 @@ export function parseRestyleResult(
   return changed ? { type, title, style } : null;
 }
 
+/** Parse the generateFilter LLM response. The filter template
+ *  returns `{"success":true,"sql":"..."}` or `{"success":false,"message":
+ *  "..."}`. A null result (unparseable) means the merge output is unusable.
+ *  A missing or non-boolean success is a failure (fail closed): the caller
+ *  must not execute SQL whose row-permission merge cannot be trusted. */
 function parseFilterResult(text: string): FilterGenResult | null {
   const j = extractNestedJson(text);
   if (!j || typeof j !== 'object') return null;
