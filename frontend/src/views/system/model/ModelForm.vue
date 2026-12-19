@@ -1,5 +1,5 @@
 <script lang="ts" setup>
-import { ref, reactive, onMounted, nextTick, computed } from 'vue'
+import { ref, reactive, onMounted, nextTick, computed, watch } from 'vue'
 import arrow_down from '@/assets/svg/arrow-down.svg'
 import dashboard_info from '@/assets/svg/dashboard-info.svg'
 import icon_edit_outlined from '@/assets/svg/icon_edit_outlined.svg'
@@ -93,6 +93,14 @@ const advancedSettingPagination = computed(() => {
 const handleCurrentChange = (val: any) => {
   currentPage.value = val
 }
+// A replaced or shrunk parameter list used to keep a stale page (empty table).
+watch(
+  () => advancedSetting.value.length,
+  () => {
+    const max = Math.max(1, Math.ceil(advancedSetting.value.length / 5))
+    if (currentPage.value > max) currentPage.value = max
+  }
+)
 
 const rules = computed(() => ({
   model_type: [
