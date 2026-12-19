@@ -1,7 +1,6 @@
 // Spec for the YAML-backed prompt template service. Asserts against the
 // real authored templates (so it also catches a malformed template.yaml).
 import { PromptService, renderTemplate } from './prompt.service';
-import type { EngineType } from './ai-question';
 
 describe('PromptService', () => {
   let svc: PromptService;
@@ -76,41 +75,6 @@ describe('PromptService', () => {
       });
       expect(human).toContain('SQL_MARKER');
       expect(human).toContain('FILTER_MARKER');
-    });
-  });
-
-  describe('getSqlExamples', () => {
-    it('returns a non-empty block for MySQL', () => {
-      const out = svc.getSqlExamples('MySQL');
-      expect(out).toContain('COUNT(*)');
-      expect(out).toContain('DATE_FORMAT');
-    });
-
-    it('returns PostgreSQL-flavoured SQL', () => {
-      const out = svc.getSqlExamples('PostgreSQL');
-      expect(out).toContain('EXTRACT');
-    });
-
-    it('returns SQLite-flavoured SQL', () => {
-      const out = svc.getSqlExamples('SQLite');
-      expect(out).toContain('strftime');
-    });
-
-    it('returns an empty string for an engine with no examples', () => {
-      // EngineType is a closed union; exercise the no-examples branch by
-      // casting an unknown value through the back door.
-      expect(svc.getSqlExamples('Oracle' as unknown as EngineType)).toBe('');
-    });
-
-    it('renders badSql counter-examples as an incorrect/sql contrast', () => {
-      // LIMIT-inside-subquery few-shot pairs.
-      const out = svc.getSqlExamples('MySQL');
-      expect(out).toContain('incorrect (do NOT generate this):');
-      expect(out).toMatch(/LIMIT 100\) t/); // the bad variant's inner LIMIT
-      // the good variant keeps LIMIT on the outermost query only
-      expect(out).toContain('ORDER BY total_amount DESC');
-      // multi-line SQL is indented inside the example block
-      expect(out).toMatch(/^ {4}SELECT o\.customer_id/m);
     });
   });
 });

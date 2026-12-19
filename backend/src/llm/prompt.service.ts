@@ -1,37 +1,18 @@
-// PromptService — loads the YAML prompt templates + per-engine few-shot SQL
-// examples and renders them by substituting `{token}` placeholders. The
-// templates ship as .yaml files (template.yaml /
-// sql_examples/*.yaml) and are copied to dist/ via nest-cli.json assets, so
+// PromptService — loads the YAML prompt templates and renders them by
+// substituting `{token}` placeholders. The templates ship as .yaml files
+// (template.yaml) and are copied to dist/ via nest-cli.json assets, so
 // `path.join(__dirname, 'templates', ...)` resolves under both ts-jest (src/)
 // and the compiled bundle (dist/src/). Pure rendering — the queryprismName / lang
 // are passed in by the caller (AiQuestionService) via the context object.
+// Known limitation: there is no few-shot SQL example library — the per-engine
+// examples were removed with the data-training sample library; the loader is
+// gone too, so re-adding few-shot means bringing back both.
 import { Injectable, Logger } from '@nestjs/common';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { parse as parseYaml } from 'yaml';
-import type { EngineType } from './ai-question';
 
 type Templates = Record<string, string>;
-interface ExampleEntry {
-  question: string;
-  sql: string;
-  /** Optional counter-example rendered before `sql` (the
-   *  LIMIT-inside-subquery bad/good few-shot pairs). */
-  badSql?: string;
-}
-type EngineExamples = Record<EngineType, ExampleEntry[]>;
-
-const ENGINES: EngineType[] = ['MySQL', 'PostgreSQL', 'SQLite'];
-
-/** Indent every line of a (possibly multi-line) example SQL block. */
-function indentLines(text: string, spaces: number): string {
-  const pad = ' '.repeat(spaces);
-  return text
-    .trimEnd()
-    .split('\n')
-    .map((l) => pad + l)
-    .join('\n');
-}
 
 /** Substitute every `{token}` in `tpl` with `ctx[token]`, or '' when absent.
  *  Substituted values are inserted verbatim (not re-scanned), so literal
@@ -47,21 +28,12 @@ export function renderTemplate(
 export class PromptService {
   private readonly logger = new Logger(PromptService.name);
   private readonly templates: Templates;
-  private readonly sqlExamples: EngineExamples;
 
   constructor() {
     const dir = join(__dirname, 'templates');
     this.templates = this.loadTemplates(join(dir, 'template.yaml'));
-    this.sqlExamples = ENGINES.reduce((acc, engine) => {
-      const file = this.loadYaml<{ examples: ExampleEntry[] }>(
-        join(dir, 'sql_examples', `${engine}.yaml`),
-      );
-      acc[engine] = file.examples ?? [];
-      return acc;
-    }, {} as EngineExamples);
     this.logger.log(
-      `loaded ${Object.keys(this.templates).length} prompt templates, ` +
-        `${ENGINES.length} engine example sets`,
+      `loaded ${Object.keys(this.templates).length} prompt templates`,
     );
   }
 
@@ -73,28 +45,6 @@ export class PromptService {
       throw new Error(`Unknown prompt template: ${templateKey}`);
     }
     return renderTemplate(tpl, ctx);
-  }
-
-  /** Format the static few-shot examples for an engine into an XML-ish block.
-   *  Empty string when the engine has no examples (so the section is omitted).
-   *  Entries may carry a `badSql` counter-example, rendered as an explicit
-   *  incorrect→correct contrast so multi-line SQL stays readable. */
-  getSqlExamples(engine: EngineType): string {
-    const entries = this.sqlExamples[engine] ?? [];
-    if (entries.length === 0) return '';
-    return entries
-      .map((e) => {
-        const parts = [`<example>`, `  question: ${e.question}`];
-        if (e.badSql != null && e.badSql !== '') {
-          parts.push('  incorrect (do NOT generate this):');
-          parts.push(indentLines(e.badSql, 4));
-        }
-        parts.push('  sql:');
-        parts.push(indentLines(e.sql, 4));
-        parts.push('</example>');
-        return parts.join('\n');
-      })
-      .join('\n');
   }
 
   /** Load + parse a YAML file with actionable error context (P2-5: a

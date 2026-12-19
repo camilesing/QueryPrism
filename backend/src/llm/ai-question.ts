@@ -6,8 +6,8 @@ import type { SqlIntent } from './sql-intent';
 
 export type EngineType = 'MySQL' | 'PostgreSQL' | 'SQLite';
 
-/** Map a Datasource.type string to the engine label used in prompts and
- *  few-shot example selection. Aliases (`pg`, `postgres`) are resolved by
+/** Map a Datasource.type string to the engine label used in prompts.
+ *  Aliases (`pg`, `postgres`) are resolved by
  *  normalizeDatasourceType; imported Excel sheets live in the app's PostgreSQL
  *  store, so they speak the PostgreSQL dialect too. Unknown → null so callers
  *  can decide a fallback (e.g. default to MySQL). */
