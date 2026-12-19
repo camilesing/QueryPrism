@@ -79,6 +79,13 @@ type CteAst = { name?: { value?: string }; with?: CteAst[] } & Record<
   unknown
 >;
 
+/** CTE names of a statement plus the subset whose own body reads a table of
+ *  the same name — those are real tables, not virtual names. */
+interface CteNames {
+  names: Set<string>;
+  selfRead: Set<string>;
+}
+
 /** node-sql-parser dialect per normalized datasource type. Excel sheets are
  *  imported into the app PostgreSQL DB, so their generated SQL is PG too. */
 const PARSER_DIALECTS: Record<string, string> = {
@@ -100,11 +107,11 @@ export class SqlSafetyService {
       throw new Error('executable comments (/*! ... */) are not allowed');
     }
     const { ast, tableList } = this.parseSql(clean, datasourceType);
-    const cteNames = this.collectCteNames(ast);
+    const ctes = this.collectCteNames(ast);
     const tables = new Set<string>();
     for (const entry of tableList) {
       const table = entry.split('::')[2];
-      if (table && !this.isVirtualCte(entry, cteNames)) tables.add(table);
+      if (table && !this.isVirtualCte(entry, ctes)) tables.add(table);
     }
     return [...tables];
   }
@@ -171,7 +178,7 @@ export class SqlSafetyService {
       };
     }
 
-    const cteNames = this.collectCteNames(parsed.ast);
+    const ctes = this.collectCteNames(parsed.ast);
     const enforceWhitelist = allowedTables != null;
     const allowed = new Set((allowedTables ?? []).map((t) => t.toLowerCase()));
     const tables: string[] = [];
@@ -187,7 +194,7 @@ export class SqlSafetyService {
           reason: `仅允许查询语句，检测到 ${type.toUpperCase()}`,
         };
       }
-      if (table && this.isVirtualCte(entry, cteNames)) continue; // virtual CTE name
+      if (table && this.isVirtualCte(entry, ctes)) continue; // virtual CTE name
       if (table) tables.push(table);
       if (enforceWhitelist && table && !allowed.has(table.toLowerCase())) {
         return {
@@ -234,28 +241,65 @@ export class SqlSafetyService {
   /** A reference is a CTE only when it is unqualified: `orders` is the CTE
    *  of `WITH orders AS (...)`, `public.orders` is always a real table (it
    *  must reach the whitelist and the row-permission lookup). node-sql-parser
-   *  reports the schema as `null` for unqualified references. */
-  private isVirtualCte(entry: string, cteNames: Set<string>): boolean {
+   *  reports the schema as `null` for unqualified references. A CTE whose own
+   *  body reads a table of the same name is NOT virtual: that body reference
+   *  resolves to the physical table (a non-recursive CTE does not see
+   *  itself), and treating the name as virtual everywhere hid the table from
+   *  the whitelist AND the row/column permission gates. Fail closed: every
+   *  reference to such a name is checked as the real table. */
+  private isVirtualCte(entry: string, ctes: CteNames): boolean {
     const parts = entry.split('::');
     const three = parts.length >= 3;
     const schema = three ? parts[1] : 'null';
     const table = three ? parts[2] : parts[1];
-    return (schema == null || schema === 'null') && cteNames.has(table ?? '');
+    return (
+      (schema == null || schema === 'null') &&
+      ctes.names.has(table ?? '') &&
+      !ctes.selfRead.has(table ?? '')
+    );
   }
 
   /** Collect CTE names (WITH x AS (...)) so they can be excluded from the
    *  real-table whitelist check — they're virtual, defined by the query. */
-  private collectCteNames(ast: unknown): Set<string> {
+  private collectCteNames(ast: unknown): CteNames {
     const stmts = Array.isArray(ast) ? ast : [ast];
-    const names = new Set<string>();
+    const ctes: CteNames = {
+      names: new Set<string>(),
+      selfRead: new Set<string>(),
+    };
     for (const s of stmts) {
       const w = (s as CteAst | null)?.with;
       if (!Array.isArray(w)) continue;
       for (const cte of w) {
         const name = cte?.name?.value;
-        if (typeof name === 'string') names.add(name);
+        if (typeof name !== 'string') continue;
+        ctes.names.add(name);
+        const body = new Set<string>();
+        this.tablesInAst(cte?.stmt, body);
+        if (body.has(name)) ctes.selfRead.add(name);
       }
     }
-    return names;
+    return ctes;
+  }
+
+  /** Every table name referenced anywhere in an AST fragment (from/join
+   *  entries carry the name as `table` — a string, or `{db, table}`). */
+  private tablesInAst(node: unknown, into: Set<string>): void {
+    if (Array.isArray(node)) {
+      for (const child of node) this.tablesInAst(child, into);
+      return;
+    }
+    if (!node || typeof node !== 'object') return;
+    const record = node as Record<string, unknown>;
+    const table = record.table;
+    if (typeof table === 'string') {
+      into.add(table);
+    } else if (table && typeof table === 'object') {
+      const nested = (table as { table?: unknown }).table;
+      if (typeof nested === 'string') into.add(nested);
+    }
+    for (const key of Object.keys(record)) {
+      this.tablesInAst(record[key], into);
+    }
   }
 }

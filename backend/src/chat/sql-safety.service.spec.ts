@@ -84,6 +84,35 @@ describe('SqlSafetyService', () => {
       expect(r.tables).toEqual(expect.arrayContaining(['users']));
     });
 
+    it('keeps a table read by a same-named CTE (its body resolves to the real table)', () => {
+      // `WITH orders AS (SELECT ... FROM orders ...)` — the inner reference
+      // is the physical table; treating the name as virtual everywhere hid it
+      // from the whitelist AND the row/column permission gates.
+      expect(
+        svc.extractTableNames(
+          "WITH orders AS (SELECT id FROM orders WHERE region = 'east') " +
+            'SELECT * FROM orders',
+        ),
+      ).toEqual(['orders']);
+    });
+
+    it('rejects a non-whitelisted table hidden behind a same-named CTE', () => {
+      const sql =
+        "WITH orders AS (SELECT id FROM orders WHERE region = 'east') " +
+        'SELECT * FROM orders';
+      const r = svc.validate(sql, ['users'], 'pg');
+      expect(r.ok).toBe(false);
+      expect(r.gate).toBe('safety_table_whitelist');
+      // A genuinely virtual CTE (different name) still passes.
+      expect(
+        svc.validate(
+          'WITH recent AS (SELECT id FROM users) SELECT * FROM recent',
+          ['users'],
+          'pg',
+        ).ok,
+      ).toBe(true);
+    });
+
     it('accepts a read-only CTE SELECT on whitelisted tables', () => {
       const r = svc.validate(
         'WITH active AS (SELECT id FROM users WHERE status = 1) ' +
