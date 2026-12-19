@@ -137,6 +137,9 @@ describe('contrast', () => {
     expect(relativeLuminance('#000000')).toBeCloseTo(0, 5);
     expect(relativeLuminance('#FFFFFF')).toBeCloseTo(1, 5);
     expect(relativeLuminance('#FFF')).toBeCloseTo(1, 5);
+    // 8-digit alpha colors coerceColor accepts are measured on their RGB channels
+    expect(relativeLuminance('#00000080')).toBeCloseTo(0, 5);
+    expect(relativeLuminance('#FFFFFFFF')).toBeCloseTo(1, 5);
     expect(relativeLuminance('white')).toBeNull();
     expect(contrastRatio('#000000', '#FFFFFF')).toBeCloseTo(21, 0);
     expect(contrastRatio('#000', '#000')).toBeCloseTo(1, 5);

@@ -459,9 +459,11 @@ export function isSameTheme(a: StyleTheme, b: StyleTheme): boolean {
 
 // --- contrast -------------------------------------------------------------
 
-/** WCAG relative luminance of a hex color; null for anything else. */
+/** WCAG relative luminance of a hex color (#RGB / #RRGGBB / #RRGGBBAA —
+ *  the alpha channel is ignored, the RGB channels decide); null for
+ *  anything else. */
 export function relativeLuminance(color: string): number | null {
-  const m = /^#([0-9a-f]{3}|[0-9a-f]{6})$/i.exec(color.trim());
+  const m = /^#([0-9a-f]{3}|[0-9a-f]{6}|[0-9a-f]{8})$/i.exec(color.trim());
   if (!m) return null;
   const hex = m[1];
   const full =
@@ -470,7 +472,7 @@ export function relativeLuminance(color: string): number | null {
           .split('')
           .map((c) => c + c)
           .join('')
-      : hex;
+      : hex.slice(0, 6);
   const chan = (i: number): number => {
     const c = parseInt(full.slice(i, i + 2), 16) / 255;
     return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
