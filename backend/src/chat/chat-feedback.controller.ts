@@ -1,4 +1,5 @@
 import {
+  BadRequestException,
   Body,
   Controller,
   Delete,
@@ -8,6 +9,18 @@ import {
   Post,
   UseGuards,
 } from '@nestjs/common';
+import { parseStrictInt } from '../common/utils/parse-int';
+import { tr } from '../common/i18n/translate';
+
+/** `+rid` turned a non-numeric segment into NaN, which reached Prisma as
+ *  id: NaN (500 instead of 400). */
+function parseRid(rid: string): number {
+  const id = parseStrictInt(rid);
+  if (id === null || id <= 0) {
+    throw new BadRequestException(tr('common.id_must_be_int'));
+  }
+  return id;
+}
 import { ChatFeedbackDto } from '../common/dtos/chat-feedback.dto';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
 import { ChatFeedbackService } from './chat-feedback.service';
@@ -23,7 +36,7 @@ export class ChatFeedbackController {
 
   @Get()
   view(@Param('rid') rid: string) {
-    return this.feedback.view(+rid);
+    return this.feedback.view(parseRid(rid));
   }
 
   // 200, not Nest's 201: a submit is an idempotent upsert (re-submit
@@ -31,11 +44,11 @@ export class ChatFeedbackController {
   @Post()
   @HttpCode(200)
   submit(@Param('rid') rid: string, @Body() dto: ChatFeedbackDto) {
-    return this.feedback.submit(+rid, dto);
+    return this.feedback.submit(parseRid(rid), dto);
   }
 
   @Delete()
   remove(@Param('rid') rid: string) {
-    return this.feedback.remove(+rid);
+    return this.feedback.remove(parseRid(rid));
   }
 }
