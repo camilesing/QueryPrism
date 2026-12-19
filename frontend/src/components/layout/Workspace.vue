@@ -42,14 +42,20 @@ const handleDefaultWorkspaceChange = (item: any) => {
   if (currentWorkspace.value?.id && item.id.toString() === currentWorkspace.value.id.toString()) {
     return
   }
-  currentWorkspace.value = { id: item.id, name: item.name }
-  userApi.ws_change(item.id).then(() => {
-    ElMessage.success(t('common.switch_success'))
-    router.push('/chat/index')
-    setTimeout(() => {
-      location.reload()
-    }, 300)
-  })
+  // Commit the local state only after the server accepted the switch: the
+  // optimistic update used to show the new workspace while the session still
+  // ran in the old one when ws_change failed (request.ts shows the error).
+  userApi
+    .ws_change(item.id)
+    .then(() => {
+      currentWorkspace.value = { id: item.id, name: item.name }
+      ElMessage.success(t('common.switch_success'))
+      router.push('/chat/index')
+      setTimeout(() => {
+        location.reload()
+      }, 300)
+    })
+    .catch(() => undefined)
   emit('selectWorkspace', item)
 }
 
