@@ -65,7 +65,9 @@ export class ParameterController {
   @Post()
   @HttpCode(200) // POST /system/parameter returns 200, not 201.
   @UseGuards(AdminGuard)
-  @UseInterceptors(AnyFilesInterceptor())
+  @UseInterceptors(
+    AnyFilesInterceptor({ limits: { fileSize: 1024 * 1024, files: 1 } }),
+  )
   @SystemLog({
     module: OperationModule.PARAMETER,
     type: OperationType.UPDATE,

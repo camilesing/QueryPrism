@@ -186,7 +186,11 @@ export class AssistantController {
   // ignores the body and refreshes.
   @Patch('ui')
   @UseGuards(WsAdminGuard)
-  @UseInterceptors(AnyFilesInterceptor())
+  // Multer buffers uploads in memory: cap them here too, not only in the
+  // file service's post-buffer check (AssistantFileService.MAX_BYTES).
+  @UseInterceptors(
+    AnyFilesInterceptor({ limits: { fileSize: 10 * 1024 * 1024, files: 4 } }),
+  )
   @SystemLog({
     module: OperationModule.ASSISTANT,
     type: OperationType.UPDATE,

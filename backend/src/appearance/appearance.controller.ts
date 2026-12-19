@@ -58,7 +58,11 @@ export class AppearanceController {
   @Post()
   @HttpCode(200)
   @UseGuards(JwtAuthGuard, AdminGuard)
-  @UseInterceptors(AnyFilesInterceptor())
+  // Multer buffers uploads in memory: cap them here too, not only in the
+  // service's post-buffer check (AppearanceFileService MAX_BYTES).
+  @UseInterceptors(
+    AnyFilesInterceptor({ limits: { fileSize: 5 * 1024 * 1024, files: 8 } }),
+  )
   async save(
     @Body('data') data: string,
     @UploadedFiles() files: Express.Multer.File[],
