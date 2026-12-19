@@ -68,6 +68,10 @@ describe('Workspace isolation (e2e)', () => {
   let newbieUid: number;
   let wsB: number;
   let dsB: number;
+  /** Set by a case right before it mutates the shared fixture; afterEach
+   *  undoes the mutation so a failed assertion cannot leak it. */
+  let memberPromoted = false;
+  let wsBArchived = false;
 
   beforeAll(async () => {
     app = await bootstrapApp();
@@ -155,6 +159,27 @@ describe('Workspace isolation (e2e)', () => {
       .put(`/api/v1/user/ws/${wsB}`)
       .set(TOKEN_HEADER, memberToken)
       .expect(200);
+  });
+
+  afterEach(async () => {
+    // Shared-fixture restores live here, not at the tail of a case: a failed
+    // assertion must not hand the next case a promoted member or an archived
+    // workspace B (beforeEach re-asserts the per-case workspace switches).
+    if (memberPromoted) {
+      memberPromoted = false;
+      await request(app.getHttpServer())
+        .put('/api/v1/system/workspace/uws')
+        .set(TOKEN_HEADER, adminToken)
+        .send({ uid: memberUid, oid: wsB, weight: 0 })
+        .expect(200);
+    }
+    if (wsBArchived) {
+      wsBArchived = false;
+      await request(app.getHttpServer())
+        .put(`/api/v1/system/workspace/${wsB}/restore`)
+        .set(TOKEN_HEADER, adminToken)
+        .expect(200);
+    }
   });
 
   afterAll(async () => {
@@ -253,6 +278,8 @@ describe('Workspace isolation (e2e)', () => {
 
   it('workspace admin manages only its own workspace (role enforced server-side)', async () => {
     // Same token — the guard re-reads UserWs.weight for the current oid.
+    // Flagged so afterEach demotes the member again even if a step fails.
+    memberPromoted = true;
     await request(app.getHttpServer())
       .put('/api/v1/system/workspace/uws')
       .set(TOKEN_HEADER, adminToken)
@@ -300,14 +327,6 @@ describe('Workspace isolation (e2e)', () => {
       .set(TOKEN_HEADER, memberToken)
       .send({ uid_list: [wsAdminUid], oid: wsB })
       .expect(403);
-
-    // Restore the fixture: the member is an ordinary member again for the
-    // cases that assume it (the role is re-read per request).
-    await request(app.getHttpServer())
-      .put('/api/v1/system/workspace/uws')
-      .set(TOKEN_HEADER, adminToken)
-      .send({ uid: memberUid, oid: wsB, weight: 0 })
-      .expect(200);
   });
 
   // ─── chat isolation ──────────────────────────────────────────────────
@@ -341,6 +360,8 @@ describe('Workspace isolation (e2e)', () => {
   // ─── archive lifecycle ───────────────────────────────────────────────
 
   it('archives a workspace: hidden, admin-only, data retained', async () => {
+    // Flagged so afterEach restores workspace B even if a step fails.
+    wsBArchived = true;
     await request(app.getHttpServer())
       .delete(`/api/v1/system/workspace/${wsB}`)
       .set(TOKEN_HEADER, adminToken)
@@ -402,17 +423,12 @@ describe('Workspace isolation (e2e)', () => {
       .put(`/api/v1/user/ws/${defaultOid}`)
       .set(TOKEN_HEADER, adminToken)
       .expect(200);
-
-    // Restore the fixture so the other cases find an ACTIVE workspace B
-    // regardless of order (the restore case archives it again by itself).
-    await request(app.getHttpServer())
-      .put(`/api/v1/system/workspace/${wsB}/restore`)
-      .set(TOKEN_HEADER, adminToken)
-      .expect(200);
   });
 
   it('restores an archived workspace', async () => {
-    // archive first — the case does not depend on the archive case
+    // archive first — the case does not depend on the archive case; flagged
+    // so afterEach restores B if the restore step below never runs.
+    wsBArchived = true;
     await request(app.getHttpServer())
       .delete(`/api/v1/system/workspace/${wsB}`)
       .set(TOKEN_HEADER, adminToken)
@@ -421,6 +437,7 @@ describe('Workspace isolation (e2e)', () => {
       .put(`/api/v1/system/workspace/${wsB}/restore`)
       .set(TOKEN_HEADER, adminToken)
       .expect(200);
+    wsBArchived = false;
     // Members whose oid was reset to 0 get the restored workspace back.
     const wsAdminInfo = await request(app.getHttpServer())
       .get('/api/v1/user/info')
