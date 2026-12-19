@@ -319,7 +319,7 @@ describe('McpIntegrationService residual arms', () => {
     );
   });
 
-  it('create defaults description to null and falls back to createdBy 1 without a user id', async () => {
+  it('create defaults description to null and records the creating user', async () => {
     const { service, prisma } = makeService();
     prisma.mcpIntegration.create.mockImplementation(
       ({ data }: { data: Record<string, unknown> }) => ({
@@ -330,18 +330,24 @@ describe('McpIntegrationService residual arms', () => {
         updatedAt: new Date(),
       }),
     );
-    // a user row without an id (type-loose cast): currentOid uses oid, the
-    // createdBy fallback kicks in
-    await requestContextStorage.run(
-      { user: { account: 'ghost', oid: 4, language: 'zh-CN' } as never },
-      () => service.create({ name: 'noid' }),
-    );
+    await withUser(() => service.create({ name: 'noid' }), 7, 42);
     const data = prisma.mcpIntegration.create.mock.calls[0][0].data as {
       description: string | null;
       createdBy: number;
     };
     expect(data.description).toBeNull();
-    expect(data.createdBy).toBe(1);
+    expect(data.createdBy).toBe(42);
+  });
+
+  it('create refuses a context without a user id instead of falling back to uid 1', async () => {
+    const { service, prisma } = makeService();
+    await expect(
+      requestContextStorage.run(
+        { user: { account: 'ghost', oid: 4, language: 'zh-CN' } as never },
+        () => service.create({ name: 'noid' }),
+      ),
+    ).rejects.toThrow('Cannot determine the current workspace');
+    expect(prisma.mcpIntegration.create).not.toHaveBeenCalled();
   });
 
   it('update requires an id and a non-blank name', async () => {

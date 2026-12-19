@@ -95,6 +95,12 @@ export class McpIntegrationService {
       throw new BadRequestException('name is required');
     }
     const oid = this.currentOid();
+    // Never fall back to uid 1: an unauthenticated context would create an
+    // integration whose run-as identity is the system admin.
+    const createdBy = RequestContext.getUserId();
+    if (createdBy === undefined) {
+      throw new UnauthorizedException(tr('common.ws_unresolved'));
+    }
     const accessKey = `${TOKEN_PREFIX}${randomBytes(16).toString('hex')}`;
     const secret = randomBytes(32).toString('hex');
 
@@ -105,7 +111,7 @@ export class McpIntegrationService {
         description: body.description ?? null,
         accessKey,
         secretKey: encrypt(secret, this.aesKey),
-        createdBy: RequestContext.getUserId() ?? 1,
+        createdBy,
       },
     });
     return { row, token: `${accessKey}.${secret}` };
