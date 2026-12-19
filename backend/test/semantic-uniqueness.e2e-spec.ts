@@ -14,29 +14,44 @@ describe('Semantic natural-key uniqueness (e2e)', () => {
   let token: string;
   let prisma: PrismaService;
 
+  // Natural keys this suite writes (all on datasource 1): the sweeps remove
+  // exactly those rows — the seed's ds-1 semantics and other specs' rows stay.
+  const OWN_TABLES = ['uniq_tbl', 'uniq_concurrent'];
+  const OWN_METRICS = {
+    where: { code: { in: ['uniq_period', 'uniq_concurrent_metric'] } },
+  };
+  const OWN_STANDARDS = { where: { code: 'uniq_unit' } };
+
+  const wipeOwnRows = async (): Promise<void> => {
+    await prisma.tableSemantic
+      .deleteMany({
+        where: {
+          datasourceId: SEED.defaultDatasource.id,
+          tableName: { in: OWN_TABLES },
+        },
+      })
+      .catch(() => undefined);
+    await prisma.fieldSemantic
+      .deleteMany({
+        where: {
+          datasourceId: SEED.defaultDatasource.id,
+          tableName: 'uniq_tbl',
+        },
+      })
+      .catch(() => undefined);
+    await prisma.metricDef.deleteMany(OWN_METRICS).catch(() => undefined);
+    await prisma.dataStandard.deleteMany(OWN_STANDARDS).catch(() => undefined);
+  };
+
   beforeAll(async () => {
     app = await bootstrapApp();
     prisma = app.get(PrismaService);
     token = await login(app);
-    await prisma.tableSemantic.deleteMany({
-      where: { datasourceId: SEED.defaultDatasource.id },
-    });
-    await prisma.fieldSemantic.deleteMany({
-      where: { datasourceId: SEED.defaultDatasource.id },
-    });
-    await prisma.metricDef.deleteMany({});
-    await prisma.dataStandard.deleteMany({});
+    await wipeOwnRows();
   });
 
   afterAll(async () => {
-    await prisma.tableSemantic
-      .deleteMany({ where: { datasourceId: SEED.defaultDatasource.id } })
-      .catch(() => undefined);
-    await prisma.fieldSemantic
-      .deleteMany({ where: { datasourceId: SEED.defaultDatasource.id } })
-      .catch(() => undefined);
-    await prisma.metricDef.deleteMany({}).catch(() => undefined);
-    await prisma.dataStandard.deleteMany({}).catch(() => undefined);
+    await wipeOwnRows();
     await app.close();
   });
 
