@@ -41,5 +41,12 @@
   "connection_ok": "{{db}} 连接成功",
   "connection_fail": "{{db}} 连接失败: {{msg}}",
   "sqlite_not_connected": "SQLite 未连接",
-  "invalid_table_name": "无效的表名"
+  "invalid_table_name": "无效的表名",
+  "schema_sync_success": "表结构同步成功",
+  "source_table_gone": "源数据库中已不存在表 {{name}}",
+  "export_index_sheet": "数据表列表",
+  "col_sheet_name": "Sheet名称",
+  "export_sample_table": "数据表{{n}}",
+  "export_sample_comment": "示例表",
+  "export_sample_pk": "主键"
 }

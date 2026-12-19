@@ -352,7 +352,7 @@ export class DatasourceService {
           }
           return {
             success: true,
-            message: '表结构同步成功',
+            message: tr('datasource.schema_sync_success'),
             tableCount: tables.length,
           };
         },
@@ -1131,7 +1131,7 @@ export class DatasourceService {
         const liveNames = new Set(liveTables.map((t) => t.tableName));
         if (!liveNames.has(table.tableName)) {
           throw new InternalServerErrorException(
-            `源数据库中已不存在表 ${table.tableName}`,
+            tr('datasource.source_table_gone', { name: table.tableName }),
           );
         }
         const fields = await c.getFields(table.tableName);
@@ -1154,9 +1154,8 @@ export class DatasourceService {
   }
 
   /** GET /datasource/exportDsSchema/:id — xlsx blob of the datasource schema.
-   *  id=0 → template (sample workbook). Real id → one "数据表列表" index sheet
-   *  (Sheet名称/表名/表备注) + one sheet per table (字段名/字段备注), using
-   *  the user's custom_comment remarks. */
+   *  id=0 → template (sample workbook). Real id → one localized index sheet
+   *  (sheet/table name/comment) + one sheet per table, using custom remarks. */
   async exportDsSchema(id: number): Promise<Buffer> {
     if (id === 0) {
       return this.buildDsSchemaTemplate();
@@ -1170,9 +1169,9 @@ export class DatasourceService {
       throw new BadRequestException(tr('datasource.no_tables_to_export'));
     }
     const wb = new ExcelJS.Workbook();
-    const indexSheet = wb.addWorksheet('数据表列表');
+    const indexSheet = wb.addWorksheet(tr('datasource.export_index_sheet'));
     indexSheet.columns = [
-      { header: 'Sheet名称', key: 'sheet', width: 20 },
+      { header: tr('datasource.col_sheet_name'), key: 'sheet', width: 20 },
       { header: tr('datasource.col_table_name'), key: 'name', width: 40 },
       { header: tr('datasource.col_table_comment'), key: 'comment', width: 30 },
     ];
@@ -1206,16 +1205,17 @@ export class DatasourceService {
 
   private async buildDsSchemaTemplate(): Promise<Buffer> {
     const wb = new ExcelJS.Workbook();
-    const index = wb.addWorksheet('数据表列表');
+    const index = wb.addWorksheet(tr('datasource.export_index_sheet'));
     index.columns = [
-      { header: 'Sheet名称', key: 'sheet', width: 20 },
+      { header: tr('datasource.col_sheet_name'), key: 'sheet', width: 20 },
       { header: tr('datasource.col_table_name'), key: 'name', width: 40 },
       { header: tr('datasource.col_table_comment'), key: 'comment', width: 30 },
     ];
-    index.addRow({ sheet: 'Sheet1', name: '数据表1', comment: '示例表' });
-    index.addRow({ sheet: 'Sheet2', name: '数据表2', comment: '示例表' });
-    for (const name of ['Sheet1', 'Sheet2']) {
-      const s = wb.addWorksheet(name);
+    const sampleComment = tr('datasource.export_sample_comment');
+    for (const n of [1, 2]) {
+      const name = tr('datasource.export_sample_table', { n });
+      index.addRow({ sheet: `Sheet${n}`, name, comment: sampleComment });
+      const s = wb.addWorksheet(`Sheet${n}`);
       s.columns = [
         { header: tr('datasource.col_field_name'), key: 'name', width: 30 },
         {
@@ -1224,7 +1224,7 @@ export class DatasourceService {
           width: 30,
         },
       ];
-      s.addRow({ name: 'id', comment: '主键' });
+      s.addRow({ name: 'id', comment: tr('datasource.export_sample_pk') });
     }
     return Buffer.from(await wb.xlsx.writeBuffer());
   }
