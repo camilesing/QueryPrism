@@ -168,6 +168,19 @@ describe('configuration', () => {
   });
 
   describe('env overrides', () => {
+    it('production without FRONTEND_URL has no static CORS origin', () => {
+      // main.ts excludes the Vite dev origin in production; the config must
+      // not silently put it back when FRONTEND_URL is unset.
+      const cfg = configWith({
+        DATABASE_URL: PG_URL,
+        NODE_ENV: 'production',
+        AES_KEY: 'k',
+        JWT_SECRET: 's',
+        EMBEDDED_SIGN_SECRET: 'e',
+      });
+      expect(cfg.frontendUrl).toBe('');
+    });
+
     it('prefers every env var over its default', () => {
       const cfg = configWith({
         DATABASE_URL: PG_URL,

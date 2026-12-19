@@ -66,7 +66,12 @@ export function configuration() {
   return {
     port: parseInt(process.env.PORT ?? '3000', 10),
     nodeEnv: process.env.NODE_ENV ?? 'development',
-    frontendUrl: process.env.FRONTEND_URL ?? 'http://localhost:5173',
+    // The Vite dev origin is a development default only: main.ts excludes it
+    // from the credentialed CORS list in production, and defaulting to it
+    // here silently re-added it when FRONTEND_URL was unset.
+    frontendUrl:
+      process.env.FRONTEND_URL ??
+      (process.env.NODE_ENV === 'production' ? '' : 'http://localhost:5173'),
 
     // Used by the AES crypto util (datasource configuration / ai_model api_key).
     // Should be a stable secret; rotated manually (rotation requires re-encryption).
