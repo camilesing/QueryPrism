@@ -79,7 +79,7 @@ const parser = new Parser();
 const TOP_N_PATTERNS: RegExp[] = [
   // 前 10 名 / 前10 — but not 前3个月 / 前 7 天 (a time span, not a row count)
   /前\s*(\d{1,6})(?!\s*(?:年|个?月|天|日|周|星期|季度|小时|分钟))/g,
-  /top\s*(\d{1,6})/gi,
+  /\btop\s*(\d{1,6})/gi, // word boundary: 'laptop 5' is not a row count
   /(\d{1,6})\s*行/g,
 ];
 
