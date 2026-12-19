@@ -112,9 +112,7 @@ export class DbConnectorFactory {
     const url =
       this.config.get<string>('DATABASE_URL') ?? process.env.DATABASE_URL;
     if (!url) {
-      throw new BadRequestException(
-        'DATABASE_URL 未配置，无法连接 Excel 数据源',
-      );
+      throw new BadRequestException(tr('datasource.database_url_missing'));
     }
     let parsed: URL;
     try {

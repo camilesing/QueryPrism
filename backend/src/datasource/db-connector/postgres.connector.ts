@@ -58,12 +58,20 @@ export class PostgresConnector implements DbConnector {
   }
 
   async testConnection(): Promise<ConnectionTestResult> {
+    const db = 'PostgreSQL';
     try {
       const version = await this.getVersion();
-      return { success: true, message: 'PostgreSQL 连接成功', version };
+      return {
+        success: true,
+        message: tr('datasource.connection_ok', { db }),
+        version,
+      };
     } catch (e) {
-      const msg = e instanceof Error ? e.message : '未知错误';
-      return { success: false, message: `PostgreSQL 连接失败: ${msg}` };
+      const msg = e instanceof Error ? e.message : tr('common.unknown_error');
+      return {
+        success: false,
+        message: tr('datasource.connection_fail', { db, msg }),
+      };
     }
   }
 

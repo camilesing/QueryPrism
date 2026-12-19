@@ -71,7 +71,7 @@ describe('SqliteConnector', () => {
       });
       await expect(connector.testConnection()).resolves.toMatchObject({
         success: false,
-        message: expect.stringContaining('SQLite 连接失败'),
+        message: 'datasource.connection_fail',
       });
       // query paths re-throw the stored open error
       await expect(connector.getTables()).rejects.toThrow();
@@ -116,7 +116,7 @@ describe('SqliteConnector', () => {
       const result = await connector.testConnection();
       expect(result).toEqual({
         success: true,
-        message: 'SQLite 连接成功',
+        message: 'datasource.connection_ok',
         version: expect.stringMatching(/^SQLite /),
       });
     });
@@ -193,10 +193,10 @@ describe('SqliteConnector', () => {
     it('rejects a non-bare identifier table name', async () => {
       const connector = makeSeededConnector();
       await expect(connector.getFields('drop;--')).rejects.toThrow(
-        'Invalid table name',
+        'datasource.invalid_table_name',
       );
       await expect(connector.getFields('1abc')).rejects.toThrow(
-        'Invalid table name',
+        'datasource.invalid_table_name',
       );
     });
   });
@@ -298,7 +298,7 @@ describe('SqliteConnector', () => {
     it('rejects a non-bare identifier table name', async () => {
       const connector = makeSeededConnector();
       await expect(connector.getTableSampleData('x--y')).rejects.toThrow(
-        'Invalid table name',
+        'datasource.invalid_table_name',
       );
     });
   });
@@ -328,7 +328,7 @@ describe('SqliteConnector', () => {
       const connector = makeSeededConnector();
       await expect(
         connector.sampleDistinct('users; x', 'name', 10),
-      ).rejects.toThrow('Invalid table name');
+      ).rejects.toThrow('datasource.invalid_table_name');
     });
 
     it('does NOT identifier-validate the field name — quoting makes it a no-such-column error instead', async () => {
@@ -371,7 +371,7 @@ describe('SqliteConnector', () => {
       );
       await expect(connector.testConnection()).resolves.toEqual({
         success: false,
-        message: 'SQLite 连接失败: disk I/O error',
+        message: 'datasource.connection_fail',
       });
     });
 
@@ -379,7 +379,7 @@ describe('SqliteConnector', () => {
       const connector = pingThrowingConnector(() => 'kaput');
       await expect(connector.testConnection()).resolves.toEqual({
         success: false,
-        message: 'SQLite 连接失败: kaput',
+        message: 'datasource.connection_fail',
       });
     });
   });

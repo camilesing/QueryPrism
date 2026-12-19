@@ -50,7 +50,7 @@ export class SqliteConnector implements DbConnector {
   /** The live connection, or re-throw the stored open error for query paths. */
   private conn(): SqliteDatabase {
     if (!this.db) {
-      throw this.openError ?? new Error('SQLite 未连接');
+      throw this.openError ?? new Error(tr('datasource.sqlite_not_connected'));
     }
     return this.db;
   }
@@ -63,7 +63,7 @@ export class SqliteConnector implements DbConnector {
   /** Reject anything that isn't a bare [A-Za-z_][A-Za-z0-9_]* name. */
   private assertValidIdentifier(name: string): void {
     if (!IDENTIFIER_RE.test(name)) {
-      throw new Error('Invalid table name');
+      throw new Error(tr('datasource.invalid_table_name'));
     }
   }
 
@@ -76,24 +76,28 @@ export class SqliteConnector implements DbConnector {
 
   async testConnection(): Promise<ConnectionTestResult> {
     // An open failure is a connection failure, not an exception to the caller.
+    const db = 'SQLite';
     if (this.openError) {
       return {
         success: false,
-        message: 'SQLite 连接失败: ' + this.openError.message,
+        message: tr('datasource.connection_fail', {
+          db,
+          msg: this.openError.message,
+        }),
       };
     }
     try {
       this.conn().prepare('SELECT 1').get();
       return {
         success: true,
-        message: 'SQLite 连接成功',
+        message: tr('datasource.connection_ok', { db }),
         version: await this.getVersion(),
       };
     } catch (err) {
       const reason = err instanceof Error ? err.message : String(err);
       return {
         success: false,
-        message: 'SQLite 连接失败: ' + reason,
+        message: tr('datasource.connection_fail', { db, msg: reason }),
       };
     }
   }

@@ -107,7 +107,7 @@ describe('MysqlConnector', () => {
       pool.query.mockImplementation(() => ok([{ v: '8.0.34' }]));
       await expect(connector.testConnection()).resolves.toEqual({
         success: true,
-        message: 'MySQL 连接成功',
+        message: 'datasource.connection_ok',
         version: '8.0.34',
       });
     });
@@ -117,7 +117,7 @@ describe('MysqlConnector', () => {
       pool.query.mockRejectedValue(new Error('ECONNREFUSED'));
       await expect(connector.testConnection()).resolves.toEqual({
         success: false,
-        message: 'MySQL 连接失败: ECONNREFUSED',
+        message: 'datasource.connection_fail',
       });
     });
 
@@ -126,7 +126,7 @@ describe('MysqlConnector', () => {
       pool.query.mockRejectedValue('nope');
       await expect(connector.testConnection()).resolves.toEqual({
         success: false,
-        message: 'MySQL 连接失败: nope',
+        message: 'datasource.connection_fail',
       });
     });
   });

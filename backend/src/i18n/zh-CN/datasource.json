@@ -37,5 +37,9 @@
   "excel_import_failed": "导入数据失败: {{msg}}",
   "excel_cell_not_number": "第 {{row}} 行「{{field}}」不是有效数字: {{value}}",
   "excel_cell_int_overflow": "第 {{row}} 行「{{field}}」超出整数范围: {{value}}",
-  "excel_cell_not_date": "第 {{row}} 行「{{field}}」不是有效日期: {{value}}"
+  "excel_cell_not_date": "第 {{row}} 行「{{field}}」不是有效日期: {{value}}",
+  "connection_ok": "{{db}} 连接成功",
+  "connection_fail": "{{db}} 连接失败: {{msg}}",
+  "sqlite_not_connected": "SQLite 未连接",
+  "invalid_table_name": "无效的表名"
 }

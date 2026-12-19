@@ -268,7 +268,9 @@ describe('DbConnectorFactory.create excel branch', () => {
     const prev = process.env.DATABASE_URL;
     delete process.env.DATABASE_URL;
     try {
-      expect(() => excelConnector([], null)).toThrow(/DATABASE_URL 未配置/);
+      expect(() => excelConnector([], null)).toThrow(
+        /DATABASE_URL is not configured/,
+      );
     } finally {
       if (prev !== undefined) process.env.DATABASE_URL = prev;
     }

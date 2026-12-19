@@ -37,5 +37,9 @@
   "excel_import_failed": "Failed to import data: {{msg}}",
   "excel_cell_not_number": "Row {{row}} \"{{field}}\" is not a valid number: {{value}}",
   "excel_cell_int_overflow": "Row {{row}} \"{{field}}\" exceeds the integer range: {{value}}",
-  "excel_cell_not_date": "Row {{row}} \"{{field}}\" is not a valid date: {{value}}"
+  "excel_cell_not_date": "Row {{row}} \"{{field}}\" is not a valid date: {{value}}",
+  "connection_ok": "{{db}} connected",
+  "connection_fail": "{{db}} connection failed: {{msg}}",
+  "sqlite_not_connected": "SQLite is not connected",
+  "invalid_table_name": "Invalid table name"
 }

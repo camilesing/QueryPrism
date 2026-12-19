@@ -11,5 +11,6 @@
   "excel_required": "Please upload an Excel file",
   "col_effective_ds": "Datasource",
   "col_advanced_application": "Advanced application",
-  "excel_parse_failed": "Failed to parse the Excel file: {{msg}}"
+  "excel_parse_failed": "Failed to parse the Excel file: {{msg}}",
+  "unknown_error": "Unknown error"
 }

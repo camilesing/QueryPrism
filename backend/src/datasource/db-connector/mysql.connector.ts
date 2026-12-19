@@ -56,12 +56,20 @@ export class MysqlConnector implements DbConnector {
   }
 
   async testConnection(): Promise<ConnectionTestResult> {
+    const db = 'MySQL';
     try {
       const version = await this.getVersion();
-      return { success: true, message: 'MySQL 连接成功', version };
+      return {
+        success: true,
+        message: tr('datasource.connection_ok', { db }),
+        version,
+      };
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : String(err);
-      return { success: false, message: `MySQL 连接失败: ${msg}` };
+      return {
+        success: false,
+        message: tr('datasource.connection_fail', { db, msg }),
+      };
     }
   }
 

@@ -107,7 +107,7 @@ describe('PostgresConnector.getVersion / testConnection', () => {
     query.mockResolvedValue({ rows: [{ v: 'PostgreSQL 18.1' }] });
     await expect(connector.testConnection()).resolves.toEqual({
       success: true,
-      message: 'PostgreSQL 连接成功',
+      message: 'datasource.connection_ok',
       version: 'PostgreSQL 18.1',
     });
   });
@@ -118,7 +118,7 @@ describe('PostgresConnector.getVersion / testConnection', () => {
     query.mockRejectedValue(new Error('ECONNREFUSED'));
     const res = await connector.testConnection();
     expect(res.success).toBe(false);
-    expect(res.message).toContain('ECONNREFUSED');
+    expect(res.message).toBe('datasource.connection_fail');
   });
 
   it('testConnection maps a non-Error failure to the generic message', async () => {
@@ -127,7 +127,7 @@ describe('PostgresConnector.getVersion / testConnection', () => {
     query.mockRejectedValue('boom');
     const res = await connector.testConnection();
     expect(res.success).toBe(false);
-    expect(res.message).toContain('未知错误');
+    expect(res.message).toBe('datasource.connection_fail');
   });
 });
 
