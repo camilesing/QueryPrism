@@ -212,9 +212,7 @@ export class CustomPromptService {
         where: { id: { in: datasourceIds }, oid },
       });
       if (found !== datasourceIds.length) {
-        throw new BadRequestException(
-          '提示词引用的数据源不存在或不属于当前工作空间',
-        );
+        throw new BadRequestException(tr('custom-prompt.datasources_invalid'));
       }
     }
     const type = info.type;
@@ -317,7 +315,11 @@ export class CustomPromptService {
     ws.columns = [
       { header: tr('custom-prompt.col_name'), key: 'name', width: 24 },
       { header: tr('custom-prompt.col_content'), key: 'prompt', width: 60 },
-      { header: '是否限定数据源', key: 'specific_ds', width: 14 },
+      {
+        header: tr('custom-prompt.col_specific_ds'),
+        key: 'specific_ds',
+        width: 14,
+      },
       { header: tr('common.col_effective_ds'), key: 'datasource', width: 24 },
       {
         header: tr('common.col_advanced_application'),
@@ -354,7 +356,11 @@ export class CustomPromptService {
     ws.columns = [
       { header: tr('custom-prompt.col_name'), key: 'name', width: 24 },
       { header: tr('custom-prompt.col_content'), key: 'prompt', width: 60 },
-      { header: '是否限定数据源', key: 'specific_ds', width: 14 },
+      {
+        header: tr('custom-prompt.col_specific_ds'),
+        key: 'specific_ds',
+        width: 14,
+      },
       { header: tr('common.col_effective_ds'), key: 'datasource', width: 24 },
       {
         header: tr('common.col_advanced_application'),
@@ -396,7 +402,9 @@ export class CustomPromptService {
       await wb.xlsx.load(buffer as unknown as LoadParam);
     } catch (e) {
       throw new BadRequestException(
-        `Excel 文件解析失败: ${e instanceof Error ? e.message : String(e)}`,
+        tr('common.excel_parse_failed', {
+          msg: e instanceof Error ? e.message : String(e),
+        }),
       );
     }
     const ws = wb.getWorksheet('custom_prompt') ?? wb.worksheets[0];
@@ -485,7 +493,9 @@ export class CustomPromptService {
           const aid = assistantNameToId.get(info.advanced_application_name);
           if (aid == null) {
             throw new Error(
-              `高级应用「${info.advanced_application_name}」不存在`,
+              tr('custom-prompt.advanced_app_not_found', {
+                name: info.advanced_application_name,
+              }),
             );
           }
           info.advanced_application = aid;
@@ -507,7 +517,13 @@ export class CustomPromptService {
     if (failures.length > 0) {
       errorFilename = await this.importError.write({
         prefix: 'custom-prompt',
-        headers: ['名称', '提示词', '指定数据源', '数据源', '高级应用'],
+        headers: [
+          tr('custom-prompt.col_name'),
+          tr('custom-prompt.col_content'),
+          tr('custom-prompt.col_specific_ds'),
+          tr('common.col_effective_ds'),
+          tr('common.col_advanced_application'),
+        ],
         rows: failures.map(({ info }) => [
           info.name,
           info.prompt ?? '',

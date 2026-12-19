@@ -3,5 +3,8 @@
   "name_exists": "A prompt named \"{{name}}\" already exists for this type",
   "prompt_not_found": "Prompt #{{id}} not found",
   "col_name": "Prompt name",
-  "col_content": "Prompt content"
+  "col_content": "Prompt content",
+  "col_specific_ds": "Datasource restricted",
+  "datasources_invalid": "A datasource referenced by the prompt does not exist or is outside the current workspace",
+  "advanced_app_not_found": "Advanced application \"{{name}}\" does not exist"
 }

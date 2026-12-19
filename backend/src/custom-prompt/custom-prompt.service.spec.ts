@@ -817,7 +817,7 @@ describe('CustomPromptService — extended', () => {
         [
           'Prompt name',
           'Prompt content',
-          '是否限定数据源',
+          'Datasource restricted',
           'Datasource',
           'Advanced application',
         ],
@@ -926,7 +926,13 @@ describe('CustomPromptService — extended', () => {
       expect(importWrite).toHaveBeenCalledTimes(1);
       expect(importWrite).toHaveBeenCalledWith({
         prefix: 'custom-prompt',
-        headers: ['名称', '提示词', '指定数据源', '数据源', '高级应用'],
+        headers: [
+          '提示词名称',
+          '提示词内容',
+          '是否限定数据源',
+          '生效数据源',
+          '高级应用',
+        ],
         rows: [['bad', 'p', 'Y', 'nope', '']],
         messages: [expect.stringContaining('nope')],
       });

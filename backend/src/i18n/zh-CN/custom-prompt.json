@@ -3,5 +3,8 @@
   "name_required": "提示词名称不能为空",
   "prompt_not_found": "提示词 #{{id}} 不存在",
   "col_name": "提示词名称",
-  "col_content": "提示词内容"
+  "col_content": "提示词内容",
+  "col_specific_ds": "是否限定数据源",
+  "datasources_invalid": "提示词引用的数据源不存在或不属于当前工作空间",
+  "advanced_app_not_found": "高级应用「{{name}}」不存在"
 }
