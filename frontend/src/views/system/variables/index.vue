@@ -260,7 +260,9 @@ const validateValue = (_: any, value: any, callback: any) => {
       return
     }
   }
-  if (value.some((ele: any) => ele === '' || ele === null)) {
+  // A cleared range picker yields null: report it instead of falling through
+  // to value.some(...) (TypeError).
+  if (!Array.isArray(value) || value.some((ele: any) => ele === '' || ele === null)) {
     callback(
       new Error(
         t('datasource.please_enter') +
