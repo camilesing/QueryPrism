@@ -19,6 +19,8 @@
   "database_url_missing": "DATABASE_URL 未配置，无法导入 Excel",
   "table_not_in_excel": "表 {{ref}} 不属于该 Excel 数据源",
   "excel_sheet_invalid": "数据表 {{name}} 不是导入生成的 Excel 数据表",
+  "excel_sql_unparsable": "SQL 无法解析，不能确认它只访问该 Excel 数据源的表",
+  "excel_connected": "Excel 数据源连接成功",
   "excel_sheet_already_bound": "数据表 {{name}} 已属于数据源 #{{id}}",
   "type_unsupported": "不支持的数据源类型: {{type}}",
   "database_url_invalid": "DATABASE_URL 配置无效",

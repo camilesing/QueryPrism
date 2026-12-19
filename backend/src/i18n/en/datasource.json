@@ -19,6 +19,8 @@
   "database_url_missing": "DATABASE_URL is not configured; Excel import unavailable",
   "table_not_in_excel": "Table {{ref}} does not belong to this Excel datasource",
   "excel_sheet_invalid": "Sheet table \"{{name}}\" is not an imported Excel sheet",
+  "excel_sql_unparsable": "SQL could not be parsed, so its tables cannot be scoped to this Excel datasource",
+  "excel_connected": "Excel datasource connected",
   "excel_sheet_already_bound": "Sheet table {{name}} already belongs to datasource #{{id}}",
   "type_unsupported": "Unsupported datasource type: {{type}}",
   "database_url_invalid": "Invalid DATABASE_URL configuration",

@@ -120,6 +120,48 @@ describe('ExcelConnector table scoping', () => {
       expect(execSql).toHaveBeenCalledTimes(3);
     });
 
+    it('rejects comma joins, commented and unspaced qualified references to app tables', async () => {
+      // The old regex read only the first FROM/JOIN operand and needed whitespace.
+      const { connector, execSql } = makeConnector([
+        'excel_sheet_1_0123456789',
+      ]);
+      for (const sql of [
+        'SELECT * FROM excel_sheet_1_0123456789, public."User"',
+        'SELECT * FROM /*x*/ public."Chat"',
+        'SELECT * FROM"public"."Chat"',
+        'SELECT * FROM pg_tables',
+        'SELECT * FROM "pg_catalog"."pg_stat_activity"',
+      ]) {
+        await expect(connector.execSql(sql)).rejects.toThrow(
+          'does not belong to this Excel datasource',
+        );
+      }
+      expect(execSql).not.toHaveBeenCalled();
+    });
+
+    it('accepts EXTRACT(... FROM col) and set-returning functions (no false table reads)', async () => {
+      const { connector } = makeConnector(['excel_sheet_1_0123456789']);
+      await expect(
+        connector.execSql(
+          'SELECT EXTRACT(YEAR FROM order_date) FROM excel_sheet_1_0123456789',
+        ),
+      ).resolves.toEqual({ fields: [], rows: [] });
+    });
+
+    it('fails closed on a statement it cannot parse', async () => {
+      const { connector, execSql } = makeConnector([
+        'excel_sheet_1_0123456789',
+      ]);
+      await expect(connector.execSql('SELECT FROM WHERE')).rejects.toThrow(
+        /parse|解析/i,
+      );
+      // ONLY(table) is a real reference the parser's tableList never reports.
+      await expect(
+        connector.execSql('SELECT * FROM only(pg_tables)'),
+      ).rejects.toThrow(/parse|解析/i);
+      expect(execSql).not.toHaveBeenCalled();
+    });
+
     it('allows FROM-less SELECT', async () => {
       const { connector, execSql } = makeConnector(['sheet1']);
       await expect(connector.execSql('SELECT 1')).resolves.toEqual({
@@ -166,7 +208,7 @@ describe('ExcelConnector passthrough + sample guards', () => {
     const m = makeFull(['sheet1']);
     await expect(m.connector.testConnection()).resolves.toEqual({
       success: true,
-      message: 'Excel 数据源连接成功',
+      message: expect.stringMatching(/Excel/), // tr('datasource.excel_connected')
     });
   });
 
@@ -216,12 +258,12 @@ describe('ExcelConnector passthrough + sample guards', () => {
     expect(m.execSql).not.toHaveBeenCalled();
   });
 
-  it('getTableSampleData passes any table through when none are configured', async () => {
+  it('getTableSampleData rejects any table when none are configured', async () => {
     const m = makeFull([]);
-    m.execSql.mockResolvedValue({ fields: [], rows: [] });
-    await expect(m.connector.getTableSampleData('anything')).resolves.toEqual(
-      [],
+    await expect(m.connector.getTableSampleData('anything')).rejects.toThrow(
+      'does not belong to this Excel datasource',
     );
+    expect(m.execSql).not.toHaveBeenCalled();
   });
 
   it('sampleDistinct delegates for a member table', async () => {
@@ -240,12 +282,12 @@ describe('ExcelConnector passthrough + sample guards', () => {
     expect(m.sampleDistinct).not.toHaveBeenCalled();
   });
 
-  it('sampleDistinct passes any table through when none are configured', async () => {
+  it('sampleDistinct rejects any table when none are configured', async () => {
     const m = makeFull([]);
-    await expect(m.connector.sampleDistinct('any', 'col', 5)).resolves.toEqual([
-      'a',
-      'b',
-    ]);
+    await expect(m.connector.sampleDistinct('any', 'col', 5)).rejects.toThrow(
+      'does not belong to this Excel datasource',
+    );
+    expect(m.sampleDistinct).not.toHaveBeenCalled();
   });
 
   it('close closes the inner connector', async () => {
