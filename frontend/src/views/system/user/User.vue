@@ -1007,8 +1007,10 @@ const onFormClose = () => {
 
 const configParams = () => {
   let str = ''
+  // Every dynamic segment is encoded: a keyword with + & # or % used to
+  // silently search for something else.
   if (keyword.value) {
-    str += `keyword=${keyword.value}`
+    str += `keyword=${encodeURIComponent(keyword.value)}`
   }
 
   state.conditions.forEach((ele: any) => {
@@ -1016,12 +1018,15 @@ const configParams = () => {
       return
     }
     ele.value.forEach((itx: any) => {
-      str += str ? `&${ele.field}=${itx}` : `${ele.field}=${itx}`
+      const segment = `${encodeURIComponent(ele.field)}=${encodeURIComponent(itx)}`
+      str += str ? `&${segment}` : segment
     })
   })
 
   if (state.pageInfo.sortColumn) {
-    str += str ? `&order_by=${state.pageInfo.sortColumn}` : `order_by=${state.pageInfo.sortColumn}`
+    str += str
+      ? `&order_by=${encodeURIComponent(state.pageInfo.sortColumn)}`
+      : `order_by=${encodeURIComponent(state.pageInfo.sortColumn)}`
     str += `&desc=${state.pageInfo.sortOrder === 'descending'}`
   }
 
