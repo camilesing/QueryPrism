@@ -4,14 +4,18 @@ import 'github-markdown-css/github-markdown-light.css'
 import hljs from 'highlight.js'
 
 defineProps<{
-  sql: string
+  sql?: string | null
 }>()
 </script>
 
 <template>
   <pre class="hljs">
+    <!-- highlight() throws on a non-string: a log row without SQL (a rejected
+         round, a local step) must render an empty block, not crash the list -->
     <div
-      v-dompurify-html="hljs.highlight(sql, { language: 'sql', ignoreIllegals: true }).value"
+      v-dompurify-html="
+        hljs.highlight(String(sql ?? ''), { language: 'sql', ignoreIllegals: true }).value
+      "
     ></div>
   </pre>
 </template>

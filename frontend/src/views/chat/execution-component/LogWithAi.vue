@@ -53,15 +53,17 @@ const recordsBeforeCurrentQuestion = computed(() =>
     </template>
     <div v-else class="item-list flex-gap-fallback flex-col">
       <div v-if="item?.error && error" class="inner-error">{{ error }}</div>
-      <div class="inner-title">{{ t('chat.log_system') }}</div>
-      <div class="inner-item flex-gap-fallback flex-col">
-        <div class="inner-item-title">
-          {{ systemRecord.type }}
+      <template v-if="systemRecord">
+        <div class="inner-title">{{ t('chat.log_system') }}</div>
+        <div class="inner-item flex-gap-fallback flex-col">
+          <div class="inner-item-title">
+            {{ systemRecord.type }}
+          </div>
+          <div class="inner-item-description">
+            <SQLComponent :sql="systemRecord.content" />
+          </div>
         </div>
-        <div class="inner-item-description">
-          <SQLComponent :sql="systemRecord.content" />
-        </div>
-      </div>
+      </template>
       <template v-if="recordsBeforeCurrentQuestion.length > 0">
         <div class="inner-title">{{ t('chat.log_history') }}</div>
         <div class="inner-item flex-gap-fallback flex-col">
@@ -75,12 +77,14 @@ const recordsBeforeCurrentQuestion = computed(() =>
           </div>
         </div>
       </template>
-      <div class="inner-title">{{ t('chat.log_question') }}</div>
-      <div class="inner-item flex-gap-fallback flex-col">
-        <div class="inner-item-description">
-          <SQLComponent :sql="lastHumanRecord.content" />
+      <template v-if="lastHumanRecord">
+        <div class="inner-title">{{ t('chat.log_question') }}</div>
+        <div class="inner-item flex-gap-fallback flex-col">
+          <div class="inner-item-description">
+            <SQLComponent :sql="lastHumanRecord.content" />
+          </div>
         </div>
-      </div>
+      </template>
       <template v-if="lastAiAfterHuman">
         <div class="inner-title">{{ t('chat.log_answer') }}</div>
         <div class="inner-item flex-gap-fallback flex-col">
