@@ -10,6 +10,7 @@ export const modelApi = {
   delete: (id: number) => request.delete(`/system/aimodel/${id}`),
   query: (id: number) => request.get(`/system/aimodel/${id}`),
   setDefault: (id: number) => request.put(`/system/aimodel/default/${id}`),
-  check: (data: any) => request.fetchStream('/system/aimodel/status', data),
+  check: (data: any, controller?: AbortController) =>
+    request.fetchStream('/system/aimodel/status', data, controller),
   list_by_ws: () => request.get(`/system/aimodel/list/by_ws`),
 }

@@ -727,6 +727,7 @@
     "get_schema": "获取Schema"
   },
   "model": {
+    "check_timeout": "连接检查超时",
     "int": "整数",
     "float": "小数",
     "string": "字符串",

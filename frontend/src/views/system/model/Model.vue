@@ -77,28 +77,50 @@ const defaultModelListWithSearch = computed(() => {
 })
 
 const modelCheckHandler = async (item: any) => {
-  const response = await modelApi.check(item)
+  // The 9 s budget must be able to interrupt a stalled fetch/stream read:
+  // the flag alone was only checked between frames, so a silent provider
+  // hung the check forever.
+  const controller = new AbortController()
+  let timer: ReturnType<typeof setTimeout> | undefined
+  const budget = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => {
+      controller.abort()
+      reject(new Error('timeout'))
+    }, 9000)
+  })
+  let response: Response
+  try {
+    response = await Promise.race([modelApi.check(item, controller), budget])
+  } catch {
+    // the fetch rejected (network, non-2xx handled below) or the budget won
+    clearTimeout(timer)
+    ElMessage.error(t('model.check_timeout'))
+    return
+  }
   if (!response.ok) {
     // Plain-text errors (unknown id, expired token) arrive before any stream.
     ElMessage.error(await response.text())
     return
   }
+  if (!response.body) {
+    clearTimeout(timer)
+    return
+  }
   const reader = response.body.getReader()
   const decoder = new TextDecoder()
-  let checkTimeout = false
-  setTimeout(() => {
-    checkTimeout = true
-  }, 9000)
   let checkMsg = ''
   // SseWriter frames every event as `data:<json>` followed by a blank line;
   // heartbeat comments (`: ...`) and the blank lines carry no payload. A
   // frame may be split across chunks, so frames are cut on the blank line.
   let buffer = ''
+  // The budget keeps running: a stalled read() rejects on abort instead of
+  // hanging the check.
+  let timedOut = false
+  budget.catch((e: Error) => {
+    timedOut = e.message === 'timeout'
+  })
   try {
     while (true) {
-      if (checkTimeout) {
-        break
-      }
       const { done, value } = await reader.read()
       if (done) break
       buffer += decoder.decode(value, { stream: true })
