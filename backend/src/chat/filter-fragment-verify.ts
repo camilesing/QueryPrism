@@ -56,7 +56,8 @@ const parser = new Parser();
 /** A query scope: the tables/aliases visible in one SELECT and its WHERE. */
 interface Scope {
   tables: Set<string>;
-  aliases: Set<string>;
+  /** alias (lower-case) → physical table, for FROM and JOIN references. */
+  aliasToTable: Map<string, string>;
   where: unknown;
 }
 
@@ -119,22 +120,32 @@ function verifyFragment(
   }
   // Fragment qualifiers: its own table (the fragments name the physical table)
   // plus nothing else — getRowFilters fragments carry table or bare columns.
-  const fragQualifiers = new Set([table]);
   const fragLeaves = andLeaves(fragWhere).map((leaf) =>
-    normalizeLeaf(leaf, fragQualifiers),
+    normalizeLeaf(leaf, new Set([table])),
   );
-  // The fragment passes if EVERY leaf survives as an AND leaf in ONE scope
-  // that references the table. An OR-wrapped, commented-out or dead-path
-  // fragment never shows up as AND leaves, so it fails here.
+  // The fragment passes only if EVERY leaf survives as an AND leaf in EVERY
+  // scope that reads the table — a scope without the filter (a dead CTE, a
+  // UNION branch, a select-list subquery, an unfiltered outer read) reads the
+  // table unfiltered. An OR-wrapped, commented-out or dead-path fragment never
+  // shows up as AND leaves, so it fails here too.
   for (const scope of candidates) {
-    if (!scope.where) continue;
-    const qualifiers = new Set([...scope.tables, ...scope.aliases, table]);
+    if (!scope.where) return { ...fragment, reason: 'fragment_missing' };
+    // Only qualifiers that resolve to the fragment's table are stripped: a
+    // leaf on another table's same-named column (`o.dept = 'x'`) must not
+    // satisfy the `users` fragment.
+    const qualifiers = new Set([table]);
+    for (const [alias, aliasTable] of scope.aliasToTable) {
+      if (aliasTable === table) qualifiers.add(alias);
+    }
     const sqlLeaves = andLeaves(scope.where).map((leaf) =>
       normalizeLeaf(leaf, qualifiers),
     );
-    if (fragLeaves.every((leaf) => sqlLeaves.includes(leaf))) return null;
+    const survives = fragLeaves.every(
+      (leaf) => leaf !== '' && sqlLeaves.includes(leaf),
+    );
+    if (!survives) return { ...fragment, reason: 'fragment_missing' };
   }
-  return { ...fragment, reason: 'fragment_missing' };
+  return null;
 }
 
 /** Recursively collect every SELECT scope (top level, subqueries, derived
@@ -157,14 +168,21 @@ function collectScopes(
 
 function selectScope(sel: Record<string, unknown>): Scope {
   const tables = new Set<string>();
-  const aliases = new Set<string>();
-  const from = Array.isArray(sel.from) ? sel.from : [];
-  for (const ref of from) {
+  const aliasToTable = new Map<string, string>();
+  const refs = [
+    ...((Array.isArray(sel.from) ? sel.from : []) as unknown[]),
+    ...((Array.isArray(sel.join) ? sel.join : []) as unknown[]),
+  ];
+  for (const ref of refs) {
     const r = ref as { table?: unknown; as?: unknown };
-    if (typeof r.table === 'string') tables.add(r.table.toLowerCase());
-    if (typeof r.as === 'string') aliases.add(r.as.toLowerCase());
+    if (typeof r.table !== 'string') continue; // derived table / function call
+    const table = r.table.toLowerCase();
+    tables.add(table);
+    if (typeof r.as === 'string') {
+      aliasToTable.set(r.as.toLowerCase(), table);
+    }
   }
-  return { tables, aliases, where: sel.where ?? null };
+  return { tables, aliasToTable, where: sel.where ?? null };
 }
 
 /** Split a WHERE tree into AND leaves. Any OR subtree stays whole — a
@@ -200,10 +218,14 @@ function normalizeLeaf(expr: unknown, qualifiers: Set<string>): string {
   // merged SQL may keep them numeric (`age > '18'` vs `age > 18`).
   text = text.replace(/[`"']/g, '');
   if (qualifiers.size > 0) {
+    // Longest first, and the alternation is grouped before the dot: without
+    // the group the dot bound to the LAST alternative only, so `o` was
+    // stripped from `orders.dept` and every other alias lost its dot.
     const alt = [...qualifiers]
+      .sort((a, b) => b.length - a.length)
       .map((q) => q.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'))
       .join('|');
-    text = text.replace(new RegExp(`\\b(?:${alt}\\.)+`, 'g'), '');
+    text = text.replace(new RegExp(`\\b(?:(?:${alt})\\.)+`, 'g'), '');
   }
   // Parentheses on AND-split leaves carry no semantics for comparison.
   text = text.replace(/[()]/g, '');

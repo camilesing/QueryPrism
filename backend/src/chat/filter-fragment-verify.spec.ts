@@ -86,6 +86,40 @@ describe('verifyFilterFragments', () => {
       );
       expect(r.ok).toBe(true);
     });
+
+    it('accepts a join where the restricted table comes first (mysql)', () => {
+      // The qualifier alternation used to bind the dot to the LAST alias only,
+      // so `u.` was stripped as `u` + `.age`… and the leaf never matched.
+      const sql =
+        "SELECT u.id FROM users u JOIN orders o ON o.user_id = u.id WHERE u.dept = 'x' AND o.amount > 10";
+      const r = verifyFilterFragments(
+        sql,
+        [frag('users', "dept = 'x'")],
+        'MySQL',
+      );
+      expect(r.ok).toBe(true);
+    });
+
+    it('accepts a table-qualified leaf while the table has an alias (postgresql)', () => {
+      const sql = `SELECT * FROM "users" u WHERE "users"."dept" = 'x'`;
+      const r = verifyFilterFragments(
+        sql,
+        [frag('users', `"dept" = 'x'`)],
+        'PostgreSQL',
+      );
+      expect(r.ok).toBe(true);
+    });
+
+    it('accepts a fragment on a JOINed table (the join reference is a scope table)', () => {
+      const sql =
+        'SELECT * FROM users u JOIN orders o ON o.user_id = u.id WHERE o.amount > 10';
+      const r = verifyFilterFragments(
+        sql,
+        [frag('orders', 'amount > 10')],
+        'MySQL',
+      );
+      expect(r.ok).toBe(true);
+    });
   });
 
   describe('rejected shapes', () => {
@@ -197,6 +231,42 @@ describe('verifyFilterFragments', () => {
         undefined as unknown as 'MySQL',
       );
       expect(r.ok).toBe(false);
+    });
+
+    it('rejects a fragment that survives in only ONE of the scopes reading the table', () => {
+      const cases: Array<
+        [string, Parameters<typeof verifyFilterFragments>[2]]
+      > = [
+        [
+          'WITH dead AS (SELECT * FROM "users" WHERE "dept" = \'x\') SELECT * FROM "users"',
+          'PostgreSQL',
+        ],
+        [
+          'SELECT u.*, (SELECT count(*) FROM "users" s WHERE s."dept" = \'x\') AS c FROM "users" u',
+          'PostgreSQL',
+        ],
+        [
+          'SELECT * FROM "users" WHERE "dept" = \'x\' UNION ALL SELECT * FROM "users"',
+          'PostgreSQL',
+        ],
+        [
+          "SELECT * FROM users u JOIN (SELECT * FROM users WHERE dept = 'x') f ON true",
+          'MySQL',
+        ],
+      ];
+      for (const [sql, engine] of cases) {
+        expect(
+          verifyFilterFragments(sql, [frag('users', "dept = 'x'")], engine).ok,
+        ).toBe(false);
+      }
+    });
+
+    it("rejects a leaf on another table's same-named column", () => {
+      const sql =
+        "SELECT * FROM users u JOIN orders o ON true WHERE o.dept = 'x'";
+      expect(
+        verifyFilterFragments(sql, [frag('users', "dept = 'x'")], 'MySQL').ok,
+      ).toBe(false);
     });
   });
 
