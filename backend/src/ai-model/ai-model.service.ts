@@ -1,4 +1,8 @@
-import { Injectable, NotFoundException } from '@nestjs/common';
+import {
+  BadRequestException,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { AiModel, Prisma } from '@prisma/client';
 import { PrismaService } from '../database/prisma.service';
@@ -34,6 +38,22 @@ export class AiModelService {
 
   private aesKey(): string {
     return this.config.get<string>('aes.key')!;
+  }
+
+  /** `name` is @unique: a duplicate used to surface as a generic 500 from the
+   *  Prisma error — map P2002 to a 400 that names the model. */
+  private async withDuplicateName<T>(
+    name: string,
+    run: () => Promise<T>,
+  ): Promise<T> {
+    try {
+      return await run();
+    } catch (e) {
+      if ((e as { code?: string }).code === 'P2002') {
+        throw new BadRequestException(tr('ai-model.name_exists', { name }));
+      }
+      throw e;
+    }
   }
 
   /** Fetch a model or throw 404. Returns the raw (encrypted apiKey) row. */
@@ -105,7 +125,9 @@ export class AiModelService {
     if (dto.apiDomain !== undefined) data.apiDomain = dto.apiDomain;
     if (dto.config !== undefined) data.config = dto.config;
     if (dto.status !== undefined) data.status = dto.status;
-    return this.prisma.aiModel.create({ data });
+    return this.withDuplicateName(dto.name, () =>
+      this.prisma.aiModel.create({ data }),
+    );
   }
 
   /** 3. PUT /system/aimodel (body contains id) — update only the provided
@@ -122,7 +144,9 @@ export class AiModelService {
     if (dto.protocol !== undefined) data.protocol = String(dto.protocol);
     if (dto.config !== undefined) data.config = dto.config;
     if (dto.status !== undefined) data.status = dto.status;
-    return this.prisma.aiModel.update({ where: { id }, data });
+    return this.withDuplicateName(dto.name ?? '', () =>
+      this.prisma.aiModel.update({ where: { id }, data }),
+    );
   }
 
   /** 4. DELETE /system/aimodel/:id — delete (cascade drops mappings). */

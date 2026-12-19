@@ -1,3 +1,4 @@
 {
-  "not_found": "AI model #{{id}} not found"
+  "not_found": "AI model #{{id}} not found",
+  "name_exists": "An AI model named \"{{name}}\" already exists"
 }

@@ -1,3 +1,4 @@
 {
-  "not_found": "AI 模型 #{{id}} 不存在"
+  "not_found": "AI 模型 #{{id}} 不存在",
+  "name_exists": "已存在名为「{{name}}」的 AI 模型"
 }

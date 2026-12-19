@@ -191,6 +191,22 @@ describe('AiModelService', () => {
       expect(call.data.apiDomain).toBe('https://x');
     });
 
+    it('maps a duplicate-name P2002 to a 400 naming the model', async () => {
+      prisma.aiModel.create.mockRejectedValue(
+        Object.assign(new Error('Unique constraint failed'), {
+          code: 'P2002',
+        }),
+      );
+      await expect(
+        service.create({
+          supplier: 1,
+          name: 'dup',
+          modelType: 0,
+          protocol: 1,
+        } as never),
+      ).rejects.toThrow(/already exists|已存在/);
+    });
+
     it('omits apiKey encryption when none provided', async () => {
       prisma.aiModel.create.mockResolvedValue(mockRow({ apiKey: null }));
       await service.create({
