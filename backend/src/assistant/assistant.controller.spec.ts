@@ -148,7 +148,7 @@ describe('AssistantController', () => {
       await controller.picture('missing.png', res);
 
       expect(res.status).toHaveBeenCalledWith(404);
-      expect(res.send).toHaveBeenCalledWith('File not found');
+      expect(res.send).toHaveBeenCalledWith('File missing.png not found');
       expect(res.sendFile).not.toHaveBeenCalled();
     });
 
@@ -164,7 +164,9 @@ describe('AssistantController', () => {
       });
     });
 
-    it('streams any non-svg file as image/jpeg', async () => {
+    it('streams a png as image/png and a jpeg as image/jpeg', async () => {
+      // the file service only admits jpg/jpeg/png; a PNG used to be sent as
+      // image/jpeg
       fileService.exists.mockResolvedValue(true);
       fileService.pathFor.mockReturnValue('/files/logo.png');
       const res = { sendFile: jest.fn() } as unknown as Response;
@@ -172,6 +174,12 @@ describe('AssistantController', () => {
       await controller.picture('logo.png', res);
 
       expect(res.sendFile).toHaveBeenCalledWith('/files/logo.png', {
+        headers: { 'Content-Type': 'image/png' },
+      });
+      fileService.pathFor.mockReturnValue('/files/logo.JPG');
+      const res2 = { sendFile: jest.fn() } as unknown as Response;
+      await controller.picture('logo.JPG', res2);
+      expect(res2.sendFile).toHaveBeenCalledWith('/files/logo.JPG', {
         headers: { 'Content-Type': 'image/jpeg' },
       });
     });

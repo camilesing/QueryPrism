@@ -160,12 +160,17 @@ export class AssistantController {
     @Res() res: Response,
   ): Promise<void> {
     if (!(await this.fileService.exists(fileId))) {
-      res.status(404).send('File not found');
+      res.status(404).send(tr('assistant.file_id_not_found', { id: fileId }));
       return;
     }
-    const mediaType = fileId.toLowerCase().endsWith('.svg')
-      ? 'image/svg+xml'
-      : 'image/jpeg';
+    // The file service only admits jpg/jpeg/png (ALLOWED_EXTS); a PNG used to
+    // be served as image/jpeg and the svg branch could never run.
+    const lower = fileId.toLowerCase();
+    const mediaType = lower.endsWith('.png')
+      ? 'image/png'
+      : lower.endsWith('.svg')
+        ? 'image/svg+xml'
+        : 'image/jpeg';
     res.sendFile(this.fileService.pathFor(fileId), {
       headers: { 'Content-Type': mediaType },
     });
