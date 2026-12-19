@@ -410,6 +410,26 @@ export class DashboardService {
     const { oid, uid } = this.currentUser();
     const existing = await this.findOneOrFail(id, oid);
     this.assertOwned(existing, uid);
+    if (pid === id) {
+      throw new BadRequestException(tr('dashboard.move_into_self'));
+    }
+    if (pid !== null) {
+      // The target must be one of the caller's folders, and must not be the
+      // node itself or one of its descendants: a cycle drops the subtree out
+      // of the tree (buildTree never reaches it) with no UI way back.
+      const parent = await this.findOneOrFail(pid, oid);
+      this.assertOwned(parent, uid);
+      if (parent.nodeType !== 'folder') {
+        throw new BadRequestException(tr('dashboard.move_into_non_folder'));
+      }
+      let cursor = parent;
+      for (let guard = 0; cursor.pid != null && guard < 100; guard++) {
+        if (cursor.pid === id) {
+          throw new BadRequestException(tr('dashboard.move_into_descendant'));
+        }
+        cursor = await this.findOneOrFail(cursor.pid, oid);
+      }
+    }
     const level = await this.deriveLevel(pid, oid);
     await this.prisma.coreDashboard.update({
       where: { id },

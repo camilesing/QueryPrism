@@ -555,11 +555,17 @@ describe('DashboardService', () => {
     });
 
     it('derives level from new parent when pid is a number', async () => {
+      const parent = dash({
+        id: 7,
+        name: 'newparent',
+        level: 1,
+        nodeType: 'folder',
+        createBy: 1,
+      });
       prisma.coreDashboard.findFirst
         .mockResolvedValueOnce(dash({ id: 5, name: 'n', createBy: 1 })) // existing
-        .mockResolvedValueOnce(
-          dash({ id: 7, name: 'newparent', level: 1, nodeType: 'folder' }),
-        ); // parent
+        .mockResolvedValueOnce(parent) // target folder (ownership + kind)
+        .mockResolvedValueOnce(parent); // deriveLevel
       prisma.coreDashboard.update.mockResolvedValue(
         dash({ id: 5, pid: 7, level: 2 }),
       );
@@ -569,6 +575,30 @@ describe('DashboardService', () => {
         where: { id: 5 },
         data: { pid: 7, level: 2, updateBy: 1 },
       });
+    });
+
+    it.each([
+      ['itself', 5, 5],
+      ['a descendant', 5, 7],
+      ['a leaf', 7, 5],
+    ])('refuses a move into %s (400, no write)', async (_case, id, pid) => {
+      // node 5 is the parent of folder 7: moving 5 under 7 is a cycle.
+      const node = dash({ id, name: 'n', createBy: 1, nodeType: 'leaf' });
+      const child = dash({
+        id: 7,
+        name: 'child',
+        createBy: 1,
+        nodeType: 'folder',
+        pid: 5,
+      });
+      prisma.coreDashboard.findFirst
+        .mockResolvedValueOnce(pid === null ? node : node) // existing
+        .mockResolvedValueOnce(_case === 'a leaf' ? node : child);
+      const svc = makeService(prisma);
+      await expect(
+        withUser(1, () => svc.moveResource(id, pid)),
+      ).rejects.toMatchObject({ status: 400 });
+      expect(prisma.coreDashboard.update).not.toHaveBeenCalled();
     });
 
     it('throws 403 when not owned', async () => {
