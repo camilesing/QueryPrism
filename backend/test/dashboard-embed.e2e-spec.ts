@@ -223,6 +223,7 @@ describe('Dashboard embed links (e2e)', () => {
     expect(link.token).toMatch(/^[A-Za-z0-9_-]{32}$/);
     expect(res.text).not.toContain('passwordHash');
     expect(res.text).not.toContain(PWD);
+    expect(link.expires_at).not.toBeNull(); // a link that never expires also passed
     expect(link.expires_at! - expires).toBeLessThan(1000);
 
     const list = await asAdmin()

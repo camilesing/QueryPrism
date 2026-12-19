@@ -365,6 +365,9 @@ describe('Datasource + table_relation (e2e)', () => {
       .send({ fieldName: 'name' });
     expect(res.status).toBe(200);
     const body = res.body as ApiEnvelope<FieldSnake[]>;
+    // the seeded table has a "name" column: an over-aggressive filter that
+    // returned nothing used to pass vacuously (every() on []).
+    expect(body.data.length).toBeGreaterThan(0);
     expect(body.data.every((f) => f.field_name.includes('name'))).toBe(true);
   });
 

@@ -223,7 +223,7 @@ describe('CustomPrompt (e2e)', () => {
       .set(TOKEN_HEADER, token)
       .send({ id: 999999, type: 'GENERATE_SQL', name: 'ghost' });
     expect(res.status).toBe(404);
-    expect(typeof res.text).toBe('string'); // §60 plain-string error
+    expect(res.text.length).toBeGreaterThan(0); // §60 plain-string error
   });
 
   it('GET /template returns an xlsx blob (bypasses envelope)', async () => {

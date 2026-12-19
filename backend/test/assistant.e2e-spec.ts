@@ -251,7 +251,7 @@ describe('Assistant (e2e)', () => {
       .send({ id: 999999, name: 'ghost', type: 0 });
     expect(res.status).toBe(404);
     // Phase 9 (§60): error bodies are plain strings.
-    expect(typeof res.text).toBe('string');
+    expect(res.text.length).toBeGreaterThan(0);
   });
 
   it('public info 404s for an unknown appId', async () => {

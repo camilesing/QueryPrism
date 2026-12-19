@@ -141,7 +141,7 @@ describe('Chat CRUD (e2e)', () => {
       .set(TOKEN_HEADER, token);
     expect(res.status).toBe(404);
     // Phase 9 (§60): error bodies are plain strings, not the old envelope.
-    expect(typeof res.text).toBe('string');
+    expect(res.text.length).toBeGreaterThan(0);
   });
 
   it('rejects a malformed start payload (400)', async () => {
@@ -150,7 +150,7 @@ describe('Chat CRUD (e2e)', () => {
       .set(TOKEN_HEADER, token)
       .send({ datasource: 'not-a-number' });
     expect(res.status).toBe(400);
-    expect(typeof res.text).toBe('string');
+    expect(res.text.length).toBeGreaterThan(0);
   });
 });
 
@@ -367,7 +367,7 @@ describe('Chat SSE (e2e)', () => {
     // Phase 9 (§60): pre-stream errors return a plain-string body (not SSE,
     // not the old JSON envelope).
     expect(res.headers['content-type']).toContain('text/plain');
-    expect(typeof res.text).toBe('string');
+    expect(res.text.length).toBeGreaterThan(0);
   });
 
   // --- Phase 5b/9c: secondary SSE surfaces + record reads + export ----------
