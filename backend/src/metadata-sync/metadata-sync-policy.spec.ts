@@ -24,6 +24,15 @@ describe('metadata-sync policy', () => {
     expect(isValidEndpoint('http://169.254.1.1/rows')).toBe(false);
     expect(isValidEndpoint('http://[fe80::1]/rows')).toBe(false);
     expect(isValidEndpoint('http://[fd00:ec2::254]/latest')).toBe(false);
+    // IPv4-mapped IPv6 literal of the link-local address (bypassed the prefix check)
+    expect(isValidEndpoint('http://[::ffff:169.254.169.254]/latest')).toBe(
+      false,
+    );
+    expect(isValidEndpoint('http://[::ffff:a9fe:a9fe]/latest')).toBe(false);
+    // Alibaba Cloud IMDS
+    expect(isValidEndpoint('http://100.100.100.200/latest/meta-data')).toBe(
+      false,
+    );
     expect(
       isValidEndpoint('http://metadata.google.internal/computeMetadata'),
     ).toBe(false);

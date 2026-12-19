@@ -36,13 +36,18 @@ export function isValidEndpoint(endpoint: string): boolean {
   try {
     const url = new URL(endpoint);
     if (url.protocol !== 'http:' && url.protocol !== 'https:') return false;
-    const host = url.hostname.replace(/^\[|\]$/g, '').toLowerCase();
+    let host = url.hostname.replace(/^\[|\]$/g, '').toLowerCase();
+    // An IPv4-mapped IPv6 literal (`::ffff:a9fe:a9fe`) is the same address as
+    // the dotted quad — unwrap it or the link-local prefix check is bypassed.
+    const mapped = /^::ffff:(\d+)\.(\d+)\.(\d+)\.(\d+)$/.exec(host);
+    if (mapped) host = mapped.slice(1).join('.');
     if (host === '0.0.0.0' || host === '::' || host === '169.254.169.254') {
       return false;
     }
     if (host.startsWith('169.254.') || host.startsWith('fe80:')) return false;
-    // AWS IMDS over IPv6 + common metadata hostnames.
-    if (host === 'fd00:ec2::254') return false;
+    if (host.startsWith('::ffff:')) return false; // hex form of a mapped literal
+    // AWS IMDS over IPv6, Alibaba Cloud IMDS + common metadata hostnames.
+    if (host === 'fd00:ec2::254' || host === '100.100.100.200') return false;
     if (host === 'metadata.google.internal' || host === 'metadata.goog') {
       return false;
     }
