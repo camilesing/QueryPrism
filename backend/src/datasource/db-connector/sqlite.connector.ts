@@ -28,8 +28,17 @@ export class SqliteConnector implements DbConnector {
 
   constructor(cfg: ConnectionConfig) {
     try {
-      const db = new Database(cfg.db ?? ':memory:', {});
-      db.pragma('journal_mode = WAL');
+      const path = cfg.db ?? ':memory:';
+      // Every SQL path here is read-only, so open the file read-only and
+      // refuse to create it: a workspace admin supplies the path, and a
+      // read-write open used to create an empty DB (+ -wal/-shm) anywhere the
+      // process can write.
+      const readonly = path !== ':memory:';
+      const db = new Database(path, {
+        readonly,
+        fileMustExist: readonly,
+      });
+      if (!readonly) db.pragma('journal_mode = WAL');
       this.db = db;
       this.openError = null;
     } catch (err) {

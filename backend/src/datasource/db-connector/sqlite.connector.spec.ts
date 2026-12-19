@@ -11,6 +11,7 @@ setI18n(null);
 // private `db` for the stmt.columns()===[] fallback, which a real SQLite
 // statement never produces (every SELECT/PRAGMA reports its columns).
 import Database from 'better-sqlite3';
+import { existsSync } from 'node:fs';
 import { SqliteConnector } from './sqlite.connector';
 import type { FieldMeta } from './db-connector.interface';
 
@@ -76,6 +77,27 @@ describe('SqliteConnector', () => {
       await expect(connector.getTables()).rejects.toThrow();
       // close() on a null db must not throw (optional-chaining arm)
       await expect(connector.close()).resolves.toBeUndefined();
+    });
+
+    it('opens a file datasource read-only and never creates a missing file', async () => {
+      const missing = `/tmp/qp-sqlite-missing-${process.pid}.db`;
+      const connector = new SqliteConnector({ db: missing });
+      await expect(connector.testConnection()).resolves.toMatchObject({
+        success: false,
+      });
+      expect(existsSync(missing)).toBe(false);
+
+      // An existing file opens read-only: a write statement is refused by
+      // SQLite itself, independent of the read-only keyword guard.
+      const file = `/tmp/qp-sqlite-ro-${process.pid}.db`;
+      new Database(file).exec('CREATE TABLE t (id INTEGER)');
+      openConnectors.push(connector);
+      const ro = new SqliteConnector({ db: file });
+      openConnectors.push(ro);
+      await expect(ro.getVersion()).resolves.toMatch(/^SQLite \d/);
+      expect(() => rawDb(ro).prepare('INSERT INTO t VALUES (1)').run()).toThrow(
+        /readonly/i,
+      );
     });
   });
 
