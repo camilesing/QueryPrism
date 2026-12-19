@@ -828,7 +828,17 @@ const sendMessage = async (
       scrollBottom()
     }, 300)
   }
-  await assistantPrepareSend()
+  // A failed assistant chat creation (network, 4xx) must not leave the
+  // input disabled and the typing indicator spinning forever.
+  try {
+    await assistantPrepareSend()
+  } catch (error) {
+    console.error(error)
+    loading.value = false
+    isTyping.value = false
+    clearInterval(scrollTime)
+    return
+  }
   const currentRecord = new ChatRecord()
   currentRecord.create_time = new Date()
   currentRecord.chat_id = currentChatId.value
