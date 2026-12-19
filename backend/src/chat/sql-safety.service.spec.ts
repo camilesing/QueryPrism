@@ -190,6 +190,24 @@ describe('SqlSafetyService', () => {
       );
     });
 
+    it('accepts one PostgreSQL statement with a trailing semicolon', () => {
+      // The Postgresql grammar reports `SELECT …;` as a 1-item ast array;
+      // that is one statement, not a batch.
+      const r = svc.validate('SELECT * FROM users;', allowed, 'pg');
+      expect(r.ok).toBe(true);
+      expect(r.tables).toEqual(['users']);
+    });
+
+    it('still rejects a PostgreSQL batch of valid statements', () => {
+      const r = svc.validate(
+        'SELECT * FROM users; SELECT * FROM orders;',
+        allowed,
+        'pg',
+      );
+      expect(r.ok).toBe(false);
+      expect(r.gate).toBe('safety_single_statement');
+    });
+
     it('rejects SELECT ... INTO, which creates a table', () => {
       expect(
         svc.validate('SELECT * INTO orders_backup FROM orders', allowed).ok,
