@@ -46,7 +46,14 @@ export const watchRouter = (router: Router) => {
       return
     }
     if (!userStore.getUid) {
-      await userStore.info()
+      // A 5xx/network failure of GET /user/info used to reject the guard
+      // (blank app, no feedback) — like the appearance call below, keep the
+      // navigation going; the stores handle a missing profile themselves.
+      try {
+        await userStore.info()
+      } catch (error) {
+        console.error(error)
+      }
       generateDynamicRouters(router)
       const isFirstDynamicPath =
         to?.path &&
