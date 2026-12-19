@@ -92,7 +92,7 @@ const EXCLUDED_SPANS: RegExp[] = [
  *  word, an optional percent sign. An ASCII unit must not run into another
  *  letter (`1.5MB` is not a unit). */
 const NUMBER_TOKEN =
-  /(\d{1,3}(?:,\d{3})+|\d+(?:\.\d+)?)(\s*)(万亿|十万|百万|千万|亿|万|千|百|[KkMmB](?![A-Za-z0-9_]))?(\s*)([%％])?/g;
+  /(\d{1,3}(?:,\d{3})+(?:\.\d+)?|\d+(?:\.\d+)?)(\s*)(万亿|十万|百万|千万|亿|万|千|百|[KkMmB](?![A-Za-z0-9_]))?(\s*)([%％])?/g;
 
 /** Text with every excluded span blanked (same length). */
 function blankExcluded(text: string): string {

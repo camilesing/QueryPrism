@@ -36,6 +36,15 @@ describe('answer-consistency · number extraction', () => {
     });
   });
 
+  it('keeps the fraction of a thousands-separated number (one token)', () => {
+    // `1,234.5万` used to split into 1234 and 50000 — a false headline_mismatch.
+    expect(extractNumbers('合计 1,234.5万 元')[0]).toMatchObject({
+      value: 12345000,
+      raw: '1,234.5万',
+    });
+    expect(extractNumbers('共 12,345.67 元')[0].value).toBe(12345.67);
+  });
+
   it('excludes dates, years and clock times', () => {
     expect(
       extractNumbers(
