@@ -172,11 +172,18 @@ const openMessageLoading = (text: string, type = 'success', dvId: any, cb: Funct
   })
 }
 
+/** Leaf dashboards of a resource tree (folders are not selectable). */
+const flattenLeaves = (nodes: SQTreeNode[]): SQTreeNode[] =>
+  nodes.flatMap((node) =>
+    node.node_type === 'leaf' ? [node] : flattenLeaves((node.children ?? []) as SQTreeNode[])
+  )
+
 const initDashboardList = () => {
   state.dashboardList = []
   const params = {}
   dashboardApi.list_resource(params).then((res: SQTreeNode[]) => {
-    state.dashboardList = res || []
+    // the raw tree made folders selectable and hid dashboards inside them
+    state.dashboardList = flattenLeaves(res || [])
   })
 }
 
