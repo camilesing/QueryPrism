@@ -72,6 +72,7 @@ async function getRecommendQuestions(articles_number: number) {
   loading.value = true
   try {
     const controller: AbortController = new AbortController()
+    streamController = controller
     const params = articles_number ? '?articles_number=' + articles_number : ''
     const response = await chatApi.recommendQuestions(props.recordId, controller, params)
     const reader = response.body.getReader()
@@ -96,7 +97,10 @@ async function getRecommendQuestions(articles_number: number) {
       const split = tempResult.match(/data:.*}\n\n/g)
       if (split) {
         chunk = split.join('')
-        tempResult = tempResult.replace(chunk, '')
+        // Trim by position: a `: ping` between two frames made replace() a
+        // no-op, so every later read re-processed the same frames.
+        const last = split[split.length - 1]
+        tempResult = tempResult.slice(tempResult.lastIndexOf(last) + last.length)
       } else {
         continue
       }
@@ -150,8 +154,13 @@ async function getRecommendQuestions(articles_number: number) {
   }
 }
 
+/** The in-flight stream's controller: `stop()` aborts the pending read at
+ *  once instead of waiting for the next frame or keep-alive ping. */
+let streamController: AbortController | undefined
+
 function stop() {
   stopFlag.value = true
+  streamController?.abort()
   loading.value = false
   emits('stop')
 }

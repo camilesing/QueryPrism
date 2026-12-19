@@ -110,6 +110,7 @@ const sendMessage = async () => {
     })
 
     const controller: AbortController = new AbortController()
+    streamController = controller
     const response = await chatApi.predict(currentRecord.predict_record_id, controller)
     // Pre-stream failures (404 record, quota, 401) are plain-text non-2xx
     // bodies — without this check they are read as a stream and discarded.
@@ -143,7 +144,10 @@ const sendMessage = async () => {
       const split = tempResult.match(/data:.*}\n\n/g)
       if (split) {
         chunk = split.join('')
-        tempResult = tempResult.replace(chunk, '')
+        // Trim by position: a `: ping` between two frames made replace() a
+        // no-op, so every later read re-processed the same frames.
+        const last = split[split.length - 1]
+        tempResult = tempResult.slice(tempResult.lastIndexOf(last) + last.length)
       } else {
         continue
       }
@@ -278,8 +282,13 @@ function getChatData(recordId?: number) {
     })
 }
 
+/** The in-flight stream's controller: `stop()` aborts the pending read at
+ *  once instead of waiting for the next frame or keep-alive ping. */
+let streamController: AbortController | undefined
+
 function stop() {
   stopFlag.value = true
+  streamController?.abort()
   _loading.value = false
   emits('stop')
 }
