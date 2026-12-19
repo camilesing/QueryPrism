@@ -276,6 +276,19 @@ describe('Semantic admin (e2e)', () => {
       },
     });
 
+    // A WORKSPACE row the page must show — created HERE (not inherited from
+    // an earlier case) so the visibility check passes on its own.
+    await prisma.tableSemantic.create({
+      data: {
+        scope: 'WORKSPACE',
+        oid: SEED.defaultWorkspace.id,
+        datasourceId: SEED.defaultDatasource.id,
+        tableName: 'ws_page_table',
+        meaning: '页面可见的工作空间语义',
+        enabled: true,
+      },
+    });
+
     const memberPage = await request(app.getHttpServer())
       .get('/api/v1/system/semantic/page/table/1/50')
       .set(TOKEN_HEADER, memberToken);
