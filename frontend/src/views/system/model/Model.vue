@@ -150,6 +150,11 @@ const modelCheckHandler = async (item: any) => {
     console.error(e)
   } finally {
     reader.cancel().catch(() => {})
+    clearTimeout(timer)
+  }
+  if (timedOut) {
+    ElMessage.error(t('model.check_timeout'))
+    return
   }
   if (!checkMsg) {
     return
@@ -233,7 +238,9 @@ const handleAddModel = () => {
   editModel.value = false
   modelConfigvVisible.value = true
 }
+let editSeq = 0
 const handleEditModel = (row: any) => {
+  const seq = ++editSeq
   activeStep.value = 1
   editModel.value = true
   activeType.value = row.supplier
@@ -243,6 +250,8 @@ const handleEditModel = (row: any) => {
   activeName.value = row.supplier_item?.name ?? ''
   activeNameI18nKey.value = row.supplier_item?.i18nKey ?? ''
   modelApi.query(row.id).then((res: any) => {
+    // Rapid clicks on two rows: only the latest one opens the drawer
+    if (seq !== editSeq) return
     modelConfigvVisible.value = true
     nextTick(() => {
       modelFormRef.value.initForm({ ...res })
