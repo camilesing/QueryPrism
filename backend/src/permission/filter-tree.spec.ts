@@ -325,13 +325,15 @@ describe('transTreeToWhere (logic grouping)', () => {
     const tree: FilterTree = { logic: 'AND', items: [] };
     expect(transTreeToWhere(tree, c)).toBeNull();
   });
-  it('returns null for an invalid logic op (injection guard)', () => {
+  it('DENIES an invalid logic op instead of dropping the restriction', () => {
+    // Null used to be an injection guard, but it also let corrupt legacy rows
+    // fail open (the whole rule vanished from the WHERE clause).
     const c = ctx({ 10: 'a' }, 'mysql');
     const tree = {
       logic: 'OR; DROP--',
       items: [{ type: 'item', field_id: 10, term: 'eq', value: '1' }],
     } as unknown as FilterTree;
-    expect(transTreeToWhere(tree, c)).toBeNull();
+    expect(transTreeToWhere(tree, c)).toBe(DENY_FRAGMENT);
   });
   it('DENIES items whose field is missing instead of skipping (§116.6b)', () => {
     const c = ctx({ 10: 'a' }, 'mysql'); // 11 missing
@@ -482,21 +484,33 @@ describe('filter-tree — degenerate shapes (coverage tail)', () => {
     expect(transFilterTree(trees, c)).toBeNull();
   });
 
-  it('transTreeToWhere treats a missing items list as empty', () => {
+  it('DENIES a missing or non-array items list (corrupt rule, fail closed)', () => {
     expect(
       transTreeToWhere({ logic: 'AND' } as FilterTree, ctx({}, 'mysql')),
-    ).toBeNull();
+    ).toBe(DENY_FRAGMENT);
+    expect(
+      transTreeToWhere(
+        { logic: 'AND', items: null } as unknown as FilterTree,
+        ctx({}, 'mysql'),
+      ),
+    ).toBe(DENY_FRAGMENT);
   });
 
-  it('a tree child without sub_tree is skipped', () => {
+  it('DENIES a tree child without sub_tree and an unrecognised child type', () => {
     const c = ctx({ 10: 'a' }, 'mysql');
     const tree: FilterTree = {
       logic: 'AND',
       items: [
         { type: 'item', field_id: 10, term: 'eq', value: '1' },
-        { type: 'tree' } as never, // corrupted child → skipped
+        { type: 'tree' } as never, // corrupted child → denied, not skipped
       ],
     };
-    expect(transTreeToWhere(tree, c)).toBe("(`a` = '1')");
+    expect(transTreeToWhere(tree, c)).toBe("(`a` = '1' AND (1 = 0))");
+    expect(
+      transTreeToWhere(
+        { logic: 'AND', items: [{ type: 'nope' }] } as unknown as FilterTree,
+        c,
+      ),
+    ).toBe(`(${DENY_FRAGMENT})`);
   });
 });

@@ -124,7 +124,15 @@ export class RowPermissionService {
     const byTable = new Map<number, FilterTree[]>();
     const corruptTables = new Set<number>();
     for (const p of perms) {
-      if (!this.userInList(user.id, p.rules?.userList)) continue;
+      const userList = p.rules?.userList;
+      // A non-array userList is corrupt data (legacy or bad save): the rule
+      // cannot be attributed to anyone, so its table is denied instead of
+      // the rule being skipped. Null/empty legitimately means no users.
+      if (userList != null && !Array.isArray(userList) && p.tableId != null) {
+        corruptTables.add(p.tableId);
+        continue;
+      }
+      if (!this.userInList(user.id, userList)) continue;
       if (!p.expressionTree) continue;
       if (p.tableId == null) continue; // DsPermission.tableId is Int? — skip orphans
       const tree = this.parseTree(p.expressionTree);

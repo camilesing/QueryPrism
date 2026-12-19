@@ -243,26 +243,40 @@ export function transFilterTree(
 
 const VALID_LOGIC_OPS = new Set(['AND', 'OR']);
 
-/** Render one tree as `(child AND child OR ...)`. Returns null when no child
- *  produced a fragment (empty items list or all children skipped). Invalid
- *  logic op → null (injection guard). Leaf items ALWAYS contribute a
- *  fragment (possibly DENY_FRAGMENT) — only a subtree that is entirely
- *  empty can yield null. */
+/** Render one tree as `(child AND child OR ...)`. Returns null ONLY for an
+ *  entirely empty (but well-formed) tree — a configured rule with no
+ *  conditions. Everything else fails CLOSED: an invalid logic op, a missing
+ *  or non-array `items`, a `tree` child without a sub_tree, an unrecognised
+ *  child type and every leaf that cannot render safely yield the
+ *  DENY_FRAGMENT (returning null here would drop the restriction = fail
+ *  open; the invalid-logic null used to be an injection guard, but it also
+ *  let corrupt legacy rows through). */
 export function transTreeToWhere(
   tree: FilterTree,
   ctx: FilterEvalContext,
 ): string | null {
   if (!tree) return null;
   const logic = tree.logic;
-  if (!logic || !VALID_LOGIC_OPS.has(String(logic).toUpperCase())) return null;
-  const items = tree.items ?? [];
+  if (!logic || !VALID_LOGIC_OPS.has(String(logic).toUpperCase())) {
+    return DENY_FRAGMENT;
+  }
+  const items = tree.items;
+  if (!Array.isArray(items)) return DENY_FRAGMENT;
   const parts: string[] = [];
   for (const child of items) {
-    if (child.type === 'item') {
+    if (!child || typeof child !== 'object') {
+      parts.push(DENY_FRAGMENT);
+    } else if (child.type === 'item') {
       parts.push(transTreeItem(child, ctx));
-    } else if (child.type === 'tree' && child.sub_tree) {
+    } else if (child.type === 'tree') {
+      if (!child.sub_tree) {
+        parts.push(DENY_FRAGMENT);
+        continue;
+      }
       const exp = transTreeToWhere(child.sub_tree, ctx);
       if (exp !== null) parts.push(exp);
+    } else {
+      parts.push(DENY_FRAGMENT);
     }
   }
   return parts.length > 0 ? `(${parts.join(` ${logic} `)})` : null;
@@ -316,11 +330,16 @@ export function transTreeItem(
   } else if (item.term === 'empty' || item.term === 'not_empty') {
     whereValue = "''";
   } else if (item.term === 'in' || item.term === 'not in') {
-    const parts = (variableValues ?? value.split(',')).map((v) =>
-      escapeSqlValue(v, ctx.ds.type),
-    );
+    const rawList = variableValues ?? value.split(',');
+    // A blank operand list (`''`, `','`) is a misconfigured rule: `NOT IN
+    // ('')` would admit every row, so it denies instead.
+    if (rawList.every((v) => String(v).trim() === '')) return DENY_FRAGMENT;
+    const parts = rawList.map((v) => escapeSqlValue(v, ctx.ds.type));
     whereValue = `('${parts.join("','")}')`;
   } else if (item.term === 'like' || item.term === 'not like') {
+    if (String(variableValues ? variableValues[0] : value).trim() === '') {
+      return DENY_FRAGMENT; // LIKE '%%' matches every non-null row
+    }
     // §116.6d: escape the wildcards + emit an explicit ESCAPE clause so a
     // value's own %/_ match literally. MySQL's string-literal parser eats a
     // bare backslash, so its escape char is written doubled.

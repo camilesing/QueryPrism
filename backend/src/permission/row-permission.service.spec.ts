@@ -784,13 +784,14 @@ describe('RowPermissionService — variable resolution (extended)', () => {
     expect(prisma.user.findUnique).not.toHaveBeenCalled();
   });
 
-  it('a tree child of type=tree without sub_tree is ignored', async () => {
+  it('a tree child of type=tree without sub_tree DENIES the table (fail closed)', async () => {
     const { service, prisma } = makeVarService();
     prisma.dsPermission.findMany.mockResolvedValue([
       perm(1, 1, '{"logic":"AND","items":[{"type":"tree"}]}', [2]),
     ]);
     const out = await service.getRowFilters({ id: 2 }, makeDs(), ['users']);
-    expect(out).toEqual([]); // no renderable child → fragment null → dropped
+    // the corrupted child used to be skipped → no filter → every row visible
+    expect(out).toEqual([{ table: 'users', filter: '((1 = 0))' }]);
   });
 
   it('trees whose parsed JSON is a non-object are corrupt → DENY (§116.6b)', async () => {
@@ -828,15 +829,22 @@ describe('RowPermissionService — variable resolution (extended)', () => {
 
   // --- userList + tableId guards ----------------------------------------
 
-  it('skips rules whose userList is null, empty, or not an array', async () => {
+  it('skips rules with a null or empty userList; a non-array one DENIES', async () => {
     const { service, prisma } = makeVarService();
     prisma.dsPermission.findMany.mockResolvedValue([
       perm(1, 1, tree(100, 'eq', '18'), null),
       perm(2, 1, tree(100, 'eq', '18'), []),
-      perm(3, 1, tree(100, 'eq', '18'), '2'), // a bare string, not an array
     ]);
-    const out = await service.getRowFilters({ id: 2 }, makeDs(), ['users']);
-    expect(out).toEqual([]);
+    expect(await service.getRowFilters({ id: 2 }, makeDs(), ['users'])).toEqual(
+      [],
+    );
+    // a bare string is corrupt data: skipping it would let user 2 through
+    prisma.dsPermission.findMany.mockResolvedValue([
+      perm(3, 1, tree(100, 'eq', '18'), '2'),
+    ]);
+    expect(await service.getRowFilters({ id: 2 }, makeDs(), ['users'])).toEqual(
+      [{ table: 'users', filter: '(1 = 0)' }],
+    );
   });
 
   it('skips orphan permission rows whose tableId is null', async () => {
@@ -868,13 +876,14 @@ describe('RowPermissionService — variable resolution (extended)', () => {
     expect(prisma.dsPermission.findMany).not.toHaveBeenCalled();
   });
 
-  it('a tree whose items value is null walks as empty (no throw, no filter)', async () => {
+  it('a tree whose items value is null DENIES the table (no throw)', async () => {
     const { service, prisma } = makeVarService();
     prisma.dsPermission.findMany.mockResolvedValue([
       perm(1, 1, '{"logic":"AND","items":null}', [2]),
     ]);
     const out = await service.getRowFilters({ id: 2 }, makeDs(), ['users']);
-    expect(out).toEqual([]);
+    // a configured rule with a corrupt items value must not vanish
+    expect(out).toEqual([{ table: 'users', filter: '(1 = 0)' }]);
     expect(prisma.user.findUnique).not.toHaveBeenCalled();
   });
 
