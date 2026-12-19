@@ -346,7 +346,7 @@ describe('McpIntegrationService residual arms', () => {
         { user: { account: 'ghost', oid: 4, language: 'zh-CN' } as never },
         () => service.create({ name: 'noid' }),
       ),
-    ).rejects.toThrow('Cannot determine the current workspace');
+    ).rejects.toThrow(/workspace|工作空间/);
     expect(prisma.mcpIntegration.create).not.toHaveBeenCalled();
   });
 
