@@ -265,3 +265,22 @@ describe('intentCheckFlags / intentCheckMessages adapters', () => {
     ).toEqual(['2024-01-05', '2024-02-06', '2024-03-07']);
   });
 });
+
+describe('verifySqlIntent dialect aliases', () => {
+  it('accepts the raw datasource types (pg, excel) the chat pipeline passes', () => {
+    // The parser rejected 'pg' as an unknown database and the error was
+    // swallowed as "unparseable" — every check was silently off for PG.
+    const check = (dialect: string) =>
+      verifySqlIntent({
+        sql: 'SELECT * FROM t LIMIT 500',
+        intent: { top_n: 10 },
+        question: '',
+        dialect,
+        flags: { ...ON },
+        messages,
+      }).map((v) => v.message);
+    expect(check('pg')).toEqual(['top_n:10:500']);
+    expect(check('excel')).toEqual(['top_n:10:500']);
+    expect(check('postgresql')).toEqual(['top_n:10:500']);
+  });
+});

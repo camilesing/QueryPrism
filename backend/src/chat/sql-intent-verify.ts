@@ -17,6 +17,24 @@ import type { SqlIntent } from '../llm/sql-intent';
 
 export type { SqlIntent };
 
+/** Datasource type → node-sql-parser grammar. The callers pass the raw
+ *  Datasource.type (`pg`, `excel`), which the parser rejected as an unknown
+ *  database — the error was swallowed as "unparseable", so every check was
+ *  silently disabled for PostgreSQL and Excel datasources. */
+const DIALECT_ALIASES: Record<string, string> = {
+  pg: 'Postgresql',
+  postgres: 'Postgresql',
+  postgresql: 'Postgresql',
+  excel: 'Postgresql', // imported sheets run on the app's PostgreSQL
+  mysql: 'MySQL',
+  mariadb: 'MySQL',
+  sqlite: 'Sqlite',
+};
+
+function parserDialect(dialect: string): string {
+  return DIALECT_ALIASES[(dialect ?? '').trim().toLowerCase()] ?? dialect;
+}
+
 export type IntentCheckName =
   | 'top_n'
   | 'time_range'
@@ -245,7 +263,7 @@ export function verifySqlIntent(input: IntentCheckInput): IntentViolation[] {
   if (!intent && !flags.topN) return [];
   let ast: unknown;
   try {
-    ast = parser.astify(sql, { database: dialect });
+    ast = parser.astify(sql, { database: parserDialect(dialect) });
   } catch {
     return [];
   }
