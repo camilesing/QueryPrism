@@ -1,6 +1,6 @@
 <script lang="ts" setup>
 import icon_deleteTrash_outlined from '@/assets/svg/icon_delete.svg'
-import { ref, inject, computed, onBeforeMount, toRefs, type Ref, shallowRef } from 'vue'
+import { ref, inject, computed, onBeforeMount, toRefs, watch, type Ref, shallowRef } from 'vue'
 import { variablesApi } from '@/api/variables'
 import { useI18n } from 'vue-i18n'
 import { allOptions } from '../options'
@@ -85,6 +85,11 @@ const dimensions = computed(() => {
   return computedFiledList.value.filter((ele) => ele.name.includes(keywords.value))
 })
 
+// A different condition row slid into this index → re-derive the select.
+watch(item, (value) => {
+  if (value) initNameEnumName()
+})
+
 onBeforeMount(() => {
   initNameEnumName()
   filterListInit()
@@ -99,6 +104,10 @@ const getVariables = () => {
 
 const initNameEnumName = () => {
   const { name, enum_value, field_id } = item.value
+  // Reset first: the parent keys the condition rows by index, so after a
+  // deletion this instance receives the NEXT row's item — the one-time
+  // activeName used to keep showing the deleted row's field.
+  activeName.value = undefined
   dimensions.value.forEach((ele) => {
     if (+ele.id === +field_id) {
       activeName.value = ele
