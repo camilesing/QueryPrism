@@ -8,4 +8,9 @@ import { createTestI18n } from '../src/common/i18n/test-i18n';
 import { applyTestDatabaseUrl } from './test-db-url';
 
 applyTestDatabaseUrl();
+// dotenv loaded backend/.env above: a developer's LLM_API_KEY would make
+// LlmService.resolveModel fall back to the env model for any AiModel row
+// without an apiKey, so "no network" e2e cases (aimodel status, chat with
+// mock providers) could reach a real provider. The suite is hermetic.
+process.env.LLM_API_KEY = '';
 setI18n(createTestI18n());
