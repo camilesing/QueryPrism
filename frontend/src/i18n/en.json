@@ -766,7 +766,13 @@
     "default_miss_admin": "The default llm has not been configured yet, so the q&a feature cannot be enabled.",
     "to_config": "Go to configuration"
   },
+  "userimport": {
+    "exceedMsg": "The number of files exceeds the limit",
+    "suffixMsg": "Only .xlsx files are supported",
+    "limitMsg": "The file size must not exceed 10MB"
+  },
   "user": {
+    "contact_the_administrator": "Please contact the administrator",
     "workspace": "Workspace",
     "creation_time": "Creation time",
     "user_source": "User source",

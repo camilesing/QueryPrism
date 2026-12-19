@@ -766,7 +766,13 @@
     "default_miss_admin": "尚未配置默认大语言大模型，因此无法开启问数。",
     "to_config": "去配置"
   },
+  "userimport": {
+    "exceedMsg": "文件数量超出限制",
+    "suffixMsg": "仅支持 .xlsx 文件",
+    "limitMsg": "文件大小不能超过 10MB"
+  },
   "user": {
+    "contact_the_administrator": "请联系管理员",
     "workspace": "工作空间",
     "creation_time": "创建时间",
     "user_source": "用户来源",
