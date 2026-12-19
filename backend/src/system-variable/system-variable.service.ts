@@ -135,41 +135,50 @@ export class SystemVariableService {
     const dupWhere: Prisma.SystemVariableWhereInput = idNum
       ? { name: body.name, id: { not: idNum } }
       : { name: body.name };
-    await this.prisma.$transaction(async (tx) => {
-      const dup = await tx.systemVariable.findFirst({
-        where: dupWhere,
+    try {
+      await this.prisma.$transaction(async (tx) => {
+        const dup = await tx.systemVariable.findFirst({
+          where: dupWhere,
+        });
+        if (dup) {
+          throw new BadRequestException(tr('system-variable.name_exists'));
+        }
+        if (!idNum) {
+          await tx.systemVariable.create({
+            data: {
+              name: body.name,
+              varType: body.var_type,
+              type: 'custom',
+              value: body.value as Prisma.InputJsonValue,
+              createTime: new Date(),
+              createBy: uid,
+            },
+          });
+        } else {
+          // `type` in the WHERE: a system variable or another module's row
+          // (parameter / appearance / cache_rev) must not be renamed or have
+          // its value rewritten from the variables form.
+          const { count } = await tx.systemVariable.updateMany({
+            where: { id: idNum, type: 'custom' },
+            data: {
+              name: body.name,
+              varType: body.var_type,
+              value: body.value as Prisma.InputJsonValue,
+            },
+          });
+          if (count === 0) {
+            throw new BadRequestException(tr('system-variable.not_editable'));
+          }
+        }
       });
-      if (dup) {
+    } catch (e) {
+      // The pre-check cannot close the race between two concurrent creates;
+      // the unique index can: surface it as the same 400.
+      if ((e as { code?: string }).code === 'P2002') {
         throw new BadRequestException(tr('system-variable.name_exists'));
       }
-      if (!idNum) {
-        await tx.systemVariable.create({
-          data: {
-            name: body.name,
-            varType: body.var_type,
-            type: 'custom',
-            value: body.value as Prisma.InputJsonValue,
-            createTime: new Date(),
-            createBy: uid,
-          },
-        });
-      } else {
-        // `type` in the WHERE: a system variable or another module's row
-        // (parameter / appearance / cache_rev) must not be renamed or have
-        // its value rewritten from the variables form.
-        const { count } = await tx.systemVariable.updateMany({
-          where: { id: idNum, type: 'custom' },
-          data: {
-            name: body.name,
-            varType: body.var_type,
-            value: body.value as Prisma.InputJsonValue,
-          },
-        });
-        if (count === 0) {
-          throw new BadRequestException(tr('system-variable.not_editable'));
-        }
-      }
-    });
+      throw e;
+    }
     return { success: true };
   }
 
