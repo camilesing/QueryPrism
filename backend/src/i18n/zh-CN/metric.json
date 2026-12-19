@@ -15,6 +15,7 @@
   "def_between_two": "between 修饰词必须恰好两个取值",
   "def_value_single": "该运算符的修饰词必须恰好一个取值",
   "def_dup_modifiers": "派生指标引用了重复的修饰词",
+  "def_self_reference": "派生指标不能引用自身",
   "def_self_period": "派生指标的时间周期不能引用自身",
   "expression_invalid": "复合指标表达式非法：仅允许指标编码、数字与 + - * / ( )",
   "expression_no_refs": "复合指标表达式必须引用至少一个指标编码",

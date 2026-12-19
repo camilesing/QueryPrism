@@ -584,6 +584,23 @@ describe('metric-policy branch sweep', () => {
       expect(definitionProblem('composite', {} as never)).toBeNull();
     });
 
+    it('a derived metric referencing itself by its own code is rejected', () => {
+      expect(
+        definitionProblem(
+          'derived',
+          { atomicCode: 'sales', periodCode: 'month' },
+          'month',
+        ),
+      ).toBe('metric.def_self_reference');
+      expect(
+        definitionProblem(
+          'derived',
+          { atomicCode: 'sales', periodCode: 'month' },
+          'sales_by_month',
+        ),
+      ).toBeNull();
+    });
+
     it('derived without modifierCodes and modifier without values', () => {
       expect(definitionProblem('derived', { atomicCode: 'a' })).toBeNull();
       // hand-corrupted row: values missing entirely → treated as empty

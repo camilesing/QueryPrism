@@ -206,6 +206,8 @@ export function parseMetricDefinition(
 export function definitionProblem(
   kind: MetricKind,
   def: MetricDefinition,
+  /** The entry's own code — a derived metric must not reference itself. */
+  code?: string | null,
 ): string | null {
   switch (kind) {
     case 'atomic':
@@ -228,6 +230,11 @@ export function definitionProblem(
     case 'derived': {
       const dd = def as DerivedDef;
       if (dd.atomicCode === dd.periodCode) return 'metric.def_self_period';
+      // A derived metric must not reference ITSELF (comparing the atomic and
+      // period codes never caught that).
+      if (code && (dd.atomicCode === code || dd.periodCode === code)) {
+        return 'metric.def_self_reference';
+      }
       if (
         dd.modifierCodes &&
         new Set(dd.modifierCodes).size !== dd.modifierCodes.length

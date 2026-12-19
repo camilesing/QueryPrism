@@ -16,6 +16,7 @@
   "def_value_single": "This modifier operator takes exactly one value",
   "def_dup_modifiers": "The derived metric references a modifier twice",
   "def_self_period": "A derived metric cannot use itself as its time period",
+  "def_self_reference": "A derived metric cannot reference itself",
   "expression_invalid": "Invalid composite expression: only metric codes, numbers and + - * / ( ) are allowed",
   "expression_no_refs": "A composite expression must reference at least one metric code",
   "expression_self_ref": "A composite expression cannot reference itself",

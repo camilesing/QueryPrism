@@ -272,7 +272,7 @@ export class MetricService extends GovernedDictService<MetricUpsertInfo> {
     if (!def) {
       throw new BadRequestException(this.t('definition_invalid'));
     }
-    const problem = definitionProblem(info.kind, def);
+    const problem = definitionProblem(info.kind, def, info.code);
     if (problem) throw new BadRequestException(tr(problem));
     if (info.kind === 'composite') {
       const expr = expressionProblem(
