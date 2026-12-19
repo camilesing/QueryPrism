@@ -53,6 +53,7 @@ describe('Semantic suggestions (e2e)', () => {
   let wsAdminToken: string;
   let memberToken: string;
   let dsId = 0;
+  let wsAdminUid = 0;
 
   const stamp = Date.now();
   const dbPath = `/tmp/test-proposal-e2e-${stamp}.db`;
@@ -150,7 +151,7 @@ describe('Semantic suggestions (e2e)', () => {
         });
       expect(res.status).toBe(200);
     }
-    const wsAdminUid = (
+    wsAdminUid = (
       await prisma.user.findUniqueOrThrow({
         where: { account: wsAdminAccount },
       })
@@ -165,6 +166,37 @@ describe('Semantic suggestions (e2e)', () => {
   });
 
   afterAll(async () => {
+    // Remove exactly what this suite created — here, not at the tail of a
+    // case, so the rows go even when a case fails: the accepted field
+    // semantics + the accepted metric + the pending GLOBAL request, then the
+    // datasource (its Table rows cascade), then the two users (UserWs rows
+    // cascade with them).
+    if (!app) return;
+    await prisma.fieldSemantic
+      .deleteMany({ where: { datasourceId: dsId, tableName: 'sales' } })
+      .catch(() => undefined);
+    await prisma.metricDef
+      .deleteMany({
+        where: {
+          oid: SEED.defaultWorkspace.id,
+          kind: 'atomic',
+          code: 'amount_sum',
+        },
+      })
+      .catch(() => undefined);
+    await prisma.semanticChangeRequest
+      .deleteMany({ where: { proposerUid: wsAdminUid } })
+      .catch(() => undefined);
+    if (dsId) {
+      await prisma.datasource
+        .delete({ where: { id: dsId } })
+        .catch(() => undefined);
+    }
+    await prisma.user
+      .deleteMany({
+        where: { account: { in: [wsAdminAccount, memberAccount] } },
+      })
+      .catch(() => undefined);
     await app.close();
   });
 
