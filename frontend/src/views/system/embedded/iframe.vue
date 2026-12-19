@@ -93,6 +93,18 @@ const defaultUrlForm = {
 }
 const urlForm = reactive(cloneDeep(defaultUrlForm))
 
+/** Purge, then seed: Object.assign alone kept every extra key of a previously
+ *  edited advanced app (logo/theme/welcome/float_icon) and carried it into
+ *  the next one — on create AND on close/reopen. `seed` is the edited app's
+ *  own parsed configuration so its keys still round-trip. */
+const resetUrlForm = (seed: Record<string, unknown> = defaultUrlForm) => {
+  const form = urlForm as Record<string, unknown>
+  Object.keys(form).forEach((key) => {
+    delete form[key]
+  })
+  Object.assign(urlForm, cloneDeep(seed))
+}
+
 const dsListOptions = ref<any[]>([])
 
 const embeddedListWithSearch = computed(() => {
@@ -145,14 +157,7 @@ const handleAddEmbedded = (val: any) => {
       delete dsForm[ele]
     }
   })
-  // Purge, then seed the defaults: Object.assign alone kept every extra
-  // key of a previously edited advanced app (logo/theme/welcome/float_icon)
-  // and persisted it into the new one.
-  const form = urlForm as Record<string, unknown>
-  Object.keys(form).forEach((key) => {
-    delete form[key]
-  })
-  Object.assign(urlForm, cloneDeep(defaultUrlForm))
+  resetUrlForm()
   currentEmbedded.type = val
   if (val === 0) {
     handleBaseEmbedded(null)
@@ -194,7 +199,7 @@ const handleAdvancedEmbedded = (row: any) => {
           tempData.endpoint = tempData.endpoint.replace(domain, '')
         })
     }
-    Object.assign(urlForm, tempData)
+    resetUrlForm(tempData)
   }
   ruleConfigvVisible.value = true
 
@@ -211,7 +216,7 @@ const beforeClose = () => {
   isCreate.value = false
   Object.assign(currentEmbedded, cloneDeep(defaultEmbedded))
   Object.assign(dsForm, cloneDeep(defaultForm))
-  Object.assign(urlForm, cloneDeep(defaultUrlForm))
+  resetUrlForm()
 
   if (embeddedFormRef.value) {
     embeddedFormRef.value.clearValidate()
@@ -313,16 +318,19 @@ const validateUrl = (_: any, value: any, callback: any) => {
       )
     )
   } else {
-    // var Expression = /(https?:\/\/)?([\da-z\.-]+)\.([a-z]{2,6})(:\d{1,5})?([\/\w\.-]*)*\/?(#[\S]+)?/ // eslint-disable-line
-    splitString(value).forEach((tempVal: string) => {
-      var Expression = /^https?:\/\/[^\s/?#]+(:\d+)?/i
-      var objExp = new RegExp(Expression)
-      if (objExp.test(tempVal) && !tempVal.endsWith('/')) {
-        callback()
-      } else {
-        callback(t('embedded.format_is_incorrect', { msg: t('embedded.domain_format_incorrect') }))
-      }
-    })
+    // Every entry is checked and the callback fires EXACTLY once: calling it
+    // per domain validated only the first one, and separator-only input
+    // (an empty split) never called it, hanging the validation.
+    const entries = splitString(value)
+    const Expression = /^https?:\/\/[^\s/?#]+(:\d+)?/i
+    const invalid =
+      entries.length === 0 ||
+      entries.some((tempVal: string) => !Expression.test(tempVal) || tempVal.endsWith('/'))
+    if (invalid) {
+      callback(t('embedded.format_is_incorrect', { msg: t('embedded.domain_format_incorrect') }))
+    } else {
+      callback()
+    }
   }
 }
 const rules = {
