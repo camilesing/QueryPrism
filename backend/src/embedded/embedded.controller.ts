@@ -15,7 +15,7 @@
 // type 0/1 admin (cycle 2) NEVER returns plaintext — only this type-4 list does.
 //
 // `@Controller('system/embedded')` prefix; class-level `@UseGuards(JwtAuthGuard)`.
-// Plain typed body interface. POST uses `@HttpCode(200)`.
+// Bodies are class-validator DTOs. POST uses `@HttpCode(200)`.
 // snake-mapper applied in controller (protects service spec). DELETE takes
 // a bare JSON array body (api/embedded.ts: `request.delete(..., { data: params })`).
 // @SystemLog on mutations (CREATE/UPDATE/DELETE); resources callback extracts
@@ -28,6 +28,7 @@ import {
   HttpCode,
   Param,
   Patch,
+  ParseIntPipe,
   Post,
   Put,
   Query,
@@ -38,7 +39,7 @@ import { WsAdminGuard } from '../auth/ws-admin.guard';
 import { OperationModule, OperationType } from '../audit/operation.enum';
 import { SystemLog } from '../audit/system-log.decorator';
 import { AssistantService } from '../assistant/assistant.service';
-import type { EmbeddedMutateBody } from '../assistant/assistant.service';
+import type { EmbeddedMutateDto } from '../assistant/dto/assistant-mutate.dto';
 import { toEmbeddedSnake } from './embedded-snake-mapper';
 
 @Controller('system/embedded')
@@ -50,13 +51,13 @@ export class EmbeddedController {
 
   @Get(':pageNum/:pageSize')
   async list(
-    @Param('pageNum') pageNum: string,
-    @Param('pageSize') pageSize: string,
+    @Param('pageNum', ParseIntPipe) pageNum: number,
+    @Param('pageSize', ParseIntPipe) pageSize: number,
     @Query('keyword') keyword?: string,
   ) {
     const { items, total } = await this.assistantService.listEmbedded(
-      Number(pageNum),
-      Number(pageSize),
+      pageNum,
+      pageSize,
       keyword,
     );
     return {
@@ -84,7 +85,7 @@ export class EmbeddedController {
       return [{ name: a.name, originId: a.id }];
     },
   })
-  async create(@Body() body: EmbeddedMutateBody) {
+  async create(@Body() body: EmbeddedMutateDto) {
     const row = await this.assistantService.createEmbedded(body);
     return toEmbeddedSnake(row); // app_secret null — frontend re-fetches list
   }
@@ -101,7 +102,7 @@ export class EmbeddedController {
       return [{ name: a.name, originId: a.id }];
     },
   })
-  async update(@Body() body: EmbeddedMutateBody) {
+  async update(@Body() body: EmbeddedMutateDto) {
     const row = await this.assistantService.updateEmbedded(body);
     return toEmbeddedSnake(row);
   }
@@ -126,7 +127,7 @@ export class EmbeddedController {
     type: OperationType.UPDATE,
     detail: '重置嵌入式应用密钥',
   })
-  rotateSecret(@Param('id') id: string) {
-    return this.assistantService.rotateSecret(Number(id));
+  rotateSecret(@Param('id', ParseIntPipe) id: number) {
+    return this.assistantService.rotateSecret(id);
   }
 }

@@ -48,7 +48,7 @@ describe('EmbeddedController', () => {
     });
     assistantService.decryptAppSecret.mockReturnValue('plain-1');
 
-    const out = await controller.list('1', '10', 'widget');
+    const out = await controller.list(1, 10, 'widget');
 
     expect(assistantService.listEmbedded).toHaveBeenCalledWith(1, 10, 'widget');
     expect(assistantService.decryptAppSecret).toHaveBeenCalledWith('cipher-1');
@@ -68,7 +68,7 @@ describe('EmbeddedController', () => {
 
   it('list works without a keyword filter', async () => {
     assistantService.listEmbedded.mockResolvedValue({ items: [], total: 0 });
-    await controller.list('2', '5');
+    await controller.list(2, 5);
     expect(assistantService.listEmbedded).toHaveBeenCalledWith(2, 5, undefined);
   });
 
@@ -101,9 +101,9 @@ describe('EmbeddedController', () => {
     expect(assistantService.removeEmbedded).toHaveBeenCalledWith([1, 2]);
   });
 
-  it('rotateSecret coerces the string id via Number', async () => {
+  it('rotateSecret forwards the path id (ParseIntPipe owns parsing)', async () => {
     assistantService.rotateSecret.mockResolvedValue({ success: true });
-    await expect(controller.rotateSecret('7')).resolves.toEqual({
+    await expect(controller.rotateSecret(7)).resolves.toEqual({
       success: true,
     });
     expect(assistantService.rotateSecret).toHaveBeenCalledWith(7);

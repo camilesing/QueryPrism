@@ -4,8 +4,8 @@
 // Routes use RESTful verbs with a snake_case wire shape (NOT action-style
 // POST verbs like dashboard; the frontend api/embedded.ts uses
 // GET/POST/PUT/DELETE bare). `@Controller('system/assistant')` prefix.
-// Class-level `@UseGuards(JwtAuthGuard)`. Plain typed body interface
-// (ValidationPipe passthrough, no DTO class). POST uses `@HttpCode(200)`
+// Class-level `@UseGuards(JwtAuthGuard)`. Bodies are class-validator DTOs
+// (dto/assistant-mutate.dto.ts). POST uses `@HttpCode(200)`
 // (NestJS defaults to 201; the frontend expects 200). snake-mapper applied
 // in controller (protects the service spec).
 //
@@ -38,6 +38,7 @@ import {
   Patch,
   Post,
   Put,
+  ParseIntPipe,
   Res,
   UploadedFiles,
   UseGuards,
@@ -53,7 +54,7 @@ import { OperationModule, OperationType } from '../audit/operation.enum';
 import { SystemLog } from '../audit/system-log.decorator';
 import { AssistantService } from './assistant.service';
 import { AssistantFileService } from './assistant-file.service';
-import type { AssistantMutateBody } from './assistant.service';
+import type { AssistantMutateDto } from './dto/assistant-mutate.dto';
 import {
   toAdvancedApplicationSnake,
   toAssistantSnake,
@@ -108,7 +109,7 @@ export class AssistantController {
       return [{ name: a.name, originId: a.id }];
     },
   })
-  async create(@Body() body: AssistantMutateBody) {
+  async create(@Body() body: AssistantMutateDto) {
     const row = await this.assistantService.create(body);
     return toAssistantSnake(row);
   }
@@ -126,7 +127,7 @@ export class AssistantController {
       return [{ name: a.name, originId: a.id }];
     },
   })
-  async update(@Body() body: AssistantMutateBody) {
+  async update(@Body() body: AssistantMutateDto) {
     const row = await this.assistantService.update(body);
     return toAssistantSnake(row);
   }
@@ -140,8 +141,8 @@ export class AssistantController {
     type: OperationType.DELETE,
     detail: '删除助手',
   })
-  remove(@Param('id') id: string) {
-    return this.assistantService.remove(Number(id));
+  remove(@Param('id', ParseIntPipe) id: number) {
+    return this.assistantService.remove(id);
   }
 
   // --- picture (public — embedded page loads logo without a JWT) ---------

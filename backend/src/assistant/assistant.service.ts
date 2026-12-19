@@ -8,8 +8,7 @@
 // AES-encrypted appSecret (plaintext NOT returned for type 0/1 — only the
 // type-4 embedded create/rotate returns plaintext, cycle 3); update takes
 // id-in-body (frontend PUT sends {id, ...}); remove is oid-scoped
-// (ownership). Plain typed body interface (ValidationPipe passthrough, no
-// DTO class).
+// (ownership). Bodies are class-validator DTOs (dto/assistant-mutate.dto.ts).
 //
 // Public surface (findByAppId/getInfo) + dynamic-CORS source
 // (listAllowedOrigins/isOriginAllowed) are Phase 8 / Phase 11 —
@@ -38,6 +37,10 @@ import {
   type FileFlag,
 } from './assistant-file.service';
 import { tr } from '../common/i18n/translate';
+import type {
+  AssistantMutateDto,
+  EmbeddedMutateDto,
+} from './dto/assistant-mutate.dto';
 
 /** Assistant row with the encrypted appSecret stripped — every caller-facing
  *  return uses this shape so the secret never leaves the service except via
@@ -54,39 +57,6 @@ export interface AssistantInfo {
   configuration: unknown;
   ui: unknown;
   enableCustomModel: boolean;
-}
-
-/** Plain typed body for POST/PUT /system/assistant (ValidationPipe
- *  passthrough; snake_case from frontend). `id` is present on update, absent
- *  on create (frontend deletes id when empty). `name`/`type` are required on
- *  both create and update (frontend always sends them). `configuration` is a
- *  JSON STRING the frontend JSON.stringify'd — service parses it before storage. */
-export interface AssistantMutateBody {
-  id?: number | string;
-  name: string;
-  type: number;
-  description?: string | null;
-  configuration?: string | null;
-  domain?: string | null;
-  enable_custom_model?: boolean;
-  custom_model?: unknown;
-  status?: string;
-}
-
-/** Plain typed body for POST/PUT /system/embedded (the embedded-
- *  management page, type==4). `name` is required; `id` present on update;
- *  `type` is optional (service forces 4 on create, ignores it on update —
- *  the embedded route is type-4-only by definition). `configuration` is a
- *  JSON STRING (frontend JSON.stringify'd). */
-export interface EmbeddedMutateBody {
-  id?: number | string;
-  name: string;
-  domain?: string | null;
-  type?: number;
-  configuration?: string | null;
-  description?: string | null;
-  enable_custom_model?: boolean;
-  custom_model?: unknown;
 }
 
 const ORIGIN_CACHE_TTL_MS = 60_000;
@@ -127,7 +97,7 @@ export class AssistantService {
   /** POST /system/assistant — create. appId (UUID) + appSecret
    *  (AES-encrypted) are server-generated; plaintext secret is NOT returned
    *  for type 0/1 (only type-4 embedded create/rotate returns it, cycle 3). */
-  async create(body: AssistantMutateBody): Promise<Assistant> {
+  async create(body: AssistantMutateDto): Promise<Assistant> {
     const oid = this.currentOid();
     const appId = randomUUID();
     const appSecret = encrypt(randomBytes(32).toString('hex'), this.aesKey());
@@ -160,8 +130,8 @@ export class AssistantService {
 
   /** PUT /system/assistant — update. id arrives IN THE BODY (frontend sends
    *  {id, name, ...}, not a path param). Ownership verified via oid scope. */
-  async update(body: AssistantMutateBody): Promise<Assistant> {
-    if (body.id == null || body.id === '') {
+  async update(body: AssistantMutateDto): Promise<Assistant> {
+    if (body.id == null) {
       throw new BadRequestException(tr('common.id_is_required'));
     }
     const id = Number(body.id);
@@ -335,7 +305,7 @@ export class AssistantService {
   /** POST /system/embedded — create type==4 (forced). Generates appId (UUID)
    *  + AES-encrypted appSecret. Plaintext is NOT returned here — the list
    *  decrypts on read (Page.vue re-fetches). */
-  async createEmbedded(body: EmbeddedMutateBody): Promise<Assistant> {
+  async createEmbedded(body: EmbeddedMutateDto): Promise<Assistant> {
     const oid = this.currentOid();
     const appId = randomUUID();
     const appSecret = encrypt(randomBytes(32).toString('hex'), this.aesKey());
@@ -365,8 +335,8 @@ export class AssistantService {
 
   /** PUT /system/embedded — update. id-in-body, ownership, type immutable
    *  (the embedded route is type-4-only; body.type is ignored). */
-  async updateEmbedded(body: EmbeddedMutateBody): Promise<Assistant> {
-    if (body.id == null || body.id === '') {
+  async updateEmbedded(body: EmbeddedMutateDto): Promise<Assistant> {
+    if (body.id == null) {
       throw new BadRequestException(tr('common.id_is_required'));
     }
     const id = Number(body.id);

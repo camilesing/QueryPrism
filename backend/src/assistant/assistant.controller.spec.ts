@@ -112,9 +112,9 @@ describe('AssistantController', () => {
     });
   });
 
-  it('remove coerces the string id via Number', async () => {
+  it('remove forwards the path id (ParseIntPipe owns parsing)', async () => {
     assistantService.remove.mockResolvedValue({ success: true });
-    await expect(controller.remove('3')).resolves.toEqual({ success: true });
+    await expect(controller.remove(3)).resolves.toEqual({ success: true });
     expect(assistantService.remove).toHaveBeenCalledWith(3);
   });
 
