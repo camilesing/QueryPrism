@@ -622,6 +622,7 @@
         "edit": "Edit Datasource",
         "choose_tables": "Choose Tables"
       },
+      "table_list_load_failed": "The table list could not be loaded; reload it before saving",
       "base_info": "Base Info",
       "choose_tables": "Choose Tables",
       "name": "Name",

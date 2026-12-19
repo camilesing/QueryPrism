@@ -622,6 +622,7 @@
         "edit": "编辑数据源",
         "choose_tables": "选择数据表"
       },
+      "table_list_load_failed": "数据表列表加载失败，请重新加载后再保存",
       "base_info": "基本信息",
       "choose_tables": "选择数据表",
       "name": "名称",

@@ -45,6 +45,8 @@ const tableList = ref<any>([])
 const excelUploadSuccess = ref(false)
 const tableListLoading = ref(false)
 const tableListLoadingV1 = ref(false)
+/** Set when the live table list of an existing datasource failed to load. */
+const tableListLoadFailed = ref(false)
 const checkLoading = ref(false)
 const dialogTitle = ref('')
 const getUploadURL = import.meta.env.VITE_API_BASE_URL + '/datasource/parseExcel'
@@ -232,6 +234,7 @@ const initForm = (item: any, editTable: boolean = false) => {
 const loadEditTableData = (id: any, type: string) => {
   tableListLoadingV1.value = true
   tableListLoading.value = type !== 'excel'
+  tableListLoadFailed.value = false
   return datasourceApi
     .tableList(id)
     .then((res: any) => {
@@ -252,6 +255,11 @@ const loadEditTableData = (id: any, type: string) => {
         })
       })
     })
+    .catch((error: any) => {
+      // An empty list must never be saved: it would drop every synced table.
+      tableListLoadFailed.value = true
+      throw error
+    })
     .finally(() => {
       tableListLoadingV1.value = false
       tableListLoading.value = false
@@ -266,9 +274,14 @@ const filterCheckedTables = () => {
 
 const save = async (formEl: FormInstance | undefined) => {
   if (!formEl) return
-  // Never save while the table list is still loading: an incomplete list
-  // would be treated as "no tables selected" and delete every synced table.
+  // Never save while the table list is still loading or failed to load: an
+  // incomplete list would be treated as "no tables selected" and delete every
+  // synced table. Reload the list (reopen the step) to save again.
   if (tableListLoading.value || tableListLoadingV1.value) return
+  if (tableListLoadFailed.value) {
+    ElMessage.warning(t('ds.table_list_load_failed'))
+    return
+  }
   await formEl.validate(async (valid) => {
     if (valid) {
       const list = tableList.value
