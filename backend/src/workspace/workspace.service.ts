@@ -212,6 +212,26 @@ export class WorkspaceService {
       await tx.mcpIntegration.deleteMany({ where: { oid: id } });
       await tx.customPrompt.deleteMany({ where: { oid: id } });
       await tx.dsRules.deleteMany({ where: { oid: id } }); // cascades permissions
+      // Every other oid-scoped row of the workspace (no FK by convention, so
+      // nothing cascades from the workspace row): semantic layer (WORKSPACE/
+      // PERSONAL scopes — GLOBAL rows carry oid null and stay), metrics,
+      // standards, change requests, sync sources, regression, quota, cache,
+      // chart styles/themes and embed links. Version/run child rows cascade
+      // from their entities.
+      await tx.tableSemantic.deleteMany({ where: { oid: id } });
+      await tx.fieldSemantic.deleteMany({ where: { oid: id } });
+      await tx.semanticChangeRequest.deleteMany({ where: { oid: id } });
+      await tx.metricDef.deleteMany({ where: { oid: id } });
+      await tx.dataStandard.deleteMany({ where: { oid: id } });
+      await tx.metadataSyncSource.deleteMany({ where: { oid: id } });
+      await tx.regressionCase.deleteMany({ where: { oid: id } });
+      await tx.regressionRun.deleteMany({ where: { oid: id } });
+      await tx.queryBudget.deleteMany({ where: { oid: id } });
+      await tx.queryUsageDaily.deleteMany({ where: { oid: id } });
+      await tx.queryCacheEntry.deleteMany({ where: { oid: id } });
+      await tx.chartStylePreset.deleteMany({ where: { oid: id } });
+      await tx.styleTheme.deleteMany({ where: { oid: id } });
+      await tx.dashboardEmbed.deleteMany({ where: { oid: id } });
       await tx.systemLog.updateMany({
         where: { oid: id },
         data: { oid: null },

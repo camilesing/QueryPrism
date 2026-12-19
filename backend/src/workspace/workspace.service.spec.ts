@@ -23,6 +23,27 @@ function makePrisma(overrides: Record<string, unknown> = {}) {
     mcpIntegration: { deleteMany: jest.fn() },
     customPrompt: { deleteMany: jest.fn() },
     dsRules: { deleteMany: jest.fn() },
+    ...Object.fromEntries(
+      [
+        'tableSemantic',
+        'fieldSemantic',
+        'semanticChangeRequest',
+        'metricDef',
+        'dataStandard',
+        'metadataSyncSource',
+        'regressionCase',
+        'regressionRun',
+        'queryBudget',
+        'queryUsageDaily',
+        'queryCacheEntry',
+        'chartStylePreset',
+        'styleTheme',
+        'dashboardEmbed',
+      ].map((m) => [
+        m,
+        { deleteMany: jest.fn().mockResolvedValue({ count: 0 }) },
+      ]),
+    ),
     systemLog: { updateMany: jest.fn() },
     userWs: { deleteMany: jest.fn() },
   };
@@ -111,6 +132,21 @@ describe('WorkspaceService.permanentRemove', () => {
       success: true,
     });
     expect(prisma.$transaction).toHaveBeenCalledTimes(1);
+    // every oid-scoped row type of the workspace goes in the same transaction
+    for (const model of [
+      'tableSemantic',
+      'fieldSemantic',
+      'metricDef',
+      'dataStandard',
+      'regressionCase',
+      'queryCacheEntry',
+      'styleTheme',
+      'dashboardEmbed',
+    ] as const) {
+      expect(prisma[model].deleteMany).toHaveBeenCalledWith({
+        where: { oid: 2 },
+      });
+    }
     // union of config sheets + synced Table rows, deduplicated
     expect(excelStore.dropTables).toHaveBeenCalledWith([
       'sheet_a',
