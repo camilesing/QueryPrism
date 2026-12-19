@@ -34,6 +34,7 @@ export class EmbeddingService {
   private readonly localModel: string;
   private openaiClient: OpenAIEmbeddings | null = null;
   private localPipe: FeaturePipe | null = null;
+  private localPipePromise: Promise<FeaturePipe> | undefined;
 
   constructor(private readonly config: ConfigService) {
     this.provider = (this.config.get<string>('embedding.provider') ??
@@ -93,6 +94,20 @@ export class EmbeddingService {
 
   private async getLocalPipe(): Promise<FeaturePipe> {
     if (this.localPipe) return this.localPipe;
+    // Memoize the in-flight PROMISE, not the resolved value: embedBatch runs
+    // embedLocal concurrently (Promise.all over the batch), and each caller
+    // used to start its own model load before the first one resolved.
+    this.localPipePromise ??= this.loadLocalPipe();
+    try {
+      return await this.localPipePromise;
+    } catch (e) {
+      // a failed load must not poison later attempts
+      this.localPipePromise = undefined;
+      throw e;
+    }
+  }
+
+  private async loadLocalPipe(): Promise<FeaturePipe> {
     // Lazy-load so the (heavy) transformers dependency only loads when the
     // local provider is actually used.
     const { pipeline } = await import('@xenova/transformers');
