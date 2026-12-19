@@ -219,6 +219,9 @@ const open = async (id: any) => {
   loading.value = true
   search.value = ''
   oid = id
+  // The member-type radio is per dialog opening: a stale "Administrator"
+  // choice used to be applied silently to the next added members.
+  listType.value = 0
   checkedWorkspace.value = []
   checkTableList.value = []
   checkAll.value = false
