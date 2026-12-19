@@ -79,13 +79,17 @@ export interface PermissionGroupSnake {
 /** Safe JSON.parse to a default value on null/empty/invalid input. The mapper
  *  never throws — a corrupt stored JSON degrades to the empty default so the
  *  list endpoint stays 200. */
-function safeJsonParse<T>(raw: string | null, fallback: T): T {
+function safeJsonParse(raw: string | null, fallback: unknown): unknown {
   if (raw == null || raw.trim() === '') return fallback;
   try {
-    return JSON.parse(raw) as T;
+    return JSON.parse(raw) as unknown;
   } catch {
     return fallback;
   }
+}
+
+function isPlainObject(v: unknown): v is Record<string, unknown> {
+  return typeof v === 'object' && v !== null && !Array.isArray(v);
 }
 
 /** Coerce a Json column value to a clean number[] (User.id is Int). The stored
@@ -114,10 +118,19 @@ export function toPermissionItemSnake(
     ds_name: row.dsName,
     table_id: row.tableId,
     table_name: row.tableName,
-    // Row: parsed expression tree {logic, items}. Column: "{}" → {}.
-    tree: safeJsonParse(row.expressionTree, {}),
-    // Column: parsed field list [{field_id, ...}]. Row: "[]" → [].
-    permission_list: safeJsonParse<unknown[]>(row.permissions, []),
+    // Row: parsed expression tree {logic, items}. Column: "{}" → {}. A stored
+    // non-object (array/scalar/null) degrades to {} — the frontend reads
+    // `tree.logic`.
+    tree: (() => {
+      const tree = safeJsonParse(row.expressionTree, {});
+      return isPlainObject(tree) ? tree : {};
+    })(),
+    // Column: parsed field list [{field_id, ...}]. Row: "[]" → []. A stored
+    // non-array degrades to [] — the frontend iterates it.
+    permission_list: (() => {
+      const list: unknown = safeJsonParse(row.permissions, []);
+      return Array.isArray(list) ? (list as unknown[]) : [];
+    })(),
   };
 }
 

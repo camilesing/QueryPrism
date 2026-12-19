@@ -124,6 +124,24 @@ describe('toPermissionItemSnake', () => {
     ).toEqual({ logic: 'or', items: [1] });
   });
 
+  it('permission_list degrades to [] for valid-but-non-array JSON', () => {
+    for (const raw of ['{}', 'null', '42', '"x"']) {
+      expect(
+        toPermissionItemSnake(item({ id: 8, type: 'column', permissions: raw }))
+          .permission_list,
+      ).toEqual([]);
+    }
+  });
+
+  it('tree degrades to {} for valid-but-non-object JSON', () => {
+    for (const raw of ['[]', 'null', '42', '"x"']) {
+      expect(
+        toPermissionItemSnake(item({ id: 9, type: 'row', expressionTree: raw }))
+          .tree,
+      ).toEqual({});
+    }
+  });
+
   it('permission_list parsed from permissions; [] when null/empty/invalid', () => {
     expect(
       toPermissionItemSnake(item({ id: 1, type: 'column', permissions: null }))
