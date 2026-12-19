@@ -134,7 +134,12 @@ describe('QueryCacheService', () => {
 
   describe('store', () => {
     it('upserts the entry and lazily purges expired rows of the workspace', async () => {
-      const payload: QueryResult = { columns: ['a', 'b'], rows: [[1, 2]] };
+      const payload: QueryResult = {
+        columns: ['a', 'b'],
+        rows: [[1, 2]],
+        truncated: true,
+        limit: 1000,
+      };
       await service.store(1, 2, 'hash', 'SELECT 1', payload, 9, 60);
       expect(prisma.queryCacheEntry.upsert).toHaveBeenCalledWith({
         where: {
@@ -149,7 +154,12 @@ describe('QueryCacheService', () => {
           datasourceId: 2,
           sqlHash: 'hash',
           sql: 'SELECT 1',
-          result: { columns: ['a', 'b'], rows: [[1, 2]] },
+          result: {
+            columns: ['a', 'b'],
+            rows: [[1, 2]],
+            truncated: true,
+            limit: 1000,
+          },
           rowCount: 1,
           revision: 9,
           expiresAt: expect.any(Date),

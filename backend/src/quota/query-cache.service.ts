@@ -88,9 +88,14 @@ export class QueryCacheService {
     const expiresAt = new Date(Date.now() + ttlSeconds * 1000);
     // rows is unknown[][] (values are JSON-safe at runtime — they came out of
     // the connector); Prisma's InputJsonValue can't express that, so cast.
+    // The truncation tag travels with the rows: a cache hit used to serve a
+    // capped result as complete (and the answer-consistency check then
+    // trusted a column sum over a partial page).
     const resultJson = {
       columns: result.columns,
       rows: result.rows,
+      truncated: result.truncated,
+      limit: result.limit,
     } as unknown as Prisma.InputJsonValue;
     try {
       await this.prisma.queryCacheEntry.upsert({
