@@ -366,6 +366,34 @@ describe('EmbeddedSignService', () => {
       });
     });
 
+    it.each([1, -1, 1.5, Number.NaN, 2 ** 31])(
+      'refuses virtual=%s before issuing a token (unsigned param)',
+      async (virtual) => {
+        const m = makeService();
+        m.prisma.assistant.findFirst.mockResolvedValue({
+          id: 42,
+          oid: 1,
+          type: 4,
+          name: 'embed-asst',
+          appId: 'uuid-42',
+          appSecret: 'enc',
+          domain: 'https://embed.example.com',
+          status: 'active',
+        });
+        const sign = makeSign(validPayload());
+        await expect(
+          m.service.bootstrap(
+            42,
+            virtual,
+            sign,
+            'Mozilla/5.0 test',
+            'https://embed.example.com',
+          ),
+        ).rejects.toThrow(UnauthorizedException);
+        expect(m.jwtService.signAsync).not.toHaveBeenCalled();
+      },
+    );
+
     it('throws when assistant not found', async () => {
       const m = makeService();
       m.prisma.assistant.findFirst.mockResolvedValue(null);

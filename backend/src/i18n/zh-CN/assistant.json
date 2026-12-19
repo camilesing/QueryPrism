@@ -5,5 +5,6 @@
   "assistant_not_found": "助手 #{{id}} 不存在",
   "flag_unsupported": "不支持的文件标识: {{flag}}",
   "app_not_found_or_offline": "应用 {{appId}} 不存在或已下线",
-  "aes_key_missing": "AES key 未配置"
+  "aes_key_missing": "AES key 未配置",
+  "virtual_invalid": "虚拟用户标识无效"
 }

@@ -16,6 +16,8 @@ import { Injectable, UnauthorizedException } from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
 import { ConfigService } from '@nestjs/config';
 import { PrismaService } from '../database/prisma.service';
+import { ADMIN_UID } from '../auth/admin.guard';
+import { tr } from '../common/i18n/translate';
 import { EMBEDDED_SIGN_DEV_SECRET } from '../common/constants/embedded-sign-dev-secret';
 import type { SafeAssistant } from './assistant.service';
 
@@ -108,6 +110,19 @@ export class EmbeddedSignService {
       throw new UnauthorizedException('invalid_origin');
     }
     const payload = this.verifySign(signHeader);
+    // `virtual` is NOT part of the signed envelope — whoever holds a valid
+    // envelope picks it. It is only ever the integrator's end-user id: a
+    // non-negative 32-bit integer (it lands in Chat.createBy Int), never the
+    // system admin (uid 1 bypasses the row/column permission gates).
+    if (
+      virtual !== null &&
+      (!Number.isInteger(virtual) ||
+        virtual < 0 ||
+        virtual > 2_147_483_647 ||
+        virtual === ADMIN_UID)
+    ) {
+      throw new UnauthorizedException(tr('assistant.virtual_invalid'));
+    }
     // The sign's target must be reconciled against the REAL request
     // origin (Origin header, else Referer-derived). '' → runChecks rejects.
     const requestOrigin =
