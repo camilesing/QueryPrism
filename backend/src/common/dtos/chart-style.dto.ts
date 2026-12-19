@@ -7,6 +7,7 @@ import {
   IsOptional,
   IsString,
   Length,
+  Matches,
   MaxLength,
 } from 'class-validator';
 // The chart-type vocabulary, repeated here because common/ must not import a
@@ -46,6 +47,7 @@ export class RestyleChartDto {
 export class SaveChartStylePresetDto {
   @IsString()
   @Length(1, 64)
+  @Matches(/\S/, { message: 'name must not be blank' })
   name!: string;
 
   @IsIn(CHART_STYLE_TYPES)
@@ -63,6 +65,7 @@ export class UpdateChartStylePresetDto {
   @IsOptional()
   @IsString()
   @Length(1, 64)
+  @Matches(/\S/, { message: 'name must not be blank' })
   name?: string;
 
   @IsOptional()

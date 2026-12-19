@@ -6,6 +6,7 @@ import {
   IsOptional,
   IsString,
   Length,
+  Matches,
 } from 'class-validator';
 
 /** Body for `POST /chart/style/themes/generate`: the natural-language
@@ -39,6 +40,7 @@ export class ResolveStyleThemeDto {
 export class SaveStyleThemeDto {
   @IsString()
   @Length(1, 64)
+  @Matches(/\S/, { message: 'name must not be blank' })
   name!: string;
 
   @IsObject()
@@ -64,6 +66,7 @@ export class UpdateStyleThemeDto {
   @IsOptional()
   @IsString()
   @Length(1, 64)
+  @Matches(/\S/, { message: 'name must not be blank' })
   name?: string;
 
   @IsOptional()
