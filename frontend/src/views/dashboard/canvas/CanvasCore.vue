@@ -1152,7 +1152,6 @@ function tabMoveInCheckSQ() {
         const brAndBr =
           collisionT + collisionH >= top + height && collisionL + collisionW >= left + width
         item.collisionActive = tfAndTf && bfAndBf && trAndTr && brAndBr
-        canvasLocked.value = item.collisionActive // Contains collision move in operation, locking canvas
 
         //Move into effective area for inspection
         //Collision effective area inspection
@@ -1173,6 +1172,11 @@ function tabMoveInCheckSQ() {
         item.moveInActive = activeTfAndTf && activeBfAndBf && activeTrAndTr && activeBrAndBr
       }
     })
+    // Lock once when ANY tab collides: assigning inside the loop let every
+    // non-colliding tab after the first overwrite the lock back to false.
+    canvasLocked.value = canvasComponentData.value.some(
+      (it) => it.component === 'SQTab' && it.id !== moveItem.id && it.collisionActive
+    )
   }
 }
 
