@@ -21,11 +21,12 @@ export interface AppearancePair {
   pval: string;
 }
 
+/** Known limitation: the upload format also carries `ptype`/`sort` columns,
+ *  but SystemVariable has no columns for them, so they are accepted and
+ *  ignored — only pkey/pval are persisted. */
 interface AppearanceEntry {
   pkey: string;
   pval: string;
-  ptype: string;
-  sort: number;
 }
 
 /** Keys whose value is an uploaded image id (deleted when replaced/reset). */
@@ -110,12 +111,7 @@ export class AppearanceService {
           savedIds.push(fileId);
           const previous = existing.get(flag) ?? entries.get(flag)?.pval ?? '';
           if (FILE_ID_RE.test(previous)) stale.add(previous);
-          entries.set(flag, {
-            pkey: flag,
-            pval: fileId,
-            ptype: 'file',
-            sort: 1,
-          });
+          entries.set(flag, { pkey: flag, pval: fileId });
         }
 
         // Explicit reset of an image field (pval === '') deletes the old file.
@@ -178,19 +174,9 @@ export class AppearanceService {
     const entries = new Map<string, AppearanceEntry>();
     for (const item of parsed) {
       if (!item || typeof item !== 'object') continue;
-      const row = item as {
-        pkey?: unknown;
-        pval?: unknown;
-        ptype?: unknown;
-        sort?: unknown;
-      };
+      const row = item as { pkey?: unknown; pval?: unknown };
       if (typeof row.pkey !== 'string' || row.pkey === '') continue;
-      entries.set(row.pkey, {
-        pkey: row.pkey,
-        pval: stringifyValue(row.pval),
-        ptype: typeof row.ptype === 'string' ? row.ptype : 'str',
-        sort: typeof row.sort === 'number' ? row.sort : 1,
-      });
+      entries.set(row.pkey, { pkey: row.pkey, pval: stringifyValue(row.pval) });
     }
     return entries;
   }

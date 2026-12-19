@@ -337,7 +337,7 @@ describe('AppearanceService.save data parsing', () => {
     });
   });
 
-  it('keeps provided ptype/sort metadata on accepted entries', async () => {
+  it('accepts ptype/sort columns but persists only pkey/pval (no schema columns)', async () => {
     const { service, tx } = setup();
     await service.save(
       JSON.stringify([
@@ -346,6 +346,16 @@ describe('AppearanceService.save data parsing', () => {
       [],
     );
     expect(tx.systemVariable.upsert).toHaveBeenCalledTimes(1);
+    expect(tx.systemVariable.upsert).toHaveBeenCalledWith({
+      where: { name: 'themeColor' },
+      create: {
+        name: 'themeColor',
+        varType: 'text',
+        type: 'appearance',
+        value: 'blue',
+      },
+      update: { varType: 'text', type: 'appearance', value: 'blue' },
+    });
   });
 
   it('rejects an upload whose originalname has no flag separator', async () => {
