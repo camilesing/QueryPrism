@@ -330,6 +330,14 @@ describe('PermissionService', () => {
     it('routes the delete-all-recreate update through ONE $transaction (P1-1)', async () => {
       prisma.dsRules.findFirst.mockResolvedValue({ id: 200, oid: 5 });
       prisma.dsRules.update.mockResolvedValue({ id: 200 });
+      // Hand the callback a DISTINCT client: a write that bypasses the
+      // transaction lands on the base prisma mock and fails the assertions.
+      const tx = makePrisma();
+      prisma.$transaction.mockImplementation((arg: unknown) =>
+        typeof arg === 'function'
+          ? (arg as (client: unknown) => Promise<unknown>)(tx)
+          : Promise.all(arg as Promise<unknown>[]),
+      );
       await withUser(5, () =>
         service.save({
           id: 200,
@@ -341,13 +349,16 @@ describe('PermissionService', () => {
         }),
       );
       expect(prisma.$transaction).toHaveBeenCalledTimes(1);
-      // All three writes happened INSIDE the transaction callback (the mock
-      // runs it synchronously before save resolves) — order: delete → update → create.
-      expect(prisma.dsPermission.deleteMany).toHaveBeenCalledWith({
+      // All three writes happened INSIDE the transaction callback, on the
+      // transaction client — order: delete → update → create.
+      expect(tx.dsPermission.deleteMany).toHaveBeenCalledWith({
         where: { rulesId: 200 },
       });
-      expect(prisma.dsRules.update).toHaveBeenCalled();
-      expect(prisma.dsPermission.createMany).toHaveBeenCalled();
+      expect(tx.dsRules.update).toHaveBeenCalled();
+      expect(tx.dsPermission.createMany).toHaveBeenCalled();
+      expect(prisma.dsPermission.deleteMany).not.toHaveBeenCalled();
+      expect(prisma.dsRules.update).not.toHaveBeenCalled();
+      expect(prisma.dsPermission.createMany).not.toHaveBeenCalled();
     });
 
     it('a mid-sequence create failure rejects the whole save (P1-1)', async () => {

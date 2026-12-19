@@ -78,14 +78,12 @@ describe('DatasourceService — connection checks and table / field sync', () =>
         .spyOn(prismaService.datasource, 'findFirst')
         .mockResolvedValue(mockDatasourceRow({ configuration }));
 
-      // Tolerant to either a returned failure or a thrown error — the product
-      // contract is "the user gets a failure result, not a 500".
-      const result = await service.testConnection(1).catch((e: unknown) => ({
-        success: false,
-        message: e instanceof Error ? e.message : String(e),
-      }));
+      // The product contract is "the user gets a failure RESULT, not a 500":
+      // the SQLite connector stashes the open error and testConnection must
+      // resolve with success:false (a rejection here would surface as a 500).
+      const result = await service.testConnection(1);
 
-      expect(result.success).toBe(false);
+      expect(result).toMatchObject({ success: false });
     });
   });
 

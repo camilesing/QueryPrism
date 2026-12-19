@@ -36,7 +36,9 @@ describe('filter-domain-gate · domainGateCheck', () => {
     expect(hit).not.toBeNull();
     expect(hit?.cause).toBe('status=paidd');
     expect(hit?.error).toContain('paidd');
-    expect(hit?.error).toContain('paid');
+    // the feedback names the nearest valid value as its own token, not merely
+    // as a prefix of the bad literal
+    expect(hit?.error).toMatch(/paid(?!d)/);
   });
 
   it('passes when every literal is in its domain', async () => {

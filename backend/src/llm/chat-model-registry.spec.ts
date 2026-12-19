@@ -7,6 +7,19 @@ import { ChatGoogleGenerativeAI } from '@langchain/google-genai';
 import type { AiModel } from '@prisma/client';
 import { CHAT_MODEL_FACTORIES } from './chat-model-registry';
 
+/** LangChain classes retain their constructor kwargs on `lc_kwargs`; the
+ *  apiDomain override sits at the top level or inside `configuration`. */
+function holdsDomainOverride(chat: unknown, domain: string): boolean {
+  const kw = (chat as { lc_kwargs?: Record<string, unknown> }).lc_kwargs ?? {};
+  return Object.values(kw).some(
+    (v) =>
+      v === domain ||
+      (typeof v === 'object' &&
+        v !== null &&
+        Object.values(v).includes(domain)),
+  );
+}
+
 function row(over: Partial<AiModel> = {}): AiModel {
   return {
     id: 1,
@@ -133,12 +146,11 @@ describe('CHAT_MODEL_FACTORIES (tail-sweep)', () => {
       'sk-test',
     ) as unknown as Record<string, unknown>;
     expect(anthropic.constructor.name).toBe('ChatAnthropic');
-    // the URL override is held on the client config (not a public field) —
-    // construction with the domain set is the observable contract here.
+    expect(holdsDomainOverride(anthropic, domain)).toBe(true);
 
-    // xai / groq / mistral / ollama / deepseek / fireworks / friendli —
-    // construction with a domain set is the contract; the classes hold the
-    // override on differing (partly internal) fields, so assert the class.
+    // xai / groq / mistral / ollama / deepseek / fireworks / friendli — the
+    // override lands in differing constructor kwargs (baseUrl / serverURL /
+    // configuration.baseURL), all retained on lc_kwargs.
     for (const [protocol, className] of [
       ['6', 'ChatXAI'],
       ['7', 'ChatGroq'],
@@ -153,6 +165,7 @@ describe('CHAT_MODEL_FACTORIES (tail-sweep)', () => {
         'sk-test',
       );
       expect(chat.constructor.name).toBe(className);
+      expect(holdsDomainOverride(chat, domain)).toBe(true);
     }
   });
 });
