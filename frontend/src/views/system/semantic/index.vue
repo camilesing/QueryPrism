@@ -65,8 +65,13 @@ const roleLabel = (role?: string) =>
 
 const dsName = (id: number) => datasources.value.find((d) => d.id === id)?.name ?? `#${id}`
 
+// Only the latest request may paint: a fast table↔field switch used to leave
+// the other entity's rows on screen, and remove/toggle/edit then acted on
+// them with the wrong type.
+let searchSeq = 0
 function search(page = 1) {
   loading.value = true
+  const seq = ++searchSeq
   semanticApi
     .page(entityType.value, page, pageInfo.pageSize, {
       scope: scopeFilter.value || undefined,
@@ -74,12 +79,13 @@ function search(page = 1) {
       keyword: keyword.value || undefined,
     })
     .then((res) => {
+      if (seq !== searchSeq) return
       rows.value = res.data ?? []
       pageInfo.currentPage = res.current_page
       pageInfo.total = res.total_count
     })
     .finally(() => {
-      loading.value = false
+      if (seq === searchSeq) loading.value = false
     })
 }
 
