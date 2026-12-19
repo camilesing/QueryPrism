@@ -240,16 +240,19 @@ export abstract class GovernedDictService<Info extends GovernedInfo> {
     }
     let removed = 0;
     let requested = 0;
-    for (const row of rows) {
-      if (
-        canEditDirect(actor, row.scope as SemanticScope) &&
-        this.ownsRow(actor, row)
-      ) {
-        await this.prisma.$transaction((tx) => this.deleteRowTx(tx, row.id));
-        removed += 1;
-        continue;
-      }
-      await this.prisma.$transaction(async (tx) => {
+    // ONE transaction for the whole batch: a mid-loop failure used to leave
+    // a half-deleted batch that then 404ed on retry (the remaining ids were
+    // gone, so the partial-hit guard above fired).
+    await this.prisma.$transaction(async (tx) => {
+      for (const row of rows) {
+        if (
+          canEditDirect(actor, row.scope as SemanticScope) &&
+          this.ownsRow(actor, row)
+        ) {
+          await this.deleteRowTx(tx, row.id);
+          removed += 1;
+          continue;
+        }
         const info = this.infoOfRow(row);
         await this.assertNoPendingRequest(tx, info, 'remove');
         await tx.semanticChangeRequest.create({
@@ -263,9 +266,9 @@ export abstract class GovernedDictService<Info extends GovernedInfo> {
             proposer: actor.account,
           },
         });
-      });
-      requested += 1;
-    }
+        requested += 1;
+      }
+    });
     return { removed, requested };
   }
 
