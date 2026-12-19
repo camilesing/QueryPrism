@@ -543,6 +543,24 @@ export class UserService {
       failedMessages.push(message);
     };
 
+    // The workspace column is validated up front (one query): a row for an
+    // unknown or archived workspace used to count as imported, but the user
+    // could never sign in (JwtAuthGuard refuses archived workspaces).
+    const wantedOids = new Set<number>();
+    for (let rowNum = 2; rowNum <= ws.rowCount; rowNum++) {
+      const raw = cellToString(ws.getRow(rowNum).getCell(5).value).trim();
+      const oid = raw === '' ? 1 : Number(raw);
+      if (Number.isInteger(oid) && oid > 0) wantedOids.add(oid);
+    }
+    const activeOids = new Set(
+      (
+        await this.prisma.workspace.findMany({
+          where: { id: { in: [...wantedOids] }, archivedAt: null },
+          select: { id: true },
+        })
+      ).map((w) => w.id),
+    );
+
     for (let rowNum = 2; rowNum <= ws.rowCount; rowNum++) {
       const row = ws.getRow(rowNum);
       const account = cellToString(row.getCell(1).value).trim();
@@ -580,6 +598,10 @@ export class UserService {
       const oid = oidRaw === '' ? 1 : Number(oidRaw);
       if (!Number.isInteger(oid) || oid <= 0) {
         fail(errorRow, `工作空间 id 无效: ${oidRaw}`);
+        continue;
+      }
+      if (!activeOids.has(oid)) {
+        fail(errorRow, tr('user.import_ws_unavailable', { oid }));
         continue;
       }
 

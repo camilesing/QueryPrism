@@ -6,6 +6,7 @@
   "password_same_as_initial": "The new password must differ from the initial password",
   "ws_not_found": "Workspace #{{oid}} not found",
   "not_in_ws": "Not a member of workspace #{{oid}}",
+  "import_ws_unavailable": "Workspace #{{oid}} does not exist or is archived",
   "no_worksheet": "No worksheet found in the Excel file",
   "no_error_record": "No error record",
   "user_id_not_found": "User #{{id}} not found",

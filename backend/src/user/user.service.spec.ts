@@ -104,7 +104,12 @@ function makeUserService(overrides: Record<string, unknown> = {}) {
   prisma.user.count.mockResolvedValue(0);
   prisma.workspace.findUnique.mockResolvedValue(null);
   prisma.workspace.findFirst.mockResolvedValue({ id: 1 });
-  prisma.workspace.findMany.mockResolvedValue([]);
+  // importUsers validates the workspace column up front (ids 1-3 active)
+  prisma.workspace.findMany.mockResolvedValue([
+    { id: 1 },
+    { id: 2 },
+    { id: 3 },
+  ]);
   prisma.workspace.count.mockResolvedValue(1);
   prisma.userWs.findMany.mockResolvedValue([]);
   prisma.userWs.findUnique.mockResolvedValue(null);
@@ -1023,6 +1028,21 @@ describe('UserService.importUsers', () => {
     });
   });
 
+  it('fails rows of an unknown or archived workspace before hashing', async () => {
+    const { service, prisma } = makeUserService();
+    const file = await buildImportWorkbook([
+      ['zoe', 'pw', '', '', '9'], // not in the active set
+    ]);
+    const out = await service.importUsers(file);
+    expect(out).toMatchObject({ successCount: 0, errorCount: 1 });
+    expect(prisma.user.create).not.toHaveBeenCalled();
+    // one up-front query for every distinct workspace id of the sheet
+    expect(prisma.workspace.findMany).toHaveBeenCalledWith({
+      where: { id: { in: [9] }, archivedAt: null },
+      select: { id: true },
+    });
+  });
+
   it('fails a duplicate account without touching the create path', async () => {
     const { service, prisma, importError } = makeUserService();
     prisma.user.findUnique.mockResolvedValue({ id: 1, account: 'zeus' }); // exists
@@ -1095,6 +1115,7 @@ describe('UserService.importUsers', () => {
   it('coerces date cells (toISOString) and formula results', async () => {
     const { service, prisma } = makeUserService();
     prisma.user.create.mockResolvedValue({ id: 10, account: 'dateacct' });
+    prisma.workspace.findMany.mockResolvedValue([{ id: 42 }]); // formula oid
     const file = await buildImportWorkbook(
       [['dateacct', 'pw', '', '', '']],
       (ws) => {
