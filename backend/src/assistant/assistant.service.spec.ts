@@ -263,7 +263,7 @@ describe('AssistantService', () => {
         withUser(1, () =>
           makeService(prisma, config).update({ name: 'x', type: 0 }),
         ),
-      ).rejects.toThrow('id is required');
+      ).rejects.toThrow(/id|缺少/); // tr('common.id_is_required')
       expect(prisma.assistant.update).not.toHaveBeenCalled();
     });
 
@@ -650,7 +650,7 @@ describe('AssistantService', () => {
         withUser(1, () =>
           makeService(prisma, config).updateEmbedded({ name: 'x' }),
         ),
-      ).rejects.toThrow('id is required');
+      ).rejects.toThrow(/id|缺少/); // tr('common.id_is_required')
       expect(prisma.assistant.update).not.toHaveBeenCalled();
     });
 

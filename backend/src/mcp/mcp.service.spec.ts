@@ -410,7 +410,7 @@ describe('McpService tool handlers', () => {
     });
 
     expect(result.isError).toBe(true);
-    expect(blockText(result)).toBe('Chat ID is not exist');
+    expect(blockText(result)).toMatch(/Chat not found|对话不存在/);
     expect(m.chatService.runPipeline).not.toHaveBeenCalled();
   });
 

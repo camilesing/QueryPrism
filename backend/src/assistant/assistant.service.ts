@@ -162,7 +162,7 @@ export class AssistantService {
    *  {id, name, ...}, not a path param). Ownership verified via oid scope. */
   async update(body: AssistantMutateBody): Promise<Assistant> {
     if (body.id == null || body.id === '') {
-      throw new BadRequestException('id is required');
+      throw new BadRequestException(tr('common.id_is_required'));
     }
     const id = Number(body.id);
     await this.findOneOrFail(id); // oid-scoped ownership check
@@ -207,7 +207,7 @@ export class AssistantService {
     files: Express.Multer.File[],
   ): Promise<Assistant> {
     const id = uiSchema.id as number;
-    if (id == null) throw new BadRequestException('id is required');
+    if (id == null) throw new BadRequestException(tr('common.id_is_required'));
     await this.findOneOrFail(id); // oid-scoped ownership check
     const row = await this.prisma.assistant.findUnique({ where: { id } });
     if (!row)
@@ -367,7 +367,7 @@ export class AssistantService {
    *  (the embedded route is type-4-only; body.type is ignored). */
   async updateEmbedded(body: EmbeddedMutateBody): Promise<Assistant> {
     if (body.id == null || body.id === '') {
-      throw new BadRequestException('id is required');
+      throw new BadRequestException(tr('common.id_is_required'));
     }
     const id = Number(body.id);
     await this.findOneOrFail(id);

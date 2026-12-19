@@ -5,6 +5,7 @@
   "file_required": "未上传文件",
   "file_not_found": "文件不存在",
   "id_must_be_int": "id 必须是整数",
+  "id_is_required": "缺少 id",
   "invalid_json_string": "data 必须是合法的 JSON 字符串",
   "ds_named_not_found": "数据源「{{name}}」不存在",
   "excel_required": "请上传 Excel 文件",

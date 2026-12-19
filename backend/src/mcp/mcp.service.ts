@@ -427,7 +427,7 @@ export class McpService {
             select: { id: true, oid: true },
           });
           if (!chat) {
-            throw new BadRequestException('Chat ID is not exist');
+            throw new BadRequestException(tr('mcp.chat_not_found'));
           }
           if (chat.oid !== oid) {
             throw new BadRequestException(
