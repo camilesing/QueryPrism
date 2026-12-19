@@ -99,14 +99,17 @@ const toggleRowLoading = ref(false)
 const configParams = () => {
   let str = ''
   let str_conditions = ''
+  // Every dynamic value is encoded: a keyword or filter value with & = ?
+  // # or + used to corrupt the query string.
+  const enc = encodeURIComponent
   if (keywords.value) {
-    str += `name=${keywords.value}`
+    str += `name=${enc(keywords.value)}`
   }
 
   state.conditions.forEach((ele: any) => {
     str_conditions = ''
     ele.value.forEach((itx: any) => {
-      str_conditions += str_conditions ? `__${itx}` : `${ele.field}=${itx}`
+      str_conditions += str_conditions ? `__${enc(itx)}` : `${enc(ele.field)}=${enc(itx)}`
     })
     str += str ? `&${str_conditions}` : `${str_conditions}`
   })
