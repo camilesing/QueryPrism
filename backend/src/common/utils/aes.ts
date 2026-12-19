@@ -16,8 +16,20 @@ const SALT = 'queryprism-aes-salt';
 const LEGACY_SALT = 'minichartbot-aes-salt';
 const LEGACY_DEFAULT_KEY = 'minichartbot-aes-key-change-me-32b';
 
+// scrypt is deliberately slow (~20-60ms per derivation); the key depends
+// only on (secret, salt) and there are at most three pairs, so each is
+// derived once per process instead of on every encrypt/decrypt — the
+// embedded-assistant guard decrypts on every request.
+const keyCache = new Map<string, Buffer>();
+
 function deriveKey(secret: string, salt: string = SALT): Buffer {
-  return scryptSync(secret, salt, 32);
+  const cacheKey = `${salt}\u0000${secret}`;
+  let key = keyCache.get(cacheKey);
+  if (!key) {
+    key = scryptSync(secret, salt, 32);
+    keyCache.set(cacheKey, key);
+  }
+  return key;
 }
 
 /** Encrypt a UTF-8 string with the given secret. */
