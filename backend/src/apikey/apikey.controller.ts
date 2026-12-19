@@ -66,6 +66,13 @@ export class ApiKeyController {
    *  show/copy actions fetch through here. Ownership-scoped (404, no
    *  existence leak). */
   @Get(':id/secret')
+  @SystemLog({
+    // A plaintext reveal is the one apikey operation that must leave a trail
+    module: OperationModule.API_KEY,
+    type: OperationType.EXPORT,
+    detail: '查看 API Key 密钥',
+    resources: (r) => [{ originId: (r as { id?: number }).id }],
+  })
   revealSecret(
     @Param('id') id: string,
     @CurrentUser() user: CurrentUserInfo,
