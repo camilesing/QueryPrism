@@ -164,16 +164,12 @@ async function consumeChatStream(
           switch (data.type) {
             case 'id':
               currentRecord.id = data.id
-              _currentChat.value.records[index.value].id = data.id
               break
             case 'regenerate_record_id':
               currentRecord.regenerate_record_id = data.regenerate_record_id
-              _currentChat.value.records[index.value].regenerate_record_id =
-                data.regenerate_record_id
               break
             case 'question':
               currentRecord.question = data.question
-              _currentChat.value.records[index.value].question = data.question
               break
             case 'info':
               console.info(data.msg)
@@ -195,17 +191,17 @@ async function consumeChatStream(
               // appending the missing field would concatenate literal "undefined"
               if (data.reasoning_content) {
                 sql_answer += data.reasoning_content
-                _currentChat.value.records[index.value].sql_answer = sql_answer
+                currentRecord.sql_answer = sql_answer
               }
               break
             case 'sql':
-              _currentChat.value.records[index.value].sql = data.content
+              currentRecord.sql = data.content
               break
             case 'sql-retry':
               // a new round starts: separate its reasoning from the rejected
               // round's in the thinking block
               sql_answer += '\n\n---\n\n'
-              _currentChat.value.records[index.value].sql_answer = sql_answer
+              currentRecord.sql_answer = sql_answer
               currentRecord.sql_retries = [
                 ...(currentRecord.sql_retries ?? []),
                 {
@@ -219,16 +215,16 @@ async function consumeChatStream(
               ]
               break
             case 'sql-data':
-              getChatData(_currentChat.value.records[index.value].id)
+              getChatData(currentRecord.id)
               break
             case 'chart-result':
               if (data.reasoning_content) {
                 chart_answer += data.reasoning_content
-                _currentChat.value.records[index.value].chart_answer = chart_answer
+                currentRecord.chart_answer = chart_answer
               }
               break
             case 'chart':
-              _currentChat.value.records[index.value].chart = data.content
+              currentRecord.chart = data.content
               break
             case 'datasource':
               if (!_currentChat.value.datasource) {

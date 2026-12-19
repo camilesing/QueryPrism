@@ -164,13 +164,13 @@ const sendMessage = async () => {
             switch (data.type) {
               case 'id':
                 currentRecord.id = data.id
-                _currentChat.value.records[index.value].id = data.id
+                currentRecord.id = data.id
                 break
               case 'info':
                 // `kind: 'consistency'` carries the answer-consistency report
                 // of the predict prose: keep it on the record for the banner.
                 if (data.kind === 'consistency' && data.check) {
-                  _currentChat.value.records[index.value].predict_check = data.check
+                  currentRecord.predict_check = data.check
                 } else {
                   console.info(data.msg)
                 }
@@ -184,11 +184,11 @@ const sendMessage = async () => {
                 // appending the missing one would concatenate literal "undefined"
                 if (data.reasoning_content) {
                   predict_answer += data.reasoning_content
-                  _currentChat.value.records[index.value].predict = predict_answer
+                  currentRecord.predict = predict_answer
                 }
                 if (data.content) {
                   predict_content += data.content
-                  _currentChat.value.records[index.value].predict_content = predict_content
+                  currentRecord.predict_content = predict_content
                 }
                 break
               case 'predict-failed':
@@ -196,7 +196,7 @@ const sendMessage = async () => {
                 break
               case 'predict-success':
                 //currentChat.value.records[_index].predict_data = data.content
-                getChatPredictData(_currentChat.value.records[index.value].id)
+                getChatPredictData(currentRecord.id)
                 emits('finish', currentRecord.id)
                 break
               case 'predict_finish':

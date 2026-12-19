@@ -160,14 +160,14 @@ const sendMessage = async () => {
             switch (data.type) {
               case 'id':
                 currentRecord.id = data.id
-                _currentChat.value.records[index.value].id = data.id
+                currentRecord.id = data.id
                 break
               case 'info':
                 // `kind: 'consistency'` carries the answer-consistency report
                 // (a figure in this answer is not in the result rows): keep it
                 // on the record so the banner shows live and after reload.
                 if (data.kind === 'consistency' && data.check) {
-                  _currentChat.value.records[index.value].analysis_check = data.check
+                  currentRecord.analysis_check = data.check
                 } else {
                   console.info(data.msg)
                 }
@@ -182,21 +182,20 @@ const sendMessage = async () => {
                 if (data.reset) {
                   analysis_answer = ''
                   analysis_answer_thinking = ''
-                  _currentChat.value.records[index.value].analysis = ''
-                  _currentChat.value.records[index.value].analysis_thinking = ''
-                  _currentChat.value.records[index.value].analysis_check = null
+                  currentRecord.analysis = ''
+                  currentRecord.analysis_thinking = ''
+                  currentRecord.analysis_check = null
                   break
                 }
                 // reasoning/content events each carry only their own field;
                 // appending the missing one would concatenate literal "undefined"
                 if (data.content) {
                   analysis_answer += data.content
-                  _currentChat.value.records[index.value].analysis = analysis_answer
+                  currentRecord.analysis = analysis_answer
                 }
                 if (data.reasoning_content) {
                   analysis_answer_thinking += data.reasoning_content
-                  _currentChat.value.records[index.value].analysis_thinking =
-                    analysis_answer_thinking
+                  currentRecord.analysis_thinking = analysis_answer_thinking
                 }
                 break
               case 'analysis_finish':
