@@ -5,9 +5,10 @@
 // deleted a busy old conversation before an idle new one (e58d1822).
 import type { Prisma } from '@prisma/client';
 
-/** The newest record of a chat — the same relation args for include/select. */
+/** The newest record of a chat — the same relation args for include/select.
+ *  The rows come back WHOLE: /chat/list maps each record through
+ *  toChatRecordSnake, which needs more than the timestamp. */
 export const NEWEST_RECORD = {
-  select: { createdAt: true },
   orderBy: { createdAt: 'desc' },
   take: 1,
 } satisfies Prisma.ChatRecordFindManyArgs;

@@ -115,12 +115,9 @@ describe('ChatService CRUD (oid-scoped)', () => {
           oid: 1,
           OR: [{ createBy: 1 }, { createBy: null }],
         },
+        // whole newest record (the list mapper needs more than the timestamp)
         include: expect.objectContaining({
-          records: {
-            select: { createdAt: true },
-            orderBy: { createdAt: 'desc' },
-            take: 1,
-          },
+          records: { orderBy: { createdAt: 'desc' }, take: 1 },
         }),
       }),
     );
@@ -515,11 +512,7 @@ describe('ChatService helpers (ALS guards, history rounds, chat cap, keyword sen
       select: {
         id: true,
         createdAt: true,
-        records: {
-          select: { createdAt: true },
-          orderBy: { createdAt: 'desc' },
-          take: 1,
-        },
+        records: { orderBy: { createdAt: 'desc' }, take: 1 },
       },
     });
     expect(m.prisma.chat.deleteMany).toHaveBeenCalledWith({
