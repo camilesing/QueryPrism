@@ -24,7 +24,6 @@ import type {
 import type {
   ConnectionConfig,
   DbConnector,
-  FieldMeta,
 } from './db-connector/db-connector.interface';
 import {
   buildMSchema,
@@ -42,6 +41,12 @@ import { appendLimit } from './db-connector/limit-clause';
 import { SqlSafetyService } from '../chat/sql-safety.service';
 import { normalizeDatasourceType } from './datasource-type';
 import { effectiveSqlHash, markTruncation } from '../quota/quota-policy';
+import {
+  applyTableSync,
+  storedTables,
+  syncFields,
+  type TableSyncEntry,
+} from './table-sync';
 import { QueryCacheService } from '../quota/query-cache.service';
 import { EmbeddingService } from '../embedding/embedding.service';
 import { embedRowText } from '../embedding/embed-text';
@@ -318,43 +323,30 @@ export class DatasourceService {
         datasource,
         async (c) => {
           const tables = await c.getTables();
+          // Read phase: the source plus the stored rows, no writes yet.
+          const stored = await storedTables(this.prisma, id);
+          const entries: TableSyncEntry[] = [];
           for (const table of tables) {
-            const existing = await this.prisma.table.findFirst({
-              where: { datasourceId: id, tableName: table.tableName },
+            entries.push({
+              name: table.tableName,
+              comment: table.tableComment,
+              existing: stored.get(table.tableName),
+              newCustomComment: null,
+              fields: await c.getFields(table.tableName),
             });
-            // effective comment (custom wins) keeps the vector input aligned
-            // with recall's keyword scoring
-            let tableId: number;
-            let effectiveComment: string | null;
-            if (existing) {
-              const row = await this.prisma.table.update({
-                where: { id: existing.id },
-                data: { tableComment: table.tableComment },
-              });
-              tableId = row.id;
-              effectiveComment = existing.customComment || table.tableComment;
-            } else {
-              const row = await this.prisma.table.create({
-                data: {
-                  datasourceId: id,
-                  tableName: table.tableName,
-                  tableComment: table.tableComment,
-                },
-              });
-              tableId = row.id;
-              effectiveComment = table.tableComment;
-            }
-
-            const fields = await c.getFields(table.tableName);
-            await this.syncFields(tableId, fields);
-            // Table embedding feeds the "choose_table_schema" selection step.
-            void this.embedTable(
-              tableId,
-              table.tableName,
-              effectiveComment,
-            ).catch((e) =>
+          }
+          const synced = await applyTableSync(
+            this.prisma,
+            id,
+            entries,
+            null,
+            null,
+          );
+          // Table embedding feeds the "choose_table_schema" selection step.
+          for (const s of synced) {
+            void this.embedTable(s.tableId, s.name, s.comment).catch((e) =>
               this.logger.warn(
-                `table #${tableId} embed failed: ${e instanceof Error ? e.message : String(e)}`,
+                `table #${s.tableId} embed failed: ${e instanceof Error ? e.message : String(e)}`,
               ),
             );
           }
@@ -989,102 +981,55 @@ export class DatasourceService {
     const ds = await this.loadForConnector(id);
     const incomingNames = new Set(incoming.map((t) => t.table_name));
     try {
-      await this.connectorFactory.withConnector(ds, async (c) => {
-        const liveTables = await c.getTables();
-        const liveNames = new Set(liveTables.map((t) => t.tableName));
-        for (const item of incoming) {
-          if (!liveNames.has(item.table_name)) continue; // gone from source
-          const existing = await this.prisma.table.findFirst({
-            where: { datasourceId: id, tableName: item.table_name },
-          });
-          let tableId: number;
-          let effectiveComment: string | null;
-          if (existing) {
-            const row = await this.prisma.table.update({
-              where: { id: existing.id },
-              data: { tableComment: item.table_comment ?? null },
+      // Read phase (inside the connector, no writes): the live table list and
+      // the field metadata of every selected table that still exists.
+      const { entries, total } = await this.connectorFactory.withConnector(
+        ds,
+        async (c) => {
+          const liveTables = await c.getTables();
+          const liveNames = new Set(liveTables.map((t) => t.tableName));
+          const stored = await storedTables(this.prisma, id);
+          const plan: TableSyncEntry[] = [];
+          for (const item of incoming) {
+            if (!liveNames.has(item.table_name)) continue; // gone from source
+            plan.push({
+              name: item.table_name,
+              comment: item.table_comment ?? null,
+              existing: stored.get(item.table_name),
+              newCustomComment: item.table_comment ?? null,
+              fields: await c.getFields(item.table_name),
             });
-            tableId = row.id;
-            effectiveComment =
-              existing.customComment || item.table_comment || null;
-          } else {
-            const created = await this.prisma.table.create({
-              data: {
-                datasourceId: id,
-                tableName: item.table_name,
-                tableComment: item.table_comment ?? null,
-                customComment: item.table_comment ?? null,
-                checked: true,
-              },
-            });
-            tableId = created.id;
-            effectiveComment = item.table_comment ?? null;
           }
-          const fields = await c.getFields(item.table_name);
-          await this.syncFields(tableId, fields);
-          void this.embedTable(
-            tableId,
-            item.table_name,
-            effectiveComment,
-          ).catch((e) =>
-            this.logger.warn(
-              `table #${tableId} embed failed: ${e instanceof Error ? e.message : String(e)}`,
-            ),
-          );
-        }
-        // Persist the "selected/total" snapshot for the num badge.
-        // Fire-and-forget — a failed snapshot write must not break table sync.
-        const selected = incoming.filter((t) =>
-          liveNames.has(t.table_name),
-        ).length;
-        // Awaited (unlike embedTable): num is a user-visible field, so the
-        // "selected/total" snapshot must be committed before syncTable returns.
-        await this.persistNum(id, selected, liveTables.length).catch((e) =>
+          return { entries: plan, total: liveTables.length };
+        },
+      );
+      // Write phase: tables, fields, the unlisted removals and the
+      // "selected/total" num badge commit together — a mid-way failure used
+      // to leave half-synced metadata (tables rewritten, num stale,
+      // deselected tables still checked).
+      const unlisted: Prisma.TableWhereInput =
+        incomingNames.size === 0
+          ? { datasourceId: id }
+          : { datasourceId: id, tableName: { notIn: [...incomingNames] } };
+      const synced = await applyTableSync(
+        this.prisma,
+        id,
+        entries,
+        `${entries.length}/${total}`,
+        unlisted,
+      );
+      for (const s of synced) {
+        void this.embedTable(s.tableId, s.name, s.comment).catch((e) =>
           this.logger.warn(
-            `datasource #${id} num snapshot failed: ${e instanceof Error ? e.message : String(e)}`,
+            `table #${s.tableId} embed failed: ${e instanceof Error ? e.message : String(e)}`,
           ),
         );
-      });
-      // Delete unlisted tables + their orphan fields (by table_name reconcile).
-      if (incomingNames.size === 0) {
-        await this.prisma.field.deleteMany({
-          where: { table: { datasourceId: id } },
-        });
-        await this.prisma.table.deleteMany({ where: { datasourceId: id } });
-      } else {
-        const unlisted = await this.prisma.table.findMany({
-          where: { datasourceId: id, tableName: { notIn: [...incomingNames] } },
-          select: { id: true },
-        });
-        if (unlisted.length > 0) {
-          const unlistedIds = unlisted.map((t) => t.id);
-          await this.prisma.field.deleteMany({
-            where: { tableId: { in: unlistedIds } },
-          });
-          await this.prisma.table.deleteMany({
-            where: { id: { in: unlistedIds } },
-          });
-        }
       }
     } finally {
       // M7: chooseTables re-reads table/field structure in place; identical
       // SQL (notably `SELECT *`) must not keep serving the pre-sync shape.
       await this.bumpCacheRevision(ds.oid);
     }
-  }
-
-  /** Persist the "selected/total" table-count snapshot (e.g. "3/10").
-   *  Called from syncTable once the live table list + incoming selection
-   *  are known. The mapper prefers this stored value over the derived count. */
-  private async persistNum(
-    id: number,
-    selected: number,
-    total: number,
-  ): Promise<void> {
-    await this.prisma.datasource.update({
-      where: { id },
-      data: { num: `${selected}/${total}` },
-    });
   }
 
   /** POST /datasource/chooseTables/:id — check the connection first,
@@ -1190,7 +1135,8 @@ export class DatasourceService {
           );
         }
         const fields = await c.getFields(table.tableName);
-        await this.syncFields(tableId, fields);
+        // One transaction: the field writes are one multi-step reconcile.
+        await this.prisma.$transaction((tx) => syncFields(tx, tableId, fields));
       });
     } finally {
       // M7: field re-sync changes column metadata under identical SQL.
@@ -1322,52 +1268,6 @@ export class DatasourceService {
 
   private async setStatus(id: number, status: string) {
     await this.prisma.datasource.update({ where: { id }, data: { status } });
-  }
-
-  // Non-destructive field sync: merge by fieldName so user-edited
-  // customComment / checked flags survive re-syncs. Dropped columns are
-  // removed (they no longer exist in the source); new columns are appended.
-  private async syncFields(tableId: number, fields: FieldMeta[]) {
-    const existing = await this.prisma.field.findMany({
-      where: { tableId },
-    });
-    const existingByName = new Map(
-      existing.map((f) => [f.fieldName, f] as const),
-    );
-    const incomingNames = new Set(fields.map((f) => f.fieldName));
-
-    const stale = existing.filter((f) => !incomingNames.has(f.fieldName));
-    if (stale.length > 0) {
-      await this.prisma.field.deleteMany({
-        where: { id: { in: stale.map((f) => f.id) } },
-      });
-    }
-
-    for (const field of fields) {
-      const current = existingByName.get(field.fieldName);
-      if (current) {
-        await this.prisma.field.update({
-          where: { id: current.id },
-          data: {
-            fieldType: field.fieldType,
-            fieldComment: field.fieldComment,
-            isPrimaryKey: field.isPrimaryKey,
-            fieldIndex: field.fieldIndex,
-          },
-        });
-      } else {
-        await this.prisma.field.create({
-          data: {
-            tableId,
-            fieldName: field.fieldName,
-            fieldType: field.fieldType,
-            fieldComment: field.fieldComment,
-            isPrimaryKey: field.isPrimaryKey,
-            fieldIndex: field.fieldIndex,
-          },
-        });
-      }
-    }
   }
 
   /** Embed the datasource's name+description and upsert into the 'datasource'

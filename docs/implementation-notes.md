@@ -151,7 +151,7 @@ every `POST /table_relation/save/:dsId` runs in ONE transaction that increments 
 
 ## Multi-step DB writes (one transaction)
 
-**Multi-step DB writes must run in ONE `prisma.$transaction`** (interactive form when a read informs a later write — dup checks, existence checks). A mid-sequence failure must never leave half-applied state (see permission/workspace/system-variable/user services for the pattern)
+**Multi-step DB writes must run in ONE `prisma.$transaction`** (interactive form when a read informs a later write — dup checks, existence checks). A mid-sequence failure must never leave half-applied state (see permission/workspace/system-variable/user services for the pattern). The datasource table/field reconcile follows it too (`datasource/table-sync.ts`): the sync paths READ first — the live table list and field metadata through the connector, the stored table rows by name — then apply the whole plan (table create/update, field merge, removal of unlisted tables whose fields cascade, the `num` badge) in one interactive transaction; only the table embedding stays fire-and-forget. Known limitation: the connector reads happen before the transaction, so a source schema that changes between the read and the commit is picked up on the next sync
 
 ## Vector search (pgvector, `VectorService`)
 

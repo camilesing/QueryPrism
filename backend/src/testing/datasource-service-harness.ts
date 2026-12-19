@@ -110,6 +110,8 @@ export async function bootstrapDatasourceModule(): Promise<DatasourceModuleHarne
 
   const app = module.createNestApplication();
   await app.init();
+  lastPrisma = prismaService;
+  spyDatasourceTransaction(prismaService);
 
   // Every datasource entry point resolves the current workspace from ALS;
   // the shared Proxy runs each method inside the uid-1 'admin' context
@@ -128,10 +130,26 @@ export async function bootstrapDatasourceModule(): Promise<DatasourceModuleHarne
   };
 }
 
+/** Interactive transactions run the callback against the SAME mocked client
+ *  (the real $transaction would need a database). Call it after every
+ *  restoreAllMocks so each test starts with the spy in place. */
+export function spyDatasourceTransaction(prismaService: PrismaService): void {
+  jest.spyOn(prismaService, '$transaction').mockImplementation((arg) => {
+    if (typeof arg === 'function') {
+      return (arg as (client: unknown) => unknown)(prismaService);
+    }
+    return Promise.all(arg as Promise<unknown>[]);
+  }) as never;
+}
+
+/** The client of the last bootstrapped module — resetDatasourceMocks re-spies
+ *  its $transaction after jest.restoreAllMocks(). */
+let lastPrisma: PrismaService | null = null;
 /** afterEach: restore the per-test spies and the embedding/vector flags so
  *  the default no-op behaviour holds for the next test. */
 export function resetDatasourceMocks(): void {
   jest.restoreAllMocks();
+  if (lastPrisma) spyDatasourceTransaction(lastPrisma);
   embeddingMock.available = false;
   vectorMock.available = false;
   embeddingMock.embed.mockReset();

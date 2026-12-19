@@ -103,7 +103,7 @@ export default tseslint.config(
   },
   {
     files: ['src/datasource/datasource.service.ts'],
-    rules: { 'max-lines': ['error', { max: 1417 }] },
+    rules: { 'max-lines': ['error', { max: 1312 }] },
   },
   {
     files: ['src/semantic/semantic.service.ts'],

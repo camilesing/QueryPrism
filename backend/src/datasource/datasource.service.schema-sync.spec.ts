@@ -237,7 +237,7 @@ describe('DatasourceService — connection checks and table / field sync', () =>
         tableName: '',
         tableComment: null,
       } as never;
-      jest.spyOn(prismaService.table, 'findFirst').mockResolvedValue(null);
+      jest.spyOn(prismaService.table, 'findMany').mockResolvedValue([]);
       jest.spyOn(prismaService.table, 'create').mockResolvedValue(tableRow);
       jest.spyOn(prismaService.table, 'update').mockResolvedValue(tableRow);
       jest.spyOn(prismaService.field, 'findMany').mockResolvedValue([]);
@@ -289,25 +289,22 @@ describe('DatasourceService — connection checks and table / field sync', () =>
       jest
         .spyOn(prismaService.datasource, 'findFirst')
         .mockResolvedValue(mockDatasourceRow({ configuration: conf }));
-      const findFirstSpy = jest
-        .spyOn(prismaService.table, 'findFirst')
-        .mockImplementation((arg: { where: { tableName: string } }) =>
-          Promise.resolve(
-            (arg.where.tableName === 'users' ? existingTable : null) as never,
-          ),
-        );
+      // the stored rows are read once (by name) before the plan is applied
+      const findManySpy = jest
+        .spyOn(prismaService.table, 'findMany')
+        .mockResolvedValue([existingTable]);
       const updateSpy = jest
         .spyOn(prismaService.table, 'update')
         .mockResolvedValue(existingTable);
       const createSpy = jest
         .spyOn(prismaService.table, 'create')
         .mockResolvedValue({ id: 60 } as never);
-      jest
-        .spyOn(prismaService.table, 'findMany')
-        .mockResolvedValue([{ id: 70, tableName: 'stale' } as never]);
       const tableDeleteSpy = jest
         .spyOn(prismaService.table, 'deleteMany')
         .mockResolvedValue({ count: 1 });
+      jest
+        .spyOn(prismaService.datasource, 'update')
+        .mockResolvedValue(mockDatasourceRow({}));
       jest.spyOn(prismaService.field, 'findMany').mockResolvedValue([]);
       const fieldDeleteSpy = jest
         .spyOn(prismaService.field, 'deleteMany')
@@ -322,7 +319,9 @@ describe('DatasourceService — connection checks and table / field sync', () =>
         { table_name: 'orders', table_comment: '订单表' },
       ]);
 
-      expect(findFirstSpy).toHaveBeenCalledTimes(2);
+      expect(findManySpy).toHaveBeenCalledTimes(1);
+      // every write ran inside ONE transaction
+      expect(prismaService.$transaction).toHaveBeenCalledTimes(1);
       expect(updateSpy).toHaveBeenCalledWith({
         where: { id: 50 },
         data: { tableComment: '用户表' },
@@ -336,11 +335,18 @@ describe('DatasourceService — connection checks and table / field sync', () =>
           checked: true,
         },
       });
+      // unlisted tables go by name in the same transaction; their fields
+      // cascade (Field.tableId onDelete: Cascade) — no separate field delete
       expect(tableDeleteSpy).toHaveBeenCalledWith({
-        where: { id: { in: [70] } },
+        where: {
+          datasourceId: 1,
+          tableName: { notIn: ['users', 'orders'] },
+        },
       });
-      expect(fieldDeleteSpy).toHaveBeenCalledWith({
-        where: { tableId: { in: [70] } },
+      expect(fieldDeleteSpy).not.toHaveBeenCalled();
+      expect(prismaService.datasource.update).toHaveBeenCalledWith({
+        where: { id: 1 },
+        data: { num: '2/2' },
       });
     });
 
@@ -356,13 +362,21 @@ describe('DatasourceService — connection checks and table / field sync', () =>
         .spyOn(prismaService.table, 'deleteMany')
         .mockResolvedValue({ count: 0 });
 
+      jest.spyOn(prismaService.table, 'findMany').mockResolvedValue([]);
+      jest
+        .spyOn(prismaService.datasource, 'update')
+        .mockResolvedValue(mockDatasourceRow({}));
       await service.syncTable(1, []);
 
-      expect(fieldDeleteSpy).toHaveBeenCalledWith({
-        where: { table: { datasourceId: 1 } },
-      });
+      // one transaction: every table goes (fields cascade), num is 0/2
+      expect(prismaService.$transaction).toHaveBeenCalledTimes(1);
       expect(tableDeleteSpy).toHaveBeenCalledWith({
         where: { datasourceId: 1 },
+      });
+      expect(fieldDeleteSpy).not.toHaveBeenCalled();
+      expect(prismaService.datasource.update).toHaveBeenCalledWith({
+        where: { id: 1 },
+        data: { num: '0/2' },
       });
     });
   });
@@ -491,8 +505,10 @@ describe('DatasourceService — connection checks and table / field sync', () =>
         }),
       );
       jest
-        .spyOn(prismaService.table, 'findFirst')
-        .mockResolvedValue({ id: 50, customComment: '自定义备注' } as never);
+        .spyOn(prismaService.table, 'findMany')
+        .mockResolvedValue([
+          { id: 50, tableName: 'users', customComment: '自定义备注' } as never,
+        ]);
       const tblUpdate = jest
         .spyOn(prismaService.table, 'update')
         .mockResolvedValue({ id: 50 } as never);
