@@ -10,5 +10,6 @@
   "ds_named_not_found": "数据源「{{name}}」不存在",
   "excel_required": "请上传 Excel 文件",
   "col_effective_ds": "生效数据源",
-  "col_advanced_application": "高级应用"
+  "col_advanced_application": "高级应用",
+  "excel_parse_failed": "Excel 文件解析失败: {{msg}}"
 }

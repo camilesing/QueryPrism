@@ -175,9 +175,7 @@ export class ExcelStoreService {
     }
     const ext = excelExtension(file.originalname ?? '');
     if (ext === '.xls') {
-      throw new BadRequestException(
-        '暂不支持 .xls 旧格式，请另存为 .xlsx 或 .csv 后上传',
-      );
+      throw new BadRequestException(tr('datasource.xls_unsupported'));
     }
     if (!isSupportedExcelFile(file.originalname ?? '')) {
       throw new BadRequestException(tr('datasource.file_type_unsupported'));
@@ -231,7 +229,9 @@ export class ExcelStoreService {
       return await parseExcelBuffer(buffer, filename);
     } catch (e) {
       throw new BadRequestException(
-        `Excel 文件解析失败: ${e instanceof Error ? e.message : String(e)}`,
+        tr('common.excel_parse_failed', {
+          msg: e instanceof Error ? e.message : String(e),
+        }),
       );
     }
   }
@@ -269,7 +269,10 @@ export class ExcelStoreService {
         const fieldType = field.fieldType;
         if (!VALID_TYPES.has(fieldType)) {
           throw new BadRequestException(
-            `字段「${field.fieldName}」类型无效: ${field.fieldType}`,
+            tr('datasource.field_type_invalid', {
+              field: field.fieldName,
+              type: field.fieldType,
+            }),
           );
         }
         const index = sheet.fields.findIndex(
@@ -277,7 +280,10 @@ export class ExcelStoreService {
         );
         if (index < 0) {
           throw new BadRequestException(
-            `工作表「${req.sheetName}」中不存在字段「${field.fieldName}」`,
+            tr('datasource.sheet_field_missing', {
+              sheet: req.sheetName,
+              field: field.fieldName,
+            }),
           );
         }
         return { fieldName: field.fieldName, fieldType, index };
@@ -327,7 +333,9 @@ export class ExcelStoreService {
       throw e instanceof BadRequestException
         ? e
         : new BadRequestException(
-            `导入数据失败: ${e instanceof Error ? e.message : String(e)}`,
+            tr('datasource.excel_import_failed', {
+              msg: e instanceof Error ? e.message : String(e),
+            }),
           );
     } finally {
       await client?.end().catch(() => undefined);
@@ -389,14 +397,22 @@ export class ExcelStoreService {
         typeof value === 'number' ? value : Number(String(value).trim());
       if (!Number.isFinite(num)) {
         throw new BadRequestException(
-          `第 ${rowNum} 行「${fieldName}」不是有效数字: ${String(value)}`,
+          tr('datasource.excel_cell_not_number', {
+            row: rowNum,
+            field: fieldName,
+            value: String(value),
+          }),
         );
       }
       if (type === 'int') {
         const rounded = Math.round(num);
         if (!Number.isSafeInteger(rounded)) {
           throw new BadRequestException(
-            `第 ${rowNum} 行「${fieldName}」超出整数范围: ${String(value)}`,
+            tr('datasource.excel_cell_int_overflow', {
+              row: rowNum,
+              field: fieldName,
+              value: String(value),
+            }),
           );
         }
         return rounded;
@@ -412,7 +428,11 @@ export class ExcelStoreService {
     const date = new Date(String(value));
     if (Number.isNaN(date.getTime())) {
       throw new BadRequestException(
-        `第 ${rowNum} 行「${fieldName}」不是有效日期: ${String(value)}`,
+        tr('datasource.excel_cell_not_date', {
+          row: rowNum,
+          field: fieldName,
+          value: String(value),
+        }),
       );
     }
     return date;

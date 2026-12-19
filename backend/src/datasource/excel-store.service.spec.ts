@@ -263,7 +263,7 @@ describe('ExcelStoreService', () => {
         service.receive(xlsxFile(Buffer.from('not an excel'), 'broken.xlsx')),
       )) as BadRequestException;
       expect(err).toBeInstanceOf(BadRequestException);
-      expect(err.message).toMatch(/Excel 文件解析失败/);
+      expect(err.message).toMatch(/Failed to parse the Excel file/);
     });
 
     it('requires a file with a buffer', async () => {
@@ -292,7 +292,7 @@ describe('ExcelStoreService', () => {
       const { service } = makeService();
       await expect(
         service.receive(xlsxFile(Buffer.from('x'), 'old.xls')),
-      ).rejects.toThrow(/暂不支持 \.xls/);
+      ).rejects.toThrow(/legacy \.xls format is not supported/);
       await expect(
         service.receive(xlsxFile(Buffer.from('x'), 'notes.txt')),
       ).rejects.toThrow('Only .xlsx / .csv files are supported');
@@ -499,7 +499,7 @@ describe('ExcelStoreService', () => {
             ],
           },
         ]),
-      ).rejects.toThrow(/类型无效: boolean/);
+      ).rejects.toThrow(/invalid type: boolean/);
       expect(pg.__clients).toHaveLength(0);
     });
 
@@ -516,7 +516,7 @@ describe('ExcelStoreService', () => {
             ],
           },
         ]),
-      ).rejects.toThrow(/工作表「Sheet1」中不存在字段「ghost」/);
+      ).rejects.toThrow(/Worksheet "Sheet1" has no field "ghost"/);
       expect(pg.__clients).toHaveLength(0);
     });
 
@@ -539,7 +539,7 @@ describe('ExcelStoreService', () => {
             fields: [{ fieldName: 'name', fieldType: 'int' }],
           },
         ]),
-      ).rejects.toThrow(/第 \d+ 行「name」不是有效数字/);
+      ).rejects.toThrow(/Row \d+ "name" is not a valid number/);
       // the failure surfaces during insertion, inside the transaction
       expect(sqls()).toContain('ROLLBACK');
       expect(sqls()).not.toContain('COMMIT');
@@ -556,7 +556,7 @@ describe('ExcelStoreService', () => {
         service.importToDb(fp, sheetReq()),
       )) as BadRequestException;
       expect(err).toBeInstanceOf(BadRequestException);
-      expect(err.message).toBe('导入数据失败: boom');
+      expect(err.message).toBe('Failed to import data: boom');
       expect(sqls()).toEqual([
         'CREATE SCHEMA IF NOT EXISTS "excel_store"',
         'BEGIN',
@@ -577,7 +577,7 @@ describe('ExcelStoreService', () => {
           ? Promise.reject(stringReason('pg broke'))
           : Promise.resolve({ rows: [] });
       await expect(service.importToDb(fp, sheetReq())).rejects.toThrow(
-        '导入数据失败: pg broke',
+        'Failed to import data: pg broke',
       );
     });
 
@@ -596,8 +596,8 @@ describe('ExcelStoreService', () => {
         ]),
       )) as BadRequestException;
       expect(err).toBeInstanceOf(BadRequestException);
-      expect(err.message).toMatch(/超出整数范围/);
-      expect(err.message).not.toContain('导入数据失败');
+      expect(err.message).toMatch(/exceeds the integer range/);
+      expect(err.message).not.toContain('Failed to import data');
       expect(sqls()).toContain('ROLLBACK');
     });
 
@@ -711,7 +711,7 @@ describe('ExcelStoreService', () => {
         return Promise.resolve({ rows: [] });
       };
       await expect(service.importToDb(fp, sheetReq())).rejects.toThrow(
-        '导入数据失败: boom',
+        'Failed to import data: boom',
       );
       expect(lastClient().end).toHaveBeenCalledTimes(1);
     });
@@ -778,7 +778,7 @@ describe('ExcelStoreService', () => {
         .spyOn(excelParser, 'parseExcelBuffer')
         .mockRejectedValueOnce(stringReason('not an error'));
       await expect(priv(service).parseFile(fp)).rejects.toThrow(
-        'Excel 文件解析失败: not an error',
+        'Failed to parse the Excel file: not an error',
       );
       spy.mockRestore();
     });
@@ -825,12 +825,14 @@ describe('ExcelStoreService', () => {
       expect(p.toDbValue(42, 'int', 2, 'c')).toBe(42);
       expect(p.toDbValue('42', 'int', 2, 'c')).toBe(42);
       expect(p.toDbValue(1.6, 'int', 2, 'c')).toBe(2);
-      expect(() => p.toDbValue('abc', 'int', 3, 'c')).toThrow(/不是有效数字/);
+      expect(() => p.toDbValue('abc', 'int', 3, 'c')).toThrow(
+        /is not a valid number/,
+      );
       expect(() => p.toDbValue(Infinity, 'int', 3, 'c')).toThrow(
-        /不是有效数字/,
+        /is not a valid number/,
       );
       expect(() => p.toDbValue('9999999999999999999', 'int', 3, 'c')).toThrow(
-        /超出整数范围/,
+        /exceeds the integer range/,
       );
     });
 
@@ -848,7 +850,7 @@ describe('ExcelStoreService', () => {
         new Date('2026-01-02T00:00:00Z'),
       );
       expect(() => p.toDbValue('not a date', 'datetime', 3, 'c')).toThrow(
-        /不是有效日期/,
+        /is not a valid date/,
       );
     });
 

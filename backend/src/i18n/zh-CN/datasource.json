@@ -30,5 +30,12 @@
   "col_field_name": "字段名",
   "col_field_comment": "字段备注",
   "relation_version_not_found": "数据源 #{{id}} 不存在关系版本 {{version}}",
-  "relation_restore_note": "从版本 {{version}} 恢复"
+  "relation_restore_note": "从版本 {{version}} 恢复",
+  "xls_unsupported": "暂不支持 .xls 旧格式，请另存为 .xlsx 或 .csv 后上传",
+  "field_type_invalid": "字段「{{field}}」类型无效: {{type}}",
+  "sheet_field_missing": "工作表「{{sheet}}」中不存在字段「{{field}}」",
+  "excel_import_failed": "导入数据失败: {{msg}}",
+  "excel_cell_not_number": "第 {{row}} 行「{{field}}」不是有效数字: {{value}}",
+  "excel_cell_int_overflow": "第 {{row}} 行「{{field}}」超出整数范围: {{value}}",
+  "excel_cell_not_date": "第 {{row}} 行「{{field}}」不是有效日期: {{value}}"
 }

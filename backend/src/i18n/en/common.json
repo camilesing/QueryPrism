@@ -10,5 +10,6 @@
   "ds_named_not_found": "Datasource \"{{name}}\" not found",
   "excel_required": "Please upload an Excel file",
   "col_effective_ds": "Datasource",
-  "col_advanced_application": "Advanced application"
+  "col_advanced_application": "Advanced application",
+  "excel_parse_failed": "Failed to parse the Excel file: {{msg}}"
 }

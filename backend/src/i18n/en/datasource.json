@@ -30,5 +30,12 @@
   "col_field_name": "Field name",
   "col_field_comment": "Field comment",
   "relation_version_not_found": "Datasource #{{id}} has no relation version {{version}}",
-  "relation_restore_note": "Restored from version {{version}}"
+  "relation_restore_note": "Restored from version {{version}}",
+  "xls_unsupported": "The legacy .xls format is not supported; save the file as .xlsx or .csv and upload again",
+  "field_type_invalid": "Field \"{{field}}\" has an invalid type: {{type}}",
+  "sheet_field_missing": "Worksheet \"{{sheet}}\" has no field \"{{field}}\"",
+  "excel_import_failed": "Failed to import data: {{msg}}",
+  "excel_cell_not_number": "Row {{row}} \"{{field}}\" is not a valid number: {{value}}",
+  "excel_cell_int_overflow": "Row {{row}} \"{{field}}\" exceeds the integer range: {{value}}",
+  "excel_cell_not_date": "Row {{row}} \"{{field}}\" is not a valid date: {{value}}"
 }
