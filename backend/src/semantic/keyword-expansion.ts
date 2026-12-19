@@ -91,7 +91,10 @@ export function matchesNameOrAlias(
   name: string,
   aliases: readonly string[] = [],
 ): boolean {
-  const names = [name, ...aliases]
+  // A plain-object alias map resolves `constructor`/`toString` to Object
+  // prototype members; only a real array is a list of aliases.
+  const list: readonly string[] = Array.isArray(aliases) ? aliases : [];
+  const names = [name, ...list]
     .map((word) => (word ?? '').trim().toLowerCase())
     .filter(Boolean);
   for (const keyword of keywords) {

@@ -142,6 +142,15 @@ describe('matchesNameOrAlias', () => {
     expect(matchesNameOrAlias(new Set(['ORDERS']), 'orders')).toBe(true);
   });
 
+  it('a prototype-key alias lookup (constructor/toString) is treated as no alias', () => {
+    // tableAliases is a plain object: tableAliases['constructor'] is the
+    // Object.prototype member, not a list — it used to be spread and crash.
+    const kw = keywordSet('orders');
+    expect(
+      matchesNameOrAlias(kw, 'constructor', {}['constructor'] as never),
+    ).toBe(false);
+  });
+
   it('never hits on a substring, a fragment or without keywords', () => {
     const kw = keywordSet('订单,订单明细表');
     expect(matchesNameOrAlias(kw, '订单明细')).toBe(false);
