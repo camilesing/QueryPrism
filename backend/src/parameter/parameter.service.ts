@@ -162,8 +162,11 @@ export class ParameterService {
     const result = await this.prisma.$transaction(async (tx) => {
       const byKey = new Map(items.map((i) => [i.pkey, i.pval] as const));
       const unique = [...byKey].map(([pkey, pval]) => ({ pkey, pval }));
+      // type-scoped: a same-named system/custom/appearance/cache_rev row is
+      // NOT a parameter — it must neither suppress the create nor be
+      // rewritten by the update below
       const existing = await tx.systemVariable.findMany({
-        where: { name: { in: unique.map((i) => i.pkey) } },
+        where: { name: { in: unique.map((i) => i.pkey) }, type: 'parameter' },
         select: { name: true },
       });
       const existingNames = new Set(existing.map((e) => e.name));
