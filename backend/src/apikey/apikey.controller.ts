@@ -16,9 +16,8 @@
 //
 // `@HttpCode(200)` on POST/PUT (§91 — NestJS defaults POST to 201). The
 // `status` literal is declared before any `:id` route would be (none here,
-// but §92 ordering is defensive). PUT /status uses a plain typed body
-// interface (no DTO class — global ValidationPipe has no metatype to
-// validate, passes the raw `{id, status}` through, §101 same as ws_mapping).
+// but §92 ordering is defensive). PUT /status validates `{id, status}`
+// through ApiKeyStatusDto (the global pipe skips plain interfaces).
 import {
   Body,
   Controller,
@@ -32,18 +31,24 @@ import {
 } from '@nestjs/common';
 import { ApiKeyService } from './apikey.service';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
+import { IsBoolean, IsInt, Min } from 'class-validator';
 import { CurrentUser } from '../common/decorators/current-user.decorator';
 import type { CurrentUserInfo } from '../common/context/request-context';
 import { SystemLog } from '../audit/system-log.decorator';
 import { OperationModule, OperationType } from '../audit/operation.enum';
 import type { ApiKeySnake } from './apikey-snake-mapper';
 
-/** Plain typed body for PUT /status (no DTO class — ValidationPipe
- *  passthrough, §101). The frontend sends `{id: row.id, status: row.status}`
- *  where status is the el-switch boolean (Apikey.vue:46-50). */
-interface ApikeyStatusBody {
-  id: number;
-  status: boolean;
+/** Body for PUT /status: the frontend sends `{id: row.id, status: row.status}`
+ *  where status is the el-switch boolean (Apikey.vue:46-50). A DTO class,
+ *  because the global ValidationPipe skips plain interfaces — a missing id
+ *  reached Prisma as `where: { id: undefined }` and toggled an arbitrary key. */
+class ApiKeyStatusDto {
+  @IsInt()
+  @Min(1)
+  id!: number;
+
+  @IsBoolean()
+  status!: boolean;
 }
 
 @UseGuards(JwtAuthGuard)
@@ -87,7 +92,7 @@ export class ApiKeyController {
     detail: '更新 API Key 状态',
   })
   updateStatus(
-    @Body() body: ApikeyStatusBody,
+    @Body() body: ApiKeyStatusDto,
     @CurrentUser() user: CurrentUserInfo,
   ): Promise<{ success: true }> {
     return this.apiKeyService.updateStatus(body.id, user.id, body.status);
