@@ -136,7 +136,10 @@ async function consumeChatStream(
     const split = tempResult.match(/data:.*}\n\n/g)
     if (split) {
       chunk = split.join('')
-      tempResult = tempResult.replace(chunk, '')
+      // Trim by position: a `: ping` between two frames made replace() a
+      // no-op, so every later read re-processed the same frames.
+      const last = split[split.length - 1]
+      tempResult = tempResult.slice(tempResult.lastIndexOf(last) + last.length)
     } else {
       continue
     }
@@ -258,6 +261,10 @@ async function consumeChatStream(
               if (currentRecord.clarify_status === 'pending') {
                 emits('stop', currentRecord.id)
               } else {
+                // The record object is shared with the parent: the feedback
+                // bar and the empty-result tip gate on `finish`, which the
+                // live stream never set until a reload.
+                currentRecord.finish = true
                 emits('finish', currentRecord.id)
               }
               break
@@ -295,6 +302,7 @@ const sendMessage = async () => {
     })
 
     const controller: AbortController = new AbortController()
+    streamController = controller
     const param = {
       question: currentRecord.question,
       chat_id: _currentChatId.value,
@@ -343,6 +351,7 @@ const answerClarify = async (body: {
 
   try {
     const controller: AbortController = new AbortController()
+    streamController = controller
     const response = await chatApi.answerClarify(currentRecord.id, body, controller)
     await consumeChatStream(response, currentRecord, controller)
   } catch (error) {
@@ -379,8 +388,13 @@ function getChatData(recordId?: number) {
     })
 }
 
+/** The in-flight stream's controller: `stop()` aborts the pending read at
+ *  once instead of waiting for the next frame or 15 s keep-alive ping. */
+let streamController: AbortController | undefined
+
 function stop() {
   stopFlag.value = true
+  streamController?.abort()
   _loading.value = false
   emits('stop')
 }
