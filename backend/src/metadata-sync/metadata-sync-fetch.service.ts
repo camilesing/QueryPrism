@@ -82,7 +82,12 @@ export class MetadataSyncFetchService {
     if (!tool) throw new Error(tr('metadata-sync.missing_tool'));
     const transport = new StreamableHTTPClientTransport(
       new URL(source.endpoint),
-      { requestInit: { headers: authHeaders(auth) } },
+      {
+        requestInit: { headers: authHeaders(auth) },
+        // Same rule as the HTTP_API path: never replay stored auth headers on
+        // a redirect the SDK would otherwise follow.
+        fetch: (input, init) => fetch(input, { ...init, redirect: 'error' }),
+      },
     );
     const client = new Client({
       name: 'queryprism-metadata-sync',
