@@ -350,6 +350,22 @@ describe('ExcelStoreService', () => {
     });
   });
 
+  it('sweeps preview uploads older than a day and keeps fresh ones', async () => {
+    const { service } = makeService();
+    const old = join(tmpDir, 'old_1111111111111111.xlsx');
+    const fresh = join(tmpDir, 'fresh_2222222222222222.xlsx');
+    await fs.writeFile(old, 'x');
+    await fs.writeFile(fresh, 'x');
+    const past = new Date(Date.now() - 2 * 24 * 3600 * 1000);
+    await fs.utimes(old, past, past);
+    const sweep = (
+      service as unknown as { sweepStaleUploads(n: number): Promise<void> }
+    ).sweepStaleUploads;
+    await sweep.call(service, Date.now());
+    await expect(fs.access(old)).rejects.toBeDefined();
+    await expect(fs.access(fresh)).resolves.toBeUndefined();
+  });
+
   describe('importToDb', () => {
     it('requires a non-empty sheets array', async () => {
       const { service } = makeService();

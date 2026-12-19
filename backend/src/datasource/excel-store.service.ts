@@ -54,6 +54,8 @@ export interface UploadPreview {
 }
 
 const MAX_BYTES = 50 * 1024 * 1024;
+/** Abandoned preview uploads are swept after a day. */
+const UPLOAD_TTL_MS = 24 * 60 * 60 * 1000;
 const VALID_TYPES = new Set<ExcelFieldType>([
   'string',
   'int',
@@ -84,6 +86,7 @@ export class ExcelStoreService {
   /** Save an upload and return its preview payload (parseExcel). */
   async receive(file: Express.Multer.File): Promise<UploadPreview> {
     this.validateUpload(file);
+    void this.sweepStaleUploads();
     const saved = await this.saveUpload(file);
     const sheets = await this.parseFile(saved.filename);
     return {
@@ -117,6 +120,9 @@ export class ExcelStoreService {
     if (!Array.isArray(sheets) || sheets.length === 0) {
       throw new BadRequestException(tr('datasource.excel_no_sheets_selected'));
     }
+    // A failed import KEEPS the file on purpose: the dialog lets the user fix
+    // the field mapping and retry, and importParsed re-parses it. Abandoned
+    // previews are removed by sweepStaleUploads instead.
     const parsed = await this.parseFile(filePath);
     const results = await this.importParsed(filePath, parsed, sheets);
     // M7: a re-import can replace data under table names other datasources
@@ -175,6 +181,27 @@ export class ExcelStoreService {
     }
     if (!isSupportedExcelFile(file.originalname ?? '')) {
       throw new BadRequestException(tr('datasource.file_type_unsupported'));
+    }
+  }
+
+  /** Drop preview uploads older than UPLOAD_TTL_MS. A preview is a mandatory
+   *  step before importToDb, and a user who closes the dialog never comes back;
+   *  without this the directory grows by up to 50MB per abandoned preview. */
+  private async sweepStaleUploads(now = Date.now()): Promise<void> {
+    try {
+      const entries = await fs.readdir(this.uploadDir, { withFileTypes: true });
+      for (const entry of entries) {
+        if (!entry.isFile()) continue;
+        const full = resolve(this.uploadDir, entry.name);
+        const stat = await fs.stat(full).catch(() => null);
+        if (stat && now - stat.mtimeMs > UPLOAD_TTL_MS) {
+          await fs.unlink(full).catch(() => undefined);
+        }
+      }
+    } catch (e) {
+      this.logger.warn(
+        `excel upload sweep failed: ${e instanceof Error ? e.message : String(e)}`,
+      );
     }
   }
 
