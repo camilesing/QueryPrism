@@ -234,6 +234,7 @@ const handleAddMember = () => {
   authorizedWorkspaceDialog.value.open(currentTable.value.id)
 }
 
+let memberSearchSeq = 0
 const refresh = () => {
   search()
 }
@@ -241,14 +242,17 @@ const search = ($event: any = {}) => {
   if ($event?.isComposing) {
     return
   }
-  workspaceUserList(
-    { oid: currentTable.value.id, keyword: keywordsMember.value },
-    pageInfo.currentPage,
-    pageInfo.pageSize
-  ).then((res) => {
+  // Only the latest request may paint: a slow response for workspace A
+  // used to overwrite the members of workspace B after a quick switch, and
+  // the row actions then wrote to B.
+  const oid = currentTable.value.id
+  const keyword = keywordsMember.value
+  const seq = ++memberSearchSeq
+  workspaceUserList({ oid, keyword }, pageInfo.currentPage, pageInfo.pageSize).then((res) => {
+    if (seq !== memberSearchSeq || currentTable.value.id !== oid) return
     fieldList.value = res.items.sort((a: any, b: any) => b.weight - a.weight)
     pageInfo.total = res.total
-    oldKeywordsMember.value = keywordsMember.value
+    oldKeywordsMember.value = keyword
   })
 }
 
