@@ -88,8 +88,12 @@ export class RowPermissionService {
     if (tableNames.length === 0) return [];
 
     // Map SQL-referenced table names → Table rows (for ids + field lookups).
-    const nameSet = new Set(tableNames);
-    const scopedTables = ds.tables.filter((t) => nameSet.has(t.tableName));
+    // Case-insensitive like the whitelist that admitted the names: a SQL
+    // table spelled differently from the synced name used to skip its rules.
+    const nameSet = new Set(tableNames.map((t) => t.toLowerCase()));
+    const scopedTables = ds.tables.filter((t) =>
+      nameSet.has(t.tableName.toLowerCase()),
+    );
     if (scopedTables.length === 0) return [];
 
     // Fetch all row-type permission rules for these tables, with the parent
@@ -175,8 +179,10 @@ export class RowPermissionService {
     if (!this.isNormalUser(user)) return [];
     if (tableNames.length === 0) return [];
 
-    const nameSet = new Set(tableNames);
-    const scopedTables = ds.tables.filter((t) => nameSet.has(t.tableName));
+    const nameSet = new Set(tableNames.map((t) => t.toLowerCase()));
+    const scopedTables = ds.tables.filter((t) =>
+      nameSet.has(t.tableName.toLowerCase()),
+    );
     if (scopedTables.length === 0) return [];
 
     const tableIds = scopedTables.map((t) => t.id);
