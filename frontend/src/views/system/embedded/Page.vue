@@ -221,16 +221,19 @@ const validateUrl = (_: any, value: any, callback: any) => {
       )
     )
   } else {
-    // var Expression = /(https?:\/\/)?([\da-z\.-]+)\.([a-z]{2,6})(:\d{1,5})?([\/\w\.-]*)*\/?(#[\S]+)?/ // eslint-disable-line
-    splitString(value).forEach((tempVal: string) => {
-      var Expression = /^https?:\/\/[^\s/?#]+(:\d+)?/i
-      var objExp = new RegExp(Expression)
-      if (objExp.test(tempVal) && !tempVal.endsWith('/')) {
-        callback()
-      } else {
-        callback(t('embedded.format_is_incorrect', { msg: t('embedded.domain_format_incorrect') }))
-      }
-    })
+    // Every entry is checked and the callback fires EXACTLY once: calling it
+    // per domain validated only the first one, and separator-only input
+    // (an empty split) never called it, hanging the validation.
+    const entries = splitString(value)
+    const Expression = /^https?:\/\/[^\s/?#]+(:\d+)?/i
+    const invalid =
+      entries.length === 0 ||
+      entries.some((tempVal: string) => !Expression.test(tempVal) || tempVal.endsWith('/'))
+    if (invalid) {
+      callback(t('embedded.format_is_incorrect', { msg: t('embedded.domain_format_incorrect') }))
+    } else {
+      callback()
+    }
   }
 }
 const rules = {
