@@ -215,6 +215,9 @@ const fillFilterText = () => {
 const searchCondition = (conditions: any) => {
   state.conditions = conditions
   fillFilterText()
+  // a changed filter starts from the first page (a stale page returned an
+  // empty table); pagination-triggered searches keep the selected page
+  pageInfo.currentPage = 1
   search()
   drawerMainClose()
 }
