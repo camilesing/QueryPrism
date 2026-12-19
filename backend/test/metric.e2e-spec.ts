@@ -24,6 +24,30 @@ describe('Metric system + data standards admin (e2e)', () => {
   let memberAccount: string;
   let memberUid = 0;
 
+  // Every row this suite writes carries one of these codes, and its only
+  // change requests are the member's proposals — so the sweeps remove exactly
+  // those rows and leave other specs' metrics/standards/requests alone.
+  const METRIC_CODES = [
+    'pay_amount',
+    'last_7d',
+    'my_pay',
+    'admin_private_metric',
+    'ws_page_metric',
+  ];
+  const STANDARD_CODES = ['annual_revenue'];
+
+  const wipeOwnRows = async (): Promise<void> => {
+    await prisma.metricDef
+      .deleteMany({ where: { code: { in: METRIC_CODES } } })
+      .catch(() => undefined);
+    await prisma.dataStandard
+      .deleteMany({ where: { code: { in: STANDARD_CODES } } })
+      .catch(() => undefined);
+    await prisma.semanticChangeRequest
+      .deleteMany({ where: { proposerUid: memberUid } })
+      .catch(() => undefined);
+  };
+
   beforeAll(async () => {
     app = await bootstrapApp();
     prisma = app.get(PrismaService);
@@ -37,19 +61,11 @@ describe('Metric system + data standards admin (e2e)', () => {
     memberToken = member.token;
     memberUid = member.uid;
 
-    await prisma.metricDef.deleteMany({});
-    await prisma.dataStandard.deleteMany({});
-    await prisma.semanticChangeRequest.deleteMany({
-      where: { entityType: { in: ['metric', 'standard'] } },
-    });
+    await wipeOwnRows();
   });
 
   afterAll(async () => {
-    await prisma.metricDef.deleteMany({}).catch(() => undefined);
-    await prisma.dataStandard.deleteMany({}).catch(() => undefined);
-    await prisma.semanticChangeRequest
-      .deleteMany({ where: { entityType: { in: ['metric', 'standard'] } } })
-      .catch(() => undefined);
+    await wipeOwnRows();
     if (memberAccount) {
       await prisma.user
         .deleteMany({ where: { account: memberAccount } })
@@ -246,6 +262,25 @@ describe('Metric system + data standards admin (e2e)', () => {
           table_name: 'sales_order',
           field_name: 'amount',
           aggregation: 'MIN',
+        },
+        enabled: true,
+      },
+    });
+
+    // A WORKSPACE row the page must show — created HERE (not inherited from
+    // an earlier case) so the visibility check passes on its own.
+    await prisma.metricDef.create({
+      data: {
+        kind: 'atomic',
+        scope: 'WORKSPACE',
+        oid: SEED.defaultWorkspace.id,
+        code: 'ws_page_metric',
+        name: '工作空间支付金额',
+        definition: {
+          datasource_id: SEED.defaultDatasource.id,
+          table_name: 'sales_order',
+          field_name: 'amount',
+          aggregation: 'SUM',
         },
         enabled: true,
       },
