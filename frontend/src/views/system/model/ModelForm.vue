@@ -256,7 +256,9 @@ const getModelDefaultArgs = () => {
     return null
   }
   const model_config = currentSupplier.value?.model_config[modelForm.model_type || 0]
-  const common_args = model_config?.common_args || []
+  // Copy: common_args is the shared supplier registry entry; pushing into it
+  // leaked one model's defaults into every other model of the supplier.
+  const common_args = [...(model_config?.common_args || [])]
   const current_model = modelList.value?.find((model: any) => model.name == modelForm.base_model)
 
   if (current_model?.args?.length) {
