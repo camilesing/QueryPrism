@@ -19,6 +19,7 @@ import { SystemLog } from '../audit/system-log.decorator';
 import { OperationModule, OperationType } from '../audit/operation.enum';
 import type { CurrentUserInfo } from '../common/context/request-context';
 import { CurrentUser } from '../common/decorators/current-user.decorator';
+import { tr } from '../common/i18n/translate';
 import { WorkspaceService } from './workspace.service';
 import {
   toWorkspaceSnake,
@@ -28,34 +29,12 @@ import {
   type UwsItemSnake,
   type UserSnake,
 } from './workspace-snake-mapper';
-
-/** Plain typed body (no class-validator DTO class — global ValidationPipe
- *  has no metatype metadata for interfaces, passes the raw body through;
- *  same pattern as cycle 2 ai-model, §101). The frontend reuses the same
- *  `workspaceForm = {name, id}` reactive for create+update, sending
- *  `id: ''` on create (controller ignores it) and `id: <number>` on update. */
-interface WorkspaceMutateBody {
-  name: string;
-  id?: string | number;
-  description?: string | null;
-}
-
-interface UwsCreateBody {
-  uid_list: number[];
-  oid?: number; // admin only — non-admins are forced to the current workspace
-  weight?: number; // admin only — non-admins always add ordinary members
-}
-
-interface UwsUpdateBody {
-  uid: number; // singular, NOT uid_list (route 10 is single-user weight toggle)
-  oid: number;
-  weight: number;
-}
-
-interface UwsDeleteBody {
-  uid_list: number[]; // batch (single = array of one)
-  oid?: number; // admin only without oid → remove ALL bindings
-}
+import {
+  UwsCreateDto,
+  UwsDeleteDto,
+  UwsUpdateDto,
+  WorkspaceMutateDto,
+} from './dto/workspace.dto';
 
 @UseGuards(JwtAuthGuard)
 @Controller('system/workspace')
@@ -73,15 +52,14 @@ export class WorkspaceController {
     @Param('pageNum', ParseIntPipe) pageNum: number,
     @Param('pageSize', ParseIntPipe) pageSize: number,
     @CurrentUser() user: CurrentUserInfo,
-    @Query('oid') oid?: string,
+    @Query('oid', new ParseIntPipe({ optional: true })) oid?: number,
     @Query('keyword') keyword?: string,
   ): Promise<{ items: UwsItemSnake[]; total: number }> {
-    const oidNum = oid !== undefined ? Number(oid) : undefined;
     const result = await this.workspaceService.uwsPager(
       pageNum,
       pageSize,
       user,
-      oidNum,
+      oid,
       keyword,
     );
     return { items: result.items.map(toUwsItemSnake), total: result.total };
@@ -132,7 +110,7 @@ export class WorkspaceController {
   })
   async uwsCreate(
     @CurrentUser() user: CurrentUserInfo,
-    @Body() dto: UwsCreateBody,
+    @Body() dto: UwsCreateDto,
   ): Promise<{ success: true }> {
     return this.workspaceService.uwsCreate(dto, user);
   }
@@ -146,7 +124,7 @@ export class WorkspaceController {
     type: OperationType.UPDATE,
     detail: '更新成员角色',
   })
-  async uwsUpdate(@Body() dto: UwsUpdateBody): Promise<{ success: true }> {
+  async uwsUpdate(@Body() dto: UwsUpdateDto): Promise<{ success: true }> {
     return this.workspaceService.uwsUpdate(dto);
   }
 
@@ -162,7 +140,7 @@ export class WorkspaceController {
   })
   async uwsDelete(
     @CurrentUser() user: CurrentUserInfo,
-    @Body() dto: UwsDeleteBody,
+    @Body() dto: UwsDeleteDto,
   ): Promise<{ success: true }> {
     return this.workspaceService.uwsDelete(dto, user);
   }
@@ -234,7 +212,7 @@ export class WorkspaceController {
       return [{ name: ws.name, originId: ws.id }];
     },
   })
-  async create(@Body() dto: WorkspaceMutateBody): Promise<WorkspaceSnake> {
+  async create(@Body() dto: WorkspaceMutateDto): Promise<WorkspaceSnake> {
     const row = await this.workspaceService.create({
       name: dto.name,
       ...(dto.description !== undefined
@@ -252,12 +230,12 @@ export class WorkspaceController {
     type: OperationType.UPDATE,
     detail: '更新工作空间',
   })
-  async update(@Body() dto: WorkspaceMutateBody): Promise<WorkspaceSnake> {
+  async update(@Body() dto: WorkspaceMutateDto): Promise<WorkspaceSnake> {
     if (!dto.id) {
-      throw new BadRequestException('id is required');
+      throw new BadRequestException(tr('common.id_is_required'));
     }
     const row = await this.workspaceService.update({
-      id: Number(dto.id),
+      id: dto.id,
       name: dto.name,
       ...(dto.description !== undefined
         ? { description: dto.description }

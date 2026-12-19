@@ -44,7 +44,7 @@ describe('WorkspaceController', () => {
 
   // ─── uws pager / option (member management) ────────────────────────────
 
-  it('uwsPager coerces the oid query and maps items via toUwsItemSnake', async () => {
+  it('uwsPager forwards the parsed oid query and maps items via toUwsItemSnake', async () => {
     // name null → falls back to account; email undefined → null
     service.uwsPager.mockResolvedValue({
       items: [
@@ -59,7 +59,7 @@ describe('WorkspaceController', () => {
       ],
       total: 1,
     });
-    const out = await controller.uwsPager(1, 20, user, '2', 'ops');
+    const out = await controller.uwsPager(1, 20, user, 2, 'ops');
     expect(service.uwsPager).toHaveBeenCalledWith(1, 20, user, 2, 'ops');
     expect(out).toEqual({
       total: 1,
@@ -286,19 +286,19 @@ describe('WorkspaceController', () => {
       BadRequestException,
     );
     await expect(controller.update({ name: 'x', id: '' })).rejects.toThrow(
-      'id is required',
+      /id is required|缺少 id/,
     );
     expect(service.update).not.toHaveBeenCalled();
   });
 
-  it('update coerces a string id to number and maps the row', async () => {
+  it('update forwards the body id and maps the row', async () => {
     service.update.mockResolvedValue({
       id: 3,
       name: 'renamed',
       description: 'd',
       createdAt: T0,
     });
-    const out = await controller.update({ id: '3', name: 'renamed' });
+    const out = await controller.update({ id: 3, name: 'renamed' });
     expect(service.update).toHaveBeenCalledWith({
       id: 3,
       name: 'renamed',
