@@ -866,10 +866,15 @@ function startMove(e: MouseEvent, item: CanvasItem, index: number) {
   img.classList.add('clone_img')
   const clonedSlot = infoBox.value.nowItemNode.querySelector('.slot-component')
 
-  html2canvas(clonedSlot).then((canvas) => {
-    img.src = canvas.toDataURL()
-    infoBox.value.cloneItem?.appendChild(img)
-  })
+  // A plain click (select, text cursor, resize start) reaches mousedown too:
+  // rendering the deep clone on every one of them cost a full html2canvas
+  // pass per click. Skip when there is nothing to render.
+  if (clonedSlot && clonedSlot.childElementCount > 0) {
+    html2canvas(clonedSlot).then((canvas) => {
+      img.src = canvas.toDataURL()
+      infoBox.value.cloneItem?.appendChild(img)
+    })
+  }
 
   if (containerRef.value) {
     containerRef.value.append(infoBox.value.cloneItem)
