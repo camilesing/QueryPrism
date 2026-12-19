@@ -160,6 +160,7 @@ const handleSelectTableList = () => {
   paramsFormRef.value.open(props.info)
 }
 
+let fieldListSeq = 0
 const clickTable = (table: any) => {
   if (activeRelationship.value) return
   loading.value = true
@@ -167,9 +168,14 @@ const clickTable = (table: any) => {
   fieldList.value = []
   pageInfo.total = 0
   previewData.value = []
+  // Only the latest click may paint: a slow fieldList response for table A
+  // used to overwrite the fields of table B after a quick switch.
+  const id = table.id
+  const seq = ++fieldListSeq
   datasourceApi
     .fieldList(table.id)
     .then((res) => {
+      if (seq !== fieldListSeq || currentTable.value?.id !== id) return
       fieldList.value = res
       pageInfo.total = res.length
       pageInfo.currentPage = 1
@@ -179,7 +185,7 @@ const clickTable = (table: any) => {
       })
     })
     .finally(() => {
-      loading.value = false
+      if (seq === fieldListSeq) loading.value = false
     })
 }
 
