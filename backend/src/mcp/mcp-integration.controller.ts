@@ -29,8 +29,9 @@ import { WsAdminGuard } from '../auth/ws-admin.guard';
 import { OperationModule, OperationType } from '../audit/operation.enum';
 import { SystemLog } from '../audit/system-log.decorator';
 import { McpIntegrationService } from './mcp-integration.service';
-import type { McpIntegrationMutateBody } from './mcp-integration.service';
+import { McpIntegrationMutateDto } from './mcp-integration.dto';
 import { toMcpIntegrationSnake } from './mcp-integration-snake-mapper';
+import { ParseIntPipe } from '@nestjs/common';
 
 @Controller('system/mcp-integration')
 @UseGuards(JwtAuthGuard, WsAdminGuard)
@@ -54,7 +55,7 @@ export class McpIntegrationController {
       return [{ name: item.name, originId: item.id }];
     },
   })
-  async create(@Body() body: McpIntegrationMutateBody) {
+  async create(@Body() body: McpIntegrationMutateDto) {
     const { row, token } = await this.service.create(body);
     return toMcpIntegrationSnake(row, { token });
   }
@@ -69,7 +70,7 @@ export class McpIntegrationController {
       return [{ name: item.name, originId: item.id }];
     },
   })
-  async update(@Body() body: McpIntegrationMutateBody) {
+  async update(@Body() body: McpIntegrationMutateDto) {
     const row = await this.service.update(body);
     return toMcpIntegrationSnake(row);
   }
@@ -80,13 +81,13 @@ export class McpIntegrationController {
     type: OperationType.DELETE,
     detail: '删除 MCP 集成',
   })
-  remove(@Param('id') id: string) {
-    return this.service.remove(Number(id));
+  remove(@Param('id', ParseIntPipe) id: number) {
+    return this.service.remove(id);
   }
 
   @Get(':id/secret')
-  async revealSecret(@Param('id') id: string) {
-    return { token: await this.service.revealToken(Number(id)) };
+  async revealSecret(@Param('id', ParseIntPipe) id: number) {
+    return { token: await this.service.revealToken(id) };
   }
 
   @Patch('secret/:id')
@@ -95,7 +96,7 @@ export class McpIntegrationController {
     type: OperationType.RESET,
     detail: '重置 MCP 集成令牌',
   })
-  async rotateSecret(@Param('id') id: string) {
-    return { token: await this.service.rotateToken(Number(id)) };
+  async rotateSecret(@Param('id', ParseIntPipe) id: number) {
+    return { token: await this.service.rotateToken(id) };
   }
 }

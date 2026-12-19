@@ -84,15 +84,15 @@ describe('McpIntegrationController', () => {
     ).resolves.toMatchObject({ id: 5, name: 'renamed', token: '' });
   });
 
-  it('remove coerces the string id via Number', async () => {
+  it('remove passes the parsed integer id (ParseIntPipe)', async () => {
     service.remove.mockResolvedValue({ success: true });
-    await expect(controller.remove('5')).resolves.toEqual({ success: true });
+    await expect(controller.remove(5)).resolves.toEqual({ success: true });
     expect(service.remove).toHaveBeenCalledWith(5);
   });
 
   it('revealSecret wraps the revealed token', async () => {
     service.revealToken.mockResolvedValue('tok-plain');
-    await expect(controller.revealSecret('5')).resolves.toEqual({
+    await expect(controller.revealSecret(5)).resolves.toEqual({
       token: 'tok-plain',
     });
     expect(service.revealToken).toHaveBeenCalledWith(5);
@@ -100,7 +100,7 @@ describe('McpIntegrationController', () => {
 
   it('rotateSecret wraps the rotated token', async () => {
     service.rotateToken.mockResolvedValue('tok-new');
-    await expect(controller.rotateSecret('5')).resolves.toEqual({
+    await expect(controller.rotateSecret(5)).resolves.toEqual({
       token: 'tok-new',
     });
     expect(service.rotateToken).toHaveBeenCalledWith(5);
