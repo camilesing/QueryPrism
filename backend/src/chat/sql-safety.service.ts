@@ -152,8 +152,11 @@ export class SqlSafetyService {
     }
     // Exactly one statement. The read-only prefix above only looked at the
     // first one, and the parser reports the other statements' types in upper
-    // case (`DROP`), which a lower-case denylist alone would miss.
-    if (Array.isArray(parsed.ast)) {
+    // case (`DROP`), which a lower-case denylist alone would miss. The
+    // PostgreSQL grammar returns a 1-item array for one statement ending in
+    // `;` — that is still a single statement, not a batch.
+    const statements = Array.isArray(parsed.ast) ? parsed.ast : [parsed.ast];
+    if (statements.length !== 1) {
       return {
         ok: false,
         tables: [],
@@ -161,7 +164,7 @@ export class SqlSafetyService {
         reason: '仅允许单条查询语句',
       };
     }
-    const statement = parsed.ast as { into?: { type?: string } } | null;
+    const statement = statements[0] as { into?: { type?: string } } | null;
     if (statement?.into?.type === 'into') {
       return {
         ok: false,

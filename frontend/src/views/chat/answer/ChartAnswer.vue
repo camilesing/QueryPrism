@@ -262,6 +262,10 @@ async function consumeChatStream(
               if (currentRecord.clarify_status === 'pending') {
                 emits('stop', currentRecord.id)
               } else {
+                // Mirror the persisted finish flag so views keyed on
+                // record.finish (empty-result tip, feedback bar) appear
+                // without a reload.
+                currentRecord.finish = true
                 emits('finish', currentRecord.id)
               }
               break
