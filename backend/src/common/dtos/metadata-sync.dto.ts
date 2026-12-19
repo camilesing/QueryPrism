@@ -51,8 +51,11 @@ export class MetadataSyncUpsertDto {
   @Allow()
   http_body?: unknown;
 
-  /** Auth headers / bearer token. `null` clears a previously saved secret. */
+  /** Auth headers / bearer token. `null` clears a previously saved secret.
+   *  The object shape is enforced here; the service checks the headers/token
+   *  fields (isValidAuth) before anything is sent. */
   @IsOptional()
+  @IsObject()
   auth?: SyncAuth | null;
 
   @IsOptional()
