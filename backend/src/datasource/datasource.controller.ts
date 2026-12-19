@@ -13,9 +13,9 @@
 //    connector's TableMeta/FieldMeta already have this shape)
 //  - configuration/table_relation/recommended_config → Json blob passthrough
 //
-// No global ValidationPipe is configured (main.ts), so DTOs are loose typed
-// @Body() params — class-validator decorators would be decorative. The
-// @IsObject-rejects-arrays pitfall is avoided by not using @IsObject at all.
+// Request bodies are class-validator DTOs (datasource.dto.ts): the global
+// I18nValidationPipe (whitelist + transform, app.module.ts) validates class
+// metatypes only, so a plain interface body used to reach the services raw.
 import {
   BadRequestException,
   Body,
@@ -49,59 +49,16 @@ import {
   type DatasourceSnake,
 } from './datasource-snake-mapper';
 import { ExecSqlDto } from './exec-sql.dto';
+import {
+  CreateDatasourceDto,
+  DatasourceConfDto,
+  DatasourceEditDto,
+  DatasourceFieldListDto,
+  DatasourceImportToDbDto,
+  DatasourcePreviewDataDto,
+  UpdateDatasourceDto,
+} from './datasource.dto';
 import { tr } from '../common/i18n/translate';
-
-/** Body for POST /check + /getTablesByConf + /getSchemaByConf. */
-interface ConfBody {
-  type: string;
-  configuration: string | null;
-}
-
-/** Body for POST /add (CreateDatasource). `configuration` is the frontend-
- *  encrypted string; `tables` is the optional selection persisted via syncTable. */
-interface AddBody {
-  name: string;
-  description?: string | null;
-  type: string;
-  configuration?: string | null;
-  tables?: { table_name: string; table_comment?: string | null }[];
-}
-
-/** Body for POST /update (CoreDatasource — carries id in the body). */
-interface UpdateBody {
-  id: number;
-  name?: string;
-  description?: string | null;
-  type?: string;
-  configuration?: string | null;
-  status?: string;
-}
-
-interface EditTableBody {
-  id: number;
-  custom_comment?: string | null;
-  checked?: boolean;
-}
-
-interface EditFieldBody {
-  id: number;
-  custom_comment?: string | null;
-  checked?: boolean;
-}
-
-interface FieldListBody {
-  fieldName?: string;
-}
-
-interface PreviewDataBody {
-  table: { id: number };
-  fields?: unknown[];
-}
-
-interface ImportToDbBody {
-  filePath?: string;
-  sheets?: ImportSheetRequest[];
-}
 
 @Controller('datasource')
 @UseGuards(JwtAuthGuard)
@@ -162,7 +119,7 @@ export class DatasourceController {
       return [{ name: d.name, originId: d.id }];
     },
   })
-  async add(@Body() dto: AddBody) {
+  async add(@Body() dto: CreateDatasourceDto) {
     const row = await this.ds.create(dto);
     return toDatasourceSnake(row);
   }
@@ -179,7 +136,7 @@ export class DatasourceController {
       return [{ name: d.name, originId: d.id }];
     },
   })
-  async update(@Body() dto: UpdateBody) {
+  async update(@Body() dto: UpdateDatasourceDto) {
     if (dto.id === undefined) {
       throw new BadRequestException(tr('datasource.ds_id_missing'));
     }
@@ -212,7 +169,7 @@ export class DatasourceController {
     type: OperationType.TEST,
     detail: '测试数据源连接',
   })
-  check(@Body() dto: ConfBody) {
+  check(@Body() dto: DatasourceConfDto) {
     return this.ds.checkByConf(dto);
   }
 
@@ -237,7 +194,7 @@ export class DatasourceController {
   @Post('getTablesByConf')
   @HttpCode(200)
   @UseGuards(WsAdminGuard)
-  getTablesByConf(@Body() dto: ConfBody) {
+  getTablesByConf(@Body() dto: DatasourceConfDto) {
     return this.ds.getTablesByConf(dto);
   }
 
@@ -251,7 +208,7 @@ export class DatasourceController {
   @Post('getSchemaByConf')
   @HttpCode(200)
   @UseGuards(WsAdminGuard)
-  getSchemaByConf(@Body() dto: ConfBody) {
+  getSchemaByConf(@Body() dto: DatasourceConfDto) {
     return this.ds.getSchemaByConf(dto);
   }
 
@@ -268,7 +225,10 @@ export class DatasourceController {
   @Post('fieldList/:id')
   @HttpCode(200)
   @UseGuards(WsAdminGuard)
-  async fieldList(@Param('id') id: string, @Body() dto: FieldListBody) {
+  async fieldList(
+    @Param('id') id: string,
+    @Body() dto: DatasourceFieldListDto,
+  ) {
     const rows = await this.ds.fieldList(+id, dto?.fieldName);
     return rows.map((r) => toFieldSnake(r));
   }
@@ -283,7 +243,7 @@ export class DatasourceController {
     type: OperationType.UPDATE,
     detail: '编辑表',
   })
-  async editTable(@Body() dto: EditTableBody) {
+  async editTable(@Body() dto: DatasourceEditDto) {
     await this.ds.editTable(dto);
     return { success: true };
   }
@@ -296,7 +256,7 @@ export class DatasourceController {
     type: OperationType.UPDATE,
     detail: '编辑字段',
   })
-  async editField(@Body() dto: EditFieldBody) {
+  async editField(@Body() dto: DatasourceEditDto) {
     await this.ds.editField(dto);
     return { success: true };
   }
@@ -346,7 +306,7 @@ export class DatasourceController {
 
   @Post('previewData/:id')
   @HttpCode(200)
-  previewData(@Param('id') id: string, @Body() dto: PreviewDataBody) {
+  previewData(@Param('id') id: string, @Body() dto: DatasourcePreviewDataDto) {
     return this.ds.previewData(+id, dto);
   }
 
@@ -356,7 +316,7 @@ export class DatasourceController {
   @HttpCode(200)
   @UseGuards(WsAdminGuard)
   execSql(@Param('id') id: string, @Body() dto: ExecSqlDto) {
-    return this.ds.execSql(+id, dto.sql);
+    return this.ds.execSql(+id, dto.sql, dto.limit);
   }
 
   // ─── Excel upload/parse/import (local file datasource) ───────────────
@@ -384,8 +344,11 @@ export class DatasourceController {
   @Post('importToDb')
   @HttpCode(200)
   @UseGuards(WsAdminGuard)
-  importToDb(@Body() dto: ImportToDbBody) {
-    return this.excelStore.importToDb(dto.filePath ?? '', dto.sheets ?? []);
+  importToDb(@Body() dto: DatasourceImportToDbDto) {
+    return this.excelStore.importToDb(
+      dto.filePath ?? '',
+      (dto.sheets ?? []) as ImportSheetRequest[],
+    );
   }
 
   // ─── exportDsSchema (xlsx blob, non-passthrough @Res) ─────────

@@ -373,13 +373,16 @@ describe('DatasourceController', () => {
     expect(ds.previewData).toHaveBeenCalledWith(7, dto);
   });
 
-  it('execSql forwards only the sql string', async () => {
+  it('execSql forwards the sql string and the optional limit', async () => {
+    // The service clamps the limit to quota.max_rows; the DTO caps it at 10000.
     const rows = [{ uid: 1 }];
     ds.execSql.mockResolvedValue(rows);
     await expect(
       controller.execSql('7', { sql: 'SELECT 1', limit: 10 }),
     ).resolves.toBe(rows);
-    expect(ds.execSql).toHaveBeenCalledWith(7, 'SELECT 1');
+    expect(ds.execSql).toHaveBeenCalledWith(7, 'SELECT 1', 10);
+    await controller.execSql('7', { sql: 'SELECT 2' });
+    expect(ds.execSql).toHaveBeenLastCalledWith(7, 'SELECT 2', undefined);
   });
 
   // ─── Excel upload/parse/import ──────────────────────────────────────────
