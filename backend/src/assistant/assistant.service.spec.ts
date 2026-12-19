@@ -353,6 +353,44 @@ describe('AssistantService', () => {
       expect(row).toBe(updated);
     });
 
+    it('deletes the prior file only after the commit; a failed write keeps it and drops the upload', async () => {
+      prisma.assistant.findFirst.mockResolvedValue(
+        ast({ id: 5, name: 'A', type: 0, configuration: { logo: 'OLD.png' } }),
+      );
+      const stored = () =>
+        ast({ id: 5, name: 'A', type: 0, configuration: { logo: 'OLD.png' } });
+      // fresh objects per call: the service merges into the row's configuration
+      prisma.assistant.findUnique.mockResolvedValueOnce(stored());
+      prisma.assistant.update.mockRejectedValue(new Error('db down'));
+      const fileMock = makeFileService({ uploadId: 'NEW.png' });
+      await expect(
+        withUser(1, () =>
+          makeService(prisma, config, fileMock).updateUi({ id: 5 }, [
+            file('logo.png,logo'),
+          ]),
+        ),
+      ).rejects.toThrow('db down');
+      // the DB still points at OLD.png — only the orphaned upload goes away
+      expect(fileMock.delete).toHaveBeenCalledTimes(1);
+      expect(fileMock.delete).toHaveBeenCalledWith('NEW.png');
+
+      // success path: the old file is deleted AFTER the configuration write
+      prisma.assistant.findUnique.mockResolvedValueOnce(stored());
+      prisma.assistant.update.mockResolvedValue(
+        ast({ id: 5, name: 'A', type: 0 }),
+      );
+      const fileMock2 = makeFileService({ uploadId: 'NEW2.png' });
+      await withUser(1, () =>
+        makeService(prisma, config, fileMock2).updateUi({ id: 5 }, [
+          file('logo.png,logo'),
+        ]),
+      );
+      expect(fileMock2.delete).toHaveBeenCalledWith('OLD.png');
+      expect(prisma.assistant.update.mock.invocationCallOrder[1]).toBeLessThan(
+        fileMock2.delete.mock.invocationCallOrder[0],
+      );
+    });
+
     it('stores an upload through the REAL file service: the ",flag" suffix is not part of the extension', async () => {
       // The frontend names every upload "<name>,<flag>" (SetUi.vue). The
       // suffix used to reach extname(), so ".png,logo" failed the allow-list

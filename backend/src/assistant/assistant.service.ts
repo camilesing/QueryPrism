@@ -222,53 +222,77 @@ export class AssistantService {
       if (v != null) uiDict[k] = v;
     }
 
-    // Route each uploaded file to its flag.
-    for (const file of files) {
-      const { fileName, flagName } = this.fileService.splitFilenameAndFlag(
-        file.originalname,
-      );
-      if (!FILE_FLAGS.includes(flagName as FileFlag)) {
-        throw new BadRequestException(
-          tr('assistant.flag_unsupported', { flag: flagName }),
+    // Deletions are STAGED: the replaced/cleared files are unlinked only after
+    // the configuration write commits, and a failed write removes the newly
+    // uploaded files instead. Unlinking first used to leave the DB pointing
+    // at a deleted file whenever a later file or the update failed.
+    const replacedFileIds: string[] = [];
+    const uploadedFileIds: string[] = [];
+    try {
+      // Route each uploaded file to its flag.
+      for (const file of files) {
+        const { fileName, flagName } = this.fileService.splitFilenameAndFlag(
+          file.originalname,
         );
+        if (!FILE_FLAGS.includes(flagName as FileFlag)) {
+          throw new BadRequestException(
+            tr('assistant.flag_unsupported', { flag: flagName }),
+          );
+        }
+        const flag = flagName as FileFlag;
+        // The `,flag` suffix only routes the file. The extension check and the
+        // stored file id must see the real name (`logo.png`), never
+        // `logo.png,logo`, whose "extension" fails the allow-list.
+        const upload: Express.Multer.File = { ...file, originalname: fileName };
+        this.fileService.checkFile(upload);
+        // stage the prior file of this flag; it is deleted after the commit
+        const oldFileId = configObj[flag];
+        if (typeof oldFileId === 'string' && oldFileId) {
+          replacedFileIds.push(oldFileId);
+        }
+        const fileId = await this.fileService.upload(upload);
+        uploadedFileIds.push(fileId);
+        configObj[flag] = fileId;
+        uiDict[flag] = fileId;
       }
-      const flag = flagName as FileFlag;
-      // The `,flag` suffix only routes the file. The extension check and the
-      // stored file id must see the real name (`logo.png`), never
-      // `logo.png,logo`, whose "extension" fails the allow-list.
-      const upload: Express.Multer.File = { ...file, originalname: fileName };
-      this.fileService.checkFile(upload);
-      // delete the prior file for this flag (if any) before overwriting.
-      const oldFileId = configObj[flag];
-      if (typeof oldFileId === 'string')
-        await this.fileService.delete(oldFileId);
-      const fileId = await this.fileService.upload(upload);
-      configObj[flag] = fileId;
-      uiDict[flag] = fileId;
-    }
 
-    // Clear flags the client didn't resend.
-    for (const flag of FILE_FLAGS) {
-      const fileVal = configObj[flag];
-      if (typeof fileVal === 'string' && fileVal && !uiDict[flag]) {
-        configObj[flag] = null;
-        await this.fileService.delete(fileVal);
+      // Clear flags the client didn't resend.
+      for (const flag of FILE_FLAGS) {
+        const fileVal = configObj[flag];
+        if (typeof fileVal === 'string' && fileVal && !uiDict[flag]) {
+          configObj[flag] = null;
+          replacedFileIds.push(fileVal);
+        }
       }
-    }
 
-    // Merge the (non-id, non-dunder) schema attrs into config.
-    for (const [attr, value] of Object.entries(uiDict)) {
-      if (attr !== 'id' && !attr.startsWith('__')) configObj[attr] = value;
-    }
+      // Merge the (non-id, non-dunder) schema attrs into config.
+      for (const [attr, value] of Object.entries(uiDict)) {
+        if (attr !== 'id' && !attr.startsWith('__')) configObj[attr] = value;
+      }
 
-    const updated = await this.prisma.assistant.update({
-      where: { id },
-      data: {
-        configuration: configObj as unknown as Prisma.InputJsonValue,
-      },
-    });
-    this.invalidateOriginCache();
-    return updated;
+      const updated = await this.prisma.assistant.update({
+        where: { id },
+        data: {
+          configuration: configObj as unknown as Prisma.InputJsonValue,
+        },
+      });
+      this.invalidateOriginCache();
+      // committed — the replaced/cleared files are unreachable now (best
+      // effort; the DB already points at the new ones)
+      for (const fileId of replacedFileIds) {
+        if (!uploadedFileIds.includes(fileId)) {
+          await this.fileService.delete(fileId).catch(() => undefined);
+        }
+      }
+      return updated;
+    } catch (e) {
+      // nothing was committed: the DB still points at the OLD files, so only
+      // the new uploads are orphans
+      for (const fileId of uploadedFileIds) {
+        await this.fileService.delete(fileId).catch(() => undefined);
+      }
+      throw e;
+    }
   }
 
   /** DELETE /system/assistant/:id — oid-scoped delete. */
