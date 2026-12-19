@@ -100,6 +100,11 @@ const loadData = () => {
               if (Number.isFinite(n)) {
                 state.parameterForm[item.pkey] = n
               }
+            } else if (item.pkey === 'llm.timezone') {
+              // The only free-text key whose valid "unset" value IS '' —
+              // formatArg turned '' into boolean false, which rendered as
+              // "false" and was then rejected by the strict backend on save.
+              state.parameterForm[item.pkey] = item.pval ?? ''
             } else {
               state.parameterForm[item.pkey] = formatArg(item.pval)
             }
