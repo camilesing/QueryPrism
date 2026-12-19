@@ -336,9 +336,12 @@ describe('DatasourceService — row lifecycle, configuration storage, connector 
         .mockResolvedValue([mockDatasourceRow({ id: 3 })]);
       const rows = await service.findAll();
       expect(rows[0].id).toBe(3);
-      expect(findMany).toHaveBeenCalledWith(
-        expect.objectContaining({ where: { oid: 1 } }),
-      );
+      // Lean include: counts only, never tables→fields (hot list path).
+      expect(findMany).toHaveBeenCalledWith({
+        where: { oid: 1 },
+        orderBy: { createdAt: 'desc' },
+        include: { _count: { select: { tables: true, chats: true } } },
+      });
     });
 
     it('findOne 404s a datasource outside the workspace', async () => {

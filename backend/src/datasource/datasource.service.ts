@@ -134,20 +134,17 @@ export class DatasourceService {
     return this.connectorFactory.encryptConfiguration(cfg as ConnectionConfig);
   }
 
+  /** Workspace datasources for the list page and the select_datasource step.
+   *  Deliberately WITHOUT the tables→fields include: neither caller reads it
+   *  (the list takes the counts from `_count`, the prompt only id/name/
+   *  description) and it loaded every Table row with its embedding vector and
+   *  every Field row of every datasource on a hot path. findOne keeps the deep
+   *  include for the schema paths. */
   async findAll() {
     return this.prisma.datasource.findMany({
       where: { oid: this.currentOid() },
       orderBy: { createdAt: 'desc' },
-      include: {
-        tables: {
-          include: {
-            fields: true,
-          },
-        },
-        _count: {
-          select: { tables: true, chats: true },
-        },
-      },
+      include: { _count: { select: { tables: true, chats: true } } },
     });
   }
 
