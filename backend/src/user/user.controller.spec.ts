@@ -111,7 +111,7 @@ describe('UserController', () => {
   it('switchWorkspace coerces the oid', async () => {
     const user = { id: 9, account: 'ops@x', oid: 1, language: 'en' };
     userService.switchWorkspace.mockResolvedValue({ success: true });
-    await controller.switchWorkspace(user, '2');
+    await controller.switchWorkspace(user, 2); // ParseIntPipe supplies the number
     expect(userService.switchWorkspace).toHaveBeenCalledWith(user, 2);
   });
 
@@ -260,9 +260,9 @@ describe('UserController', () => {
 
   // ─── password / status / batch delete ──────────────────────────────────
 
-  it('resetPassword coerces the id', async () => {
+  it('resetPassword passes the parsed integer id (ParseIntPipe)', async () => {
     userService.resetToDefaultPassword.mockResolvedValue({ success: true });
-    await expect(controller.resetPassword('9')).resolves.toEqual({
+    await expect(controller.resetPassword(9)).resolves.toEqual({
       success: true,
     });
     expect(userService.resetToDefaultPassword).toHaveBeenCalledWith(9);

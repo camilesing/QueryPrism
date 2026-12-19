@@ -14,6 +14,7 @@ import {
   Get,
   HttpCode,
   Param,
+  ParseIntPipe,
   Patch,
   Post,
   Put,
@@ -91,9 +92,9 @@ export class UserController {
   })
   switchWorkspace(
     @CurrentUser() user: CurrentUserInfo,
-    @Param('oid') oid: string,
+    @Param('oid', ParseIntPipe) oid: number,
   ) {
-    return this.userService.switchWorkspace(user, +oid);
+    return this.userService.switchWorkspace(user, oid);
   }
 
   // ─── mgmt extras (default password / template / import errors) ────────
@@ -231,8 +232,8 @@ export class UserController {
     type: OperationType.RESET,
     detail: '重置密码',
   })
-  resetPassword(@Param('id') id: string) {
-    return this.userService.resetToDefaultPassword(+id);
+  resetPassword(@Param('id', ParseIntPipe) id: number) {
+    return this.userService.resetToDefaultPassword(id);
   }
 
   @Patch('status')
