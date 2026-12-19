@@ -93,7 +93,7 @@ describe('RecommendedProblemService', () => {
       const out = await service.listByDatasource(10);
       expect(prisma.dsRecommendedProblem.findMany).toHaveBeenCalledWith({
         where: { datasourceId: 10 },
-        orderBy: { createdAt: 'asc' },
+        orderBy: { id: 'asc' }, // createMany shares one createdAt
       });
       expect(out).toEqual([
         { id: 1, datasource_id: 10, question: 'q1' },
@@ -151,7 +151,7 @@ describe('RecommendedProblemService', () => {
       const out = await service.getBase(10);
       expect(prisma.dsRecommendedProblem.findMany).toHaveBeenCalledWith({
         where: { datasourceId: 10 },
-        orderBy: { createdAt: 'asc' },
+        orderBy: { id: 'asc' }, // createMany shares one createdAt
         select: { question: true },
       });
       expect(out).toEqual({

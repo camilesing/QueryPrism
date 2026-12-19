@@ -80,7 +80,9 @@ export class RecommendedProblemService {
     if (!(await this.isOwned(dsId))) return [];
     const rows = await this.prisma.dsRecommendedProblem.findMany({
       where: { datasourceId: dsId },
-      orderBy: { createdAt: 'asc' },
+      // the single createMany gives every row the same createdAt; the
+      // autoincrement key preserves the authored order
+      orderBy: { id: 'asc' },
     });
     return rows.map((r) => toRecommendedProblemSnake(r));
   }
@@ -109,7 +111,9 @@ export class RecommendedProblemService {
     }
     const rows = await this.prisma.dsRecommendedProblem.findMany({
       where: { datasourceId: dsId },
-      orderBy: { createdAt: 'asc' },
+      // the single createMany gives every row the same createdAt; the
+      // autoincrement key preserves the authored order
+      orderBy: { id: 'asc' },
       select: { question: true },
     });
     const questions = JSON.stringify(rows.map((r) => r.question));
