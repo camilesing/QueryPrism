@@ -271,12 +271,20 @@ const saveField = () => {
     })
 }
 
+// Only the latest click may paint: a slow fieldList response for table A used
+// to overwrite the fields (and the preview built from them) of table B after
+// a quick switch.
+let fieldListSeq = 0
 const clickTable = (table: any) => {
   currentTable.value = table
-  datasourceApi.fieldList(table.id).then((res) => {
+  const id = table.id
+  const seq = ++fieldListSeq
+  datasourceApi.fieldList(id).then((res) => {
+    if (seq !== fieldListSeq || currentTable.value?.id !== id) return
     fieldList.value = res
-    datasourceApi.previewData(dsId.value, buildData()).then((res) => {
-      previewData.value = res
+    datasourceApi.previewData(dsId.value, buildData()).then((preview) => {
+      if (seq !== fieldListSeq) return
+      previewData.value = preview
     })
   })
 }
@@ -299,6 +307,8 @@ const refresh = () => {
 
 const init = () => {
   dsId.value = props.dsId
+  // A datasource switch invalidates any in-flight table click.
+  fieldListSeq++
   datasourceApi.getDs(dsId.value).then((res) => {
     ds.value = res
     fieldList.value = []
