@@ -72,6 +72,18 @@ const splitList = (text: string): string[] =>
     .map((s) => s.trim())
     .filter(Boolean);
 
+/** List-valued cell (aliases / modifier values / codes) → string[]. A blank
+ *  cell yields `undefined` ("not provided"), which keeps the curated value on
+ *  upsert; an explicit empty list would clear it. Shared by the metric and
+ *  the data-standard import rows. */
+const parseListCell = (
+  v: string | string[] | undefined,
+): string[] | undefined => {
+  if (Array.isArray(v)) return v.map((s) => s.trim()).filter(Boolean);
+  const parts = splitList(v ?? '');
+  return parts.length > 0 ? parts : undefined;
+};
+
 /** One parsed metric row (Excel or JSON). Per-kind fields are assembled into
  *  the strict definition payload by toMetricInfo; malformed shapes fail in
  *  MetricService.validateInfo with i18n'd reasons. */
@@ -565,11 +577,6 @@ export class MetricImportService {
     const scope = parseImportScope(raw.scope);
     if (!scope) throw new BadRequestException(tr('metric.invalid_scope'));
     const kind = (raw.kind ?? '').trim() as MetricKind;
-    const list = (v: string | string[] | undefined): string[] | undefined => {
-      if (Array.isArray(v)) return v.map((s) => s.trim()).filter(Boolean);
-      const parts = splitList(v ?? '');
-      return parts.length > 0 ? parts : undefined;
-    };
     const dsId = Number(raw.datasource_id);
     const num = (v: unknown): number | undefined => {
       const n = Number(v);
@@ -580,7 +587,7 @@ export class MetricImportService {
       scope,
       code: (raw.code ?? '').trim(),
       name: (raw.name ?? '').trim(),
-      aliases: list(raw.aliases),
+      aliases: parseListCell(raw.aliases),
       description: raw.description?.trim() || undefined,
       enabled: parseImportEnabled(raw.enabled),
     };
@@ -604,7 +611,7 @@ export class MetricImportService {
             table_name: (raw.table_name ?? '').trim(),
             field_name: (raw.field_name ?? '').trim(),
             operator: (raw.operator ?? '').trim(),
-            values: list(raw.values) ?? [],
+            values: parseListCell(raw.values) ?? [],
           },
         };
       case 'period': {
@@ -627,7 +634,7 @@ export class MetricImportService {
           ...base,
           definition: {
             atomic_code: (raw.atomic_code ?? '').trim(),
-            modifier_codes: list(raw.modifier_codes),
+            modifier_codes: parseListCell(raw.modifier_codes),
             period_code: raw.period_code?.trim() || undefined,
             time_field: raw.time_field?.trim() || undefined,
           },
@@ -653,9 +660,9 @@ export class MetricImportService {
       code: (raw.code ?? '').trim(),
       term: (raw.term ?? '').trim(),
       name: (raw.name ?? '').trim(),
-      aliases: Array.isArray(raw.aliases)
-        ? raw.aliases.map((s) => s.trim()).filter(Boolean)
-        : splitList(raw.aliases ?? ''),
+      // Same as the metric path: a blank cell means "not provided" and keeps
+      // the curated aliases on upsert (an explicit [] would clear them).
+      aliases: parseListCell(raw.aliases),
       category: raw.category?.trim() || undefined,
       description: raw.description?.trim() || undefined,
       enabled: parseImportEnabled(raw.enabled),

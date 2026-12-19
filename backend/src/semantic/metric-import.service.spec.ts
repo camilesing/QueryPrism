@@ -582,7 +582,8 @@ describe('MetricImportService.importExcel', () => {
       expect.objectContaining({
         kind: 'naming',
         code: 'gmv',
-        aliases: [],
+        // blank cell → undefined → the curated aliases survive the upsert
+        aliases: undefined,
         category: undefined,
         enabled: false,
         scope: 'GLOBAL',
