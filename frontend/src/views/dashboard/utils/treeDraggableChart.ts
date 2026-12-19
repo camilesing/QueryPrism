@@ -101,10 +101,14 @@ const treeDraggableChart = (state: any, key: any, type: any) => {
       }
     }
 
-    try {
-      await dashboardApi.check_name(params)
-    } catch (error) {
-      console.error(error)
+    // A move never changes the name, so the name-uniqueness check does not
+    // apply (the backend rejects opt 'move' with a 400 that was only logged).
+    if (params.opt !== 'move') {
+      try {
+        await dashboardApi.check_name(params)
+      } catch (error) {
+        console.error(error)
+      }
     }
     // @ts-expect-error eslint-disable-next-line @typescript-eslint/ban-ts-comment
     delete params.opt

@@ -10,5 +10,9 @@ export const dashboardApi = {
   check_name: (params: any) => request.post('/dashboard/check_name', params),
   delete_resource: (params: any) =>
     request.delete(`/dashboard/delete_resource/${params.id}/${params.name}`, params),
-  move_resource: (params: any) => request.delete(`/dashboard/move_resource/${params.id}`, params),
+  // The move target travels in the BODY (the backend reads body.pid); the
+  // params object used to be spread into the axios config instead, so every
+  // move reached the server without a pid and landed in the root folder.
+  move_resource: (params: any) =>
+    request.delete(`/dashboard/move_resource/${params.id}`, { data: { pid: params.pid } }),
 }
