@@ -2,9 +2,10 @@
 #
 # Mirrors the four backend gates from AGENTS.md (build, lint, test, test:e2e)
 # plus the frontend checks and the standalone g2-ssr service. The e2e suite
-# derives a `<db>_test` database from DATABASE_URL and resets it itself, so
-# the CI database only needs to exist with the pgvector extension available
-# (the baseline migration creates it; the service user is a superuser).
+# derives a `<db>_test` database from DATABASE_URL and creates + resets it
+# itself, so the CI database only needs to exist with the pgvector extension
+# available (the baseline migration creates it; the service user is a
+# superuser).
 name: CI
 
 on:
