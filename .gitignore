@@ -8,10 +8,8 @@ dist/
 *.tsbuildinfo
 tsconfig.build.tsbuildinfo
 
-# Lock files
-pnpm-lock.yaml
-package-lock.json
-yarn.lock
+# Dependency lockfiles are tracked on purpose: CI installs with `npm ci` /
+# `pnpm install --frozen-lockfile` and keys its dependency cache on them.
 
 # Environment files
 .env
