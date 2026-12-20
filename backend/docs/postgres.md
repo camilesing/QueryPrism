@@ -29,7 +29,9 @@ take precedence over `.env`.
 
 The compose file also creates `queryprism_test` and enables `vector` in both
 databases. e2e tests derive their URL from `DATABASE_URL` (append/replace the
-database name with `_test`), reset that database, and seed it.
+database name with `_test`), create that database when it is missing (a bare
+CI service container has only `POSTGRES_DB`), then reset and seed it; the
+baseline migration enables `vector` inside it.
 
 ## Schema layout
 
