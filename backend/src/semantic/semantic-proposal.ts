@@ -17,8 +17,18 @@
 //   purpose, so a rate stored in a column called "count" still gets AVG.
 // - Identifier-like values (>= 98% unique) are proposed as `other` with low
 //   confidence; free text between 50% and 98% uniqueness gets no suggestion.
+// - `empty` (semantic-layer plan M3): a column NULL in every sampled row is
+//   counted over the WHOLE table by the service (one COUNT statement per
+//   chunk); only a confirmed 0 is reported. The accept DTO deliberately
+//   rejects the kind — the fix is unchecking the column in the datasource,
+//   not writing a semantic row.
 
-export type SuggestionKind = 'role' | 'enum' | 'metric';
+import {
+  quoteIdent,
+  type QuoteStyle,
+} from '../datasource/table-relation-suggest';
+
+export type SuggestionKind = 'role' | 'enum' | 'metric' | 'empty';
 export type ProposalAggregation = 'SUM' | 'AVG' | 'MAX' | 'MIN';
 /** Every aggregation an atomic MetricDef accepts (metric-policy AtomicDef). */
 export type AtomicAggregation =
@@ -35,7 +45,8 @@ export type ReasonKey =
   | 'categorical_text'
   | 'numeric_additive'
   | 'numeric_average'
-  | 'unique_identifier';
+  | 'unique_identifier'
+  | 'all_null_table';
 
 export interface FieldProfile {
   field: string;
@@ -98,6 +109,10 @@ const DATE_PATTERNS = [
   /^\d{1,2}:\d{2}(:\d{2})?$/,
 ];
 const COMPACT_DATE = /^(\d{4})(\d{2})(\d{2})$/;
+/** `empty` probing (plan M3): one COUNT statement per chunk of all-null
+ *  columns; at most this many columns per table per run. */
+export const EMPTY_COUNT_CHUNK = 50;
+export const EMPTY_COUNT_MAX_COLUMNS = 20;
 
 function isEmptyValue(v: unknown): boolean {
   if (v === null || v === undefined) return true;
@@ -192,6 +207,55 @@ function enumSuggestion(
     confidence: p.uniqueCount <= 10 ? 0.8 : 0.6,
     reason_key,
     reason_params,
+  };
+}
+
+/** Columns that are NULL in every sampled row (plan M3) — candidates for the
+ *  whole-table COUNT the service runs. A sample shorter than MIN_NON_NULL
+ *  rows proves nothing either way, so such columns are not candidates. Capped
+ *  at EMPTY_COUNT_MAX_COLUMNS in column order. */
+export function allNullFields(profiles: readonly FieldProfile[]): string[] {
+  return profiles
+    .filter((p) => p.nonNull === 0 && p.sampledRows >= MIN_NON_NULL)
+    .slice(0, EMPTY_COUNT_MAX_COLUMNS)
+    .map((p) => p.field);
+}
+
+/** Split `items` into consecutive chunks of at most `size` (never empty). */
+export function chunkOf<T>(items: readonly T[], size: number): T[][] {
+  const out: T[][] = [];
+  for (let i = 0; i < items.length; i += size) {
+    out.push(items.slice(i, i + size));
+  }
+  return out;
+}
+
+/** `SELECT COUNT(c1) AS "c0", COUNT(c2) AS "c1" … FROM t` — one statement per
+ *  chunk; the result row is read positionally, the aliases are for logs. Names
+ *  come from synced metadata and are quoted the connection's way. */
+export function buildEmptyCountSql(
+  table: string,
+  columns: readonly string[],
+  style: QuoteStyle,
+): string {
+  if (columns.length === 0) return '';
+  const counts = columns
+    .map(
+      (c, i) =>
+        `COUNT(${quoteIdent(c, style)}) AS ${quoteIdent(`c${i}`, style)}`,
+    )
+    .join(', ');
+  return `SELECT ${counts} FROM ${quoteIdent(table, style)}`;
+}
+
+/** The `empty` suggestion: the whole table holds no value for the column. */
+export function emptySuggestion(field: string): FieldSuggestion {
+  return {
+    kind: 'empty',
+    field,
+    confidence: 1,
+    reason_key: 'all_null_table',
+    reason_params: {},
   };
 }
 

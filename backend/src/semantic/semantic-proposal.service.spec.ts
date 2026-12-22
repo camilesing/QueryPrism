@@ -78,10 +78,12 @@ function makeService() {
     sampleDistinct: jest
       .fn()
       .mockResolvedValue(['active', 'inactive', 'pending']),
+    execSql: jest.fn(),
   };
   const datasourceService = {
     findOne: jest.fn().mockResolvedValue({
       id: 1,
+      type: 'sqlite',
       tables: [{ tableName: 'orders', fields: Object.values(FIELD) }],
     }),
     withConnection: jest.fn(
@@ -533,5 +535,101 @@ describe('SemanticProposalService.accept', () => {
     });
     expect(m.metricService.upsert).not.toHaveBeenCalled();
     expect(m.semanticService.upsert).not.toHaveBeenCalled();
+  });
+});
+
+describe('SemanticProposalService.propose — all-null columns (plan M3)', () => {
+  beforeEach(() => {
+    (resolveEmbeddingConfig as jest.Mock).mockResolvedValue(CFG);
+  });
+
+  /** ROWS with `note` NULL in every row (6 ≥ MIN_NON_NULL). */
+  const NOTE_ALL_NULL: unknown[][] = ROWS.map((r) => [
+    r[0],
+    r[1],
+    r[2],
+    r[3],
+    null,
+  ]);
+
+  it('counts an all-null column over the whole table and reports kind empty on 0', async () => {
+    const m = makeService();
+    m.connector.getTableSampleData.mockResolvedValue(NOTE_ALL_NULL);
+    m.connector.execSql.mockResolvedValue({ columns: ['c0'], rows: [['0']] });
+    const result = await runAs(7, () => m.service.propose(1, 'orders'));
+    expect(m.connector.execSql).toHaveBeenCalledTimes(1);
+    expect(m.connector.execSql.mock.calls[0][0]).toBe(
+      'SELECT COUNT("note") AS "c0" FROM "orders"',
+    );
+    const empty = result.suggestions.find((s) => s.kind === 'empty');
+    expect(empty).toMatchObject({
+      field: 'note',
+      confidence: 1,
+      reason_key: 'all_null_table',
+    });
+    expect(empty?.reason.length).toBeGreaterThan(0);
+    // the other columns are proposed as before
+    expect(kindsOf(result)).toContain('status:enum');
+  });
+
+  it('a column with values in the table is never reported empty', async () => {
+    const m = makeService();
+    m.connector.getTableSampleData.mockResolvedValue(NOTE_ALL_NULL);
+    m.connector.execSql.mockResolvedValue({ columns: ['c0'], rows: [['3']] });
+    const result = await runAs(7, () => m.service.propose(1, 'orders'));
+    expect(result.suggestions.filter((s) => s.kind === 'empty')).toEqual([]);
+  });
+
+  it('a sample shorter than MIN_NON_NULL rows is not probed', async () => {
+    const m = makeService();
+    m.connector.getTableSampleData.mockResolvedValue([
+      [1, null, null, null, null],
+      [2, null, null, null, null],
+    ]);
+    const result = await runAs(7, () => m.service.propose(1, 'orders'));
+    expect(m.connector.execSql).not.toHaveBeenCalled();
+    expect(result.suggestions).toEqual([]);
+  });
+
+  it('probes at most 20 columns per table per run, in one statement', async () => {
+    const m = makeService();
+    const fields = Array.from({ length: 25 }, (_, i) => ({
+      fieldName: `c${i}`,
+      fieldType: 'TEXT',
+      isPrimaryKey: false,
+      fieldComment: null,
+    }));
+    m.datasourceService.findOne.mockResolvedValue({
+      id: 1,
+      type: 'sqlite',
+      tables: [{ tableName: 'wide', fields }],
+    });
+    m.connector.getTableSampleData.mockResolvedValue(
+      Array.from({ length: 6 }, () => fields.map(() => null)),
+    );
+    m.connector.execSql.mockResolvedValue({
+      columns: [],
+      rows: [Array.from({ length: 20 }, () => '0')],
+    });
+    const result = await runAs(7, () => m.service.propose(1, 'wide'));
+    expect(m.connector.execSql).toHaveBeenCalledTimes(1);
+    const sql = m.connector.execSql.mock.calls[0][0] as string;
+    expect(sql.match(/COUNT\(/g)).toHaveLength(20);
+    expect(sql).toContain('"c19"');
+    expect(sql).not.toContain('"c20"');
+    const empties = result.suggestions.filter((s) => s.kind === 'empty');
+    expect(empties).toHaveLength(20);
+    expect(empties.map((s) => s.field).sort()).toEqual(
+      Array.from({ length: 20 }, (_, i) => `c${i}`).sort(),
+    );
+  });
+
+  it('a failed / timed-out COUNT yields no empty suggestions and no error', async () => {
+    const m = makeService();
+    m.connector.getTableSampleData.mockResolvedValue(NOTE_ALL_NULL);
+    m.connector.execSql.mockRejectedValue(new Error('statement timeout'));
+    const result = await runAs(7, () => m.service.propose(1, 'orders'));
+    expect(result.suggestions.filter((s) => s.kind === 'empty')).toEqual([]);
+    expect(kindsOf(result)).toContain('status:enum');
   });
 });

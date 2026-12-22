@@ -2,6 +2,8 @@
 // a workspace admin profiles one table (no LLM call), gets role / enum / metric
 // suggestions with reasons and confidence, and bulk-accepts them through the
 // existing governance path (direct WORKSPACE write, change request for GLOBAL).
+// An all-NULL column (semantic-layer plan M3) is counted over the whole table
+// and reported as kind 'empty', which the accept route refuses (400).
 // The pure heuristics are covered by semantic-proposal.spec.ts; this suite
 // proves auth, connector sampling, already-curated filtering and persistence.
 import { INestApplication } from '@nestjs/common';
@@ -19,7 +21,7 @@ import {
 import { SEED } from './helpers/seed';
 
 interface Suggestion {
-  kind: 'role' | 'enum' | 'metric';
+  kind: 'role' | 'enum' | 'metric' | 'empty';
   field: string;
   role?: string;
   confidence: number;
@@ -84,7 +86,8 @@ describe('Semantic suggestions (e2e)', () => {
 
     // One table with every shape the profiler tells apart: a primary key, a
     // unique text code, a categorical dimension, an additive measure, a date
-    // column, a boolean flag and a (nearly) empty free-text column.
+    // column, a boolean flag, a (nearly) empty free-text column and a column
+    // that is NULL everywhere (never inserted → kind 'empty', plan M3).
     const db = new Database(dbPath);
     db.exec(
       `CREATE TABLE sales (
@@ -94,7 +97,8 @@ describe('Semantic suggestions (e2e)', () => {
         amount REAL,
         created_at TEXT,
         is_paid TEXT,
-        note TEXT
+        note TEXT,
+        legacy_code TEXT
       )`,
     );
     const insert = db.prepare(
@@ -238,6 +242,42 @@ describe('Semantic suggestions (e2e)', () => {
       expect(s.confidence).toBeGreaterThan(0);
       expect(s.confidence).toBeLessThanOrEqual(1);
     }
+  });
+
+  it("reports an all-NULL column as kind 'empty' and refuses to accept it (plan M3)", async () => {
+    const res = await propose(wsAdminToken);
+    expect(res.status).toBe(200);
+    const data = (res.body as ApiEnvelope<ProposalData>).data;
+    const empties = data.suggestions.filter((s) => s.kind === 'empty');
+    expect(empties).toHaveLength(1);
+    expect(empties[0]).toMatchObject({
+      field: 'legacy_code',
+      confidence: 1,
+      reason_key: 'all_null_table',
+    });
+    expect(empties[0].reason.length).toBeGreaterThan(0);
+    // `note` has one value → not empty; emptiness is a whole-table fact
+    expect(data.suggestions.some((s) => s.field === 'note')).toBe(false);
+    // the accept DTO does not list the kind → the validation pipe answers 400
+    // before anything is written
+    const acc = await accept(wsAdminToken, [
+      {
+        datasource_id: dsId,
+        table_name: 'sales',
+        field_name: 'legacy_code',
+        kind: 'empty',
+      },
+    ]);
+    expect(acc.status).toBe(400);
+    expect(
+      await prisma.fieldSemantic.count({
+        where: {
+          datasourceId: dsId,
+          tableName: 'sales',
+          fieldName: 'legacy_code',
+        },
+      }),
+    ).toBe(0);
   });
 
   it('bulk-accepts through the governance path and stops re-proposing curated columns', async () => {

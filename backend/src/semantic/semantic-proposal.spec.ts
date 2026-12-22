@@ -1,4 +1,9 @@
 import {
+  EMPTY_COUNT_MAX_COLUMNS,
+  allNullFields,
+  buildEmptyCountSql,
+  chunkOf,
+  emptySuggestion,
   metricCode,
   profileColumns,
   suggestForField,
@@ -163,5 +168,69 @@ describe('metricCode', () => {
     expect(a).toMatch(/^col_[0-9a-z]+_sum$/);
     // stable across calls
     expect(metricCode('支付金额', 'sum')).toBe(a);
+  });
+});
+
+describe('all-null columns → empty (semantic-layer plan M3)', () => {
+  const p = (
+    field: string,
+    sampledRows: number,
+    nonNull: number,
+  ): FieldProfile => ({
+    field,
+    fieldType: 'TEXT',
+    isPrimaryKey: false,
+    sampledRows,
+    nonNull,
+    uniqueCount: nonNull,
+    uniqueRatio: nonNull ? 1 : 0,
+    nullRatio: sampledRows ? 1 - nonNull / sampledRows : 1,
+    numericRatio: 0,
+    timeRatio: 0,
+    boolRatio: 0,
+    allIntegers: true,
+    minValue: null,
+    maxValue: null,
+  });
+
+  it('only columns NULL in a long enough sample are candidates, capped at 20', () => {
+    const profiles = [
+      p('a', 200, 0), // all-null → candidate
+      p('b', 200, 1), // one value → not
+      p('c', 2, 0), // sample shorter than MIN_NON_NULL → proves nothing
+      ...Array.from({ length: 25 }, (_, i) => p(`n${i}`, 200, 0)),
+    ];
+    const out = allNullFields(profiles);
+    expect(out).toHaveLength(EMPTY_COUNT_MAX_COLUMNS);
+    expect(out.slice(0, 2)).toEqual(['a', 'n0']);
+    expect(out).not.toContain('b');
+    expect(out).not.toContain('c');
+    expect(allNullFields([])).toEqual([]);
+  });
+
+  it('chunks consecutively and never yields an empty chunk', () => {
+    expect(chunkOf([1, 2, 3, 4, 5], 2)).toEqual([[1, 2], [3, 4], [5]]);
+    expect(chunkOf([], 50)).toEqual([]);
+    expect(chunkOf([1], 50)).toEqual([[1]]);
+  });
+
+  it('builds one COUNT per column, quoted the connection way, positional', () => {
+    expect(buildEmptyCountSql('sales', ['a', 'b'], 'ansi')).toBe(
+      'SELECT COUNT("a") AS "c0", COUNT("b") AS "c1" FROM "sales"',
+    );
+    expect(buildEmptyCountSql('sales', ['a`b'], 'mysql')).toBe(
+      'SELECT COUNT(`a``b`) AS `c0` FROM `sales`',
+    );
+    expect(buildEmptyCountSql('sales', [], 'ansi')).toBe('');
+  });
+
+  it('the empty suggestion carries confidence 1 and no params', () => {
+    expect(emptySuggestion('legacy_code')).toEqual({
+      kind: 'empty',
+      field: 'legacy_code',
+      confidence: 1,
+      reason_key: 'all_null_table',
+      reason_params: {},
+    });
   });
 });

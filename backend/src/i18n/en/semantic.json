@@ -27,6 +27,7 @@
     "categorical_text": "only {{count}} distinct values ({{ratio}} unique) in the sample",
     "numeric_additive": "{{ratio}} numeric, non-negative with repeated values — {{aggregation}} looks additive",
     "numeric_average": "{{ratio}} numeric — {{aggregation}} is the safer aggregate",
-    "unique_identifier": "{{ratio}} unique — looks like an identifier, not an analytical column"
+    "unique_identifier": "{{ratio}} unique — looks like an identifier, not an analytical column",
+    "all_null_table": "NULL in every sampled row and 0 rows in the whole table"
   }
 }

@@ -114,9 +114,10 @@ export const semanticApi = {
     request.post<ProposalAcceptResult>('/system/semantic/propose/accept', { items }),
 }
 
-/** One field-role / enum / metric suggestion (snake wire). */
+/** One field-role / enum / metric suggestion (snake wire). `empty` is a
+ *  whole-table all-NULL finding (plan M3): shown as a hint, never accepted. */
 export interface ProposalSuggestion {
-  kind: 'role' | 'enum' | 'metric'
+  kind: 'role' | 'enum' | 'metric' | 'empty'
   field: string
   role?: string
   confidence: number

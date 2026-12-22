@@ -17,6 +17,9 @@
 // - The heuristic never reads column names, so a code stored as a number still
 //   gets the numeric treatment — the confidence is the only signal for that.
 // - Suggestions are not persisted: "ignore" is simply not accepting them.
+// - `empty` (plan M3): COUNT(col) is a full scan on an unindexed table — the
+//   connector's statement timeout is the only guard; a failed or timed-out
+//   statement yields no empty suggestions for that chunk, never an error.
 import {
   BadRequestException,
   Injectable,
@@ -30,8 +33,15 @@ import type { SemanticProposalItemDto } from '../common/dtos/semantic.dto';
 import { tr } from '../common/i18n/translate';
 import { PrismaService } from '../database/prisma.service';
 import { DatasourceService } from '../datasource/datasource.service';
+import { normalizeDatasourceType } from '../datasource/datasource-type';
+import type { QuoteStyle } from '../datasource/table-relation-suggest';
 import { MetricService } from './metric.service';
 import {
+  EMPTY_COUNT_CHUNK,
+  allNullFields,
+  buildEmptyCountSql,
+  chunkOf,
+  emptySuggestion,
   metricCode,
   profileColumns,
   suggestForField,
@@ -178,6 +188,36 @@ export class SemanticProposalService {
         }
         suggestions.push(s);
       }
+    }
+
+    // All-null columns (semantic-layer plan M3): a column NULL in every
+    // sampled row is counted over the WHOLE table before the admin is told
+    // so — one COUNT statement per chunk, at most EMPTY_COUNT_MAX_COLUMNS
+    // columns per table per run. A confirmed 0 becomes an `empty` suggestion
+    // the UI shows without an accept button (the accept DTO rejects the kind
+    // by design: the fix is unchecking the column, not a semantic row).
+    const allNull = allNullFields(profiles);
+    if (allNull.length > 0) {
+      const style: QuoteStyle =
+        normalizeDatasourceType(ds.type) === 'mysql' ? 'mysql' : 'ansi';
+      await this.datasourceService.withConnection(datasourceId, async (c) => {
+        for (const chunk of chunkOf(allNull, EMPTY_COUNT_CHUNK)) {
+          try {
+            const res = await c.execSql(
+              buildEmptyCountSql(tableName, chunk, style),
+            );
+            const row: unknown[] = res.rows[0] ?? [];
+            chunk.forEach((field, i) => {
+              const n = row[i];
+              if (n !== null && n !== undefined && Number(n) === 0) {
+                suggestions.push(emptySuggestion(field));
+              }
+            });
+          } catch {
+            // timeout / unsupported statement → nothing is claimed
+          }
+        }
+      });
     }
 
     // Enum domains: probe the real table with the same DISTINCT scan the enum

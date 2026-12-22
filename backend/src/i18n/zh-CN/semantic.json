@@ -27,6 +27,7 @@
     "categorical_text": "采样中只有 {{count}} 个去重值（唯一率 {{ratio}}）",
     "numeric_additive": "{{ratio}} 为数值、非负且存在重复值——{{aggregation}} 看起来可累加",
     "numeric_average": "{{ratio}} 为数值——{{aggregation}} 是更稳妥的聚合方式",
-    "unique_identifier": "唯一率 {{ratio}}——更像标识符而非分析列"
+    "unique_identifier": "唯一率 {{ratio}}——更像标识符而非分析列",
+    "all_null_table": "采样行全部为 NULL，且全表 COUNT 为 0"
   }
 }

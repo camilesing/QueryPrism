@@ -44,7 +44,7 @@
         {{ t('semantic.suggest.generated', { n: suggestions.length, rows: sampledRows }) }}
       </div>
       <el-table :data="suggestions" row-key="key" @selection-change="onSelectionChange">
-        <el-table-column type="selection" width="44" />
+        <el-table-column type="selection" width="44" :selectable="isAcceptable" />
         <el-table-column prop="field" :label="t('semantic.suggest.field')" min-width="130" />
         <el-table-column :label="t('semantic.suggest.kind')" width="96">
           <template #default="{ row }">
@@ -59,7 +59,8 @@
             <span v-else-if="row.kind === 'metric'"
               >{{ row.metric?.aggregation }} ({{ row.metric?.name }})</span
             >
-            <span v-else>{{ (row.enum_values ?? []).join(', ') }}</span>
+            <span v-else-if="row.kind === 'enum'">{{ (row.enum_values ?? []).join(', ') }}</span>
+            <span v-else class="empty-hint">{{ t('semantic.suggest.empty_hint') }}</span>
           </template>
         </el-table-column>
         <el-table-column :label="t('semantic.suggest.meaning')" min-width="150">
@@ -154,11 +155,20 @@ watch([selectedDs, tableName], () => {
   sampledRows.value = 0
 })
 
-function kindTag(kind: string): 'primary' | 'success' | 'warning' {
+function kindTag(kind: string): 'primary' | 'success' | 'warning' | 'info' {
   if (kind === 'role') return 'primary'
   if (kind === 'metric') return 'warning'
+  if (kind === 'empty') return 'info'
   return 'success'
 }
+
+/** An `empty` row (whole-table all-NULL column, plan M3) is a finding, not a
+ *  proposal: the accept DTO rejects the kind by design, so it cannot be
+ *  selected — the fix is unchecking the column in the datasource field list. */
+function isAcceptable(row: Row) {
+  return row.kind !== 'empty'
+}
+type AcceptableRow = Row & { kind: Exclude<Row['kind'], 'empty'> }
 
 async function generate() {
   if (!selectedDs.value || !tableName.value) return
@@ -182,7 +192,7 @@ function onSelectionChange(rows: Row[]) {
   selected.value = rows
 }
 
-function toItem(row: Row): ProposalAcceptItem {
+function toItem(row: AcceptableRow): ProposalAcceptItem {
   const base = {
     datasource_id: (genDs.value ?? selectedDs.value) as number,
     table_name: genTable.value ?? tableName.value,
@@ -205,10 +215,15 @@ function toItem(row: Row): ProposalAcceptItem {
 }
 
 async function acceptSelected() {
-  if (selected.value.length === 0) return
+  // Belt and braces for the `selectable` column: an `empty` row never reaches
+  // the request body (the DTO would turn the whole batch into a 400).
+  const acceptable = selected.value.filter(
+    (row): row is AcceptableRow => isAcceptable(row),
+  )
+  if (acceptable.length === 0) return
   accepting.value = true
   try {
-    const result = await semanticApi.acceptProposals(selected.value.map(toItem))
+    const result = await semanticApi.acceptProposals(acceptable.map(toItem))
     const done = new Set(result.accepted.map((a) => `${a.kind}:${a.field_name}`))
     suggestions.value = suggestions.value.filter((row) => !done.has(row.key))
     selected.value = []
@@ -256,5 +271,9 @@ function ignoreSelected() {
 }
 .panel-footer {
   margin-top: 12px;
+}
+.empty-hint {
+  color: var(--el-text-color-secondary);
+  font-size: 12px;
 }
 </style>
