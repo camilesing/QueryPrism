@@ -41,9 +41,9 @@ describe('MetaController', () => {
     // The handler is sync — BadRequestException throws before a promise
     // exists, so these are plain sync throw assertions.
     it('rejects a non-array body', () => {
-      expect(() =>
-        controller.importSemantics({ table_name: 't1' } as never),
-      ).toThrow(BadRequestException);
+      expect(() => controller.importSemantics({ table_name: 't1' })).toThrow(
+        BadRequestException,
+      );
       expect(importService.importJson).not.toHaveBeenCalled();
     });
 
@@ -74,9 +74,7 @@ describe('MetaController', () => {
     });
 
     it('rejects a non-array body', () => {
-      expect(() => controller.importMetrics(null as never)).toThrow(
-        BadRequestException,
-      );
+      expect(() => controller.importMetrics(null)).toThrow(BadRequestException);
       expect(metricImportService.importJsonMetrics).not.toHaveBeenCalled();
     });
 
