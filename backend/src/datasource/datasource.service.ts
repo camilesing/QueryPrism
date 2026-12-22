@@ -492,12 +492,12 @@ export class DatasourceService {
     semantics?: MSchemaSemantics,
   ) {
     const ds = await this.findOne(id);
-    const tables = tableIds
-      ? ds.tables.filter((t) => tableIds.includes(t.id))
-      : ds.tables;
-    return buildMSchema({
-      datasourceName: ds.name,
-      tables: tables.map((t) => ({
+    // every checked table is mapped so buildMSchema also sees the UNSTUFFED
+    // prefix copies (table families, plan M7) of the tables it renders
+    const mapped = ds.tables
+      .filter((t) => t.checked)
+      .map((t) => ({
+        id: t.id,
         tableName: t.tableName,
         tableComment: t.tableComment,
         customComment: t.customComment,
@@ -511,7 +511,11 @@ export class DatasourceService {
           fieldIndex: f.fieldIndex,
           checked: f.checked,
         })),
-      })),
+      }));
+    return buildMSchema({
+      datasourceName: ds.name,
+      tables: tableIds ? mapped.filter((t) => tableIds.includes(t.id)) : mapped,
+      allTables: mapped,
       tableRelation: ds.tableRelation,
       relationIdNames: relationIdNamesOf(ds.tables),
       semantics,

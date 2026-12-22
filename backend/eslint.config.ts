@@ -109,8 +109,10 @@ export default tseslint.config(
     files: ['src/datasource/datasource.service.ts'],
     // 1312 → 1318 (semantic-layer plan M2): recallTables forwards the junction
     // exclusion to rankTables — plumbing only; the derivation itself lives in
-    // chat/schema-recall.ts.
-    rules: { 'max-lines': ['error', { max: 1318 }] },
+    // chat/schema-recall.ts. 1318 → 1322 (plan M7): getMSchema maps every
+    // checked table once so buildMSchema can see the unstuffed prefix copies;
+    // the family rule itself lives in datasource/table-families.ts.
+    rules: { 'max-lines': ['error', { max: 1322 }] },
   },
   {
     files: ['src/semantic/semantic.service.ts'],

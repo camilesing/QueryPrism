@@ -929,6 +929,46 @@ describe('buildMSchema — junction (bridge) label (semantic-layer plan M2)', ()
     expect(out).toContain('# Table: tree # 桥表（自引用）');
   });
 
+  it('labels a table whose prefix twin was not stuffed (plan M7)', () => {
+    const cols = ['ID', 'NAME', 'STATUS'];
+    const fam = (prefix: string, base: string) => ({
+      ...tbl(
+        `${prefix}_${base}`,
+        cols.map((c, i) => [c, i === 0]),
+      ),
+    });
+    const allTables = [
+      fam('OLD', 'ROOMS'),
+      fam('NEW', 'ROOMS'),
+      fam('OLD', 'BUILDING'),
+      fam('NEW', 'BUILDING'),
+      fam('OLD', 'STAFF'),
+      fam('NEW', 'STAFF'),
+    ];
+    // only the NEW_ copies are stuffed → each names its OLD_ twin
+    const out = buildMSchema({
+      datasourceName: 'shop',
+      tables: allTables.filter((t) => t.tableName.startsWith('NEW_')),
+      allTables,
+    });
+    expect(out).toContain('# Table: NEW_ROOMS # 同构副本：OLD_ROOMS（未加载）');
+    expect(out).toContain('# Table: NEW_STAFF # 同构副本：OLD_STAFF（未加载）');
+    expect(out).not.toContain('# Table: OLD_ROOMS');
+    // both copies stuffed → nothing to report; after a comment and a bridge label
+    const both = buildMSchema({
+      datasourceName: 'shop',
+      tables: [allTables[0], allTables[1]],
+      allTables: allTables.slice(0, 2),
+    });
+    expect(both).not.toContain('同构副本');
+    // without allTables the families are resolved over the stuffed set alone
+    const alone = buildMSchema({
+      datasourceName: 'shop',
+      tables: allTables.filter((t) => t.tableName.startsWith('NEW_')),
+    });
+    expect(alone).not.toContain('同构副本');
+  });
+
   it('an X6 node data.junction override wins both ways', () => {
     const rows = [
       {

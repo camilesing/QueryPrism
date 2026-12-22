@@ -9,6 +9,7 @@
 // dev plan M2 — join-path.ts `junctionTables`) and labelled on the header line.
 
 import { junctionNeighbors, junctionTables } from './join-path';
+import { resolveTableFamilies, unloadedTwins } from './table-families';
 
 /** A single foreign-key edge stored in Datasource.tableRelation. */
 export interface TableRelationEdge {
@@ -148,6 +149,11 @@ export interface MSchemaInput {
    *  comment layer — a curated meaning beats both customComment and the
    *  DB-derived comment. */
   semantics?: MSchemaSemantics;
+  /** Every checked table of the datasource (semantic-layer plan M7). Given,
+   *  prefix families are resolved over ALL of them and a rendered table whose
+   *  twin copy was not stuffed is labelled `# 同构副本：OLD_ROOMS（未加载）`;
+   *  absent, families are resolved over `tables` alone. */
+  allTables?: MSchemaTable[];
 }
 
 /** The annotation subset the builder consumes (structural twin of
@@ -482,6 +488,17 @@ export function buildMSchema(input: MSchemaInput): string {
     checkedFieldsOf(tables),
     junctionOverrides(input.tableRelation, input.relationIdNames),
   );
+  // Table families (plan M7) need the WHOLE datasource: a copy that was not
+  // stuffed is exactly what the label is about. Edges over the full set, so a
+  // mirrored edge between two unstuffed copies still counts as evidence.
+  const all = input.allTables ?? tables;
+  const families = resolveTableFamilies(
+    all.map((t) => ({ tableName: t.tableName, fields: t.fields })),
+    all === tables
+      ? edges
+      : visibleEdges(all, input.tableRelation, input.relationIdNames),
+  );
+  const loaded = new Set(tables.map((t) => t.tableName));
 
   for (const table of tables) {
     // A curated semantic meaning is the authoritative table comment; fall
@@ -505,8 +522,11 @@ export function buildMSchema(input: MSchemaInput): string {
         ? `连接 ${neighbors.join('、')}`
         : '自引用';
     const bridge = neighbors ? ` # 桥表（${linked}）` : '';
+    const twins = unloadedTwins(families, loaded, table.tableName);
+    const copies =
+      twins.length > 0 ? ` # 同构副本：${twins.join('、')}（未加载）` : '';
     lines.push(
-      `# Table: ${table.tableName}${tableComment ? ` # ${tableComment}` : ''}${bridge}`,
+      `# Table: ${table.tableName}${tableComment ? ` # ${tableComment}` : ''}${bridge}${copies}`,
     );
 
     const fields = [...table.fields]
