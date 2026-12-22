@@ -5,7 +5,10 @@
 // Honors the per-table / per-field `checked` flags so users can hide tables or
 // columns from the LLM, and prefers `customComment` over the DB-derived
 // comment when set. Pure (no NestJS / Prisma imports) so it is trivially
-// unit-testable.
+// unit-testable. Junction (bridge) tables are derived here too (semantic-layer
+// dev plan M2 — join-path.ts `junctionTables`) and labelled on the header line.
+
+import { junctionNeighbors, junctionTables } from './join-path';
 
 /** A single foreign-key edge stored in Datasource.tableRelation. */
 export interface TableRelationEdge {
@@ -45,6 +48,73 @@ export function relationIdNamesOf(
     }
   }
   return { tableById, fieldByPort };
+}
+
+/** tableName → checked field names of a table list (the shape MSchemaTable
+ *  and the Prisma Table/Field rows share as far as this file reads). */
+export function checkedFieldsOf(
+  tables: ReadonlyArray<{
+    tableName: string;
+    fields: ReadonlyArray<{ fieldName: string; checked: boolean }>;
+  }>,
+): Map<string, Set<string>> {
+  return new Map(
+    tables.map((t) => [
+      t.tableName,
+      new Set(t.fields.filter((f) => f.checked).map((f) => f.fieldName)),
+    ]),
+  );
+}
+
+/** The FK edges the schema can actually show: normalized, then narrowed to
+ *  edges whose four endpoints are CHECKED fields of `tables` (M3.2 — an edge
+ *  naming an absent table or a hidden column invites a hallucinated join).
+ *  Shared by buildMSchema (FK lines + junction labels) and the chat recall's
+ *  junction derivation (chat/junction-recall.ts) so the two never disagree. */
+export function visibleEdges(
+  tables: ReadonlyArray<{
+    tableName: string;
+    fields: ReadonlyArray<{ fieldName: string; checked: boolean }>;
+  }>,
+  tableRelation: unknown,
+  names?: RelationIdNames,
+): TableRelationEdge[] {
+  const checked = checkedFieldsOf(tables);
+  return normalizeTableRelation(tableRelation, names).filter(
+    (e) =>
+      checked.get(e.fromTable)?.has(e.fromField) &&
+      checked.get(e.toTable)?.has(e.toField),
+  );
+}
+
+/** Per-table junction overrides the relation editor stores on X6 NODE cells
+ *  as `data.junction` (semantic-layer plan M2): true = force bridge table,
+ *  false = force ordinary table, absent/null = derive from the graph. Keyed
+ *  by table NAME — the synced Table row id first, the canvas label second
+ *  (same resolution as edges). Plain edge arrays carry no nodes, so they
+ *  yield no overrides. Known limitation: the relation-version `compare`
+ *  diffs FK edges only, so an override change is invisible in that diff. */
+export function junctionOverrides(
+  raw: unknown,
+  names?: RelationIdNames,
+): Map<string, boolean> {
+  const list: unknown = Array.isArray(raw)
+    ? raw
+    : isEdgesObject(raw)
+      ? raw.edges
+      : [];
+  if (!Array.isArray(list) || !isX6CellArray(list)) return new Map();
+  const overrides = new Map<string, boolean>();
+  for (const cell of list) {
+    if (typeof cell !== 'object' || cell === null) continue;
+    const node = cell as Record<string, unknown>;
+    if (node.shape === 'edge') continue;
+    const data = node.data as Record<string, unknown> | undefined;
+    if (typeof data?.junction !== 'boolean') continue;
+    const name = nodeTableName(node, names);
+    if (name) overrides.set(name, data.junction);
+  }
+  return overrides;
 }
 
 export interface MSchemaField {
@@ -391,6 +461,28 @@ export function buildMSchema(input: MSchemaInput): string {
     .filter((t) => t.checked)
     .sort((a, b) => a.tableName.localeCompare(b.tableName));
 
+  // FK lines are narrowed to the schema the LLM actually sees (M3.2): an
+  // edge naming an absent table or a hidden column invites a hallucinated
+  // join — exactly the failure the relation graph exists to prevent. The
+  // chat pipeline additionally stuffs bridge tables up to
+  // `join.bridge_max_hops` hops (join-path.ts) so multi-table questions carry
+  // real connecting edges. The same visible edges decide which tables are
+  // junction (bridge) tables (semantic-layer plan M2): the header line labels
+  // them `# 桥表（连接 A、B）` — the same Chinese role vocabulary as the
+  // 指标/维度/时间 field labels — so the LLM reads them as connectors, not as
+  // something to aggregate over. Derived from THIS schema's tables: a junction
+  // whose other endpoint is not stuffed loses the edge, and the label with it.
+  const edges = visibleEdges(
+    tables,
+    input.tableRelation,
+    input.relationIdNames,
+  );
+  const junctions = junctionTables(
+    edges,
+    checkedFieldsOf(tables),
+    junctionOverrides(input.tableRelation, input.relationIdNames),
+  );
+
   for (const table of tables) {
     // A curated semantic meaning is the authoritative table comment; fall
     // back to customComment, then the synced DB comment. Guard the lookup:
@@ -405,8 +497,16 @@ export function buildMSchema(input: MSchemaInput): string {
       semanticMeaning?.trim() ||
       commentFor(table.tableComment, table.customComment) ||
       null;
+    const neighbors = junctions.has(table.tableName)
+      ? junctionNeighbors(edges, table.tableName)
+      : null;
+    const linked =
+      neighbors && neighbors.length > 0
+        ? `连接 ${neighbors.join('、')}`
+        : '自引用';
+    const bridge = neighbors ? ` # 桥表（${linked}）` : '';
     lines.push(
-      `# Table: ${table.tableName}${tableComment ? ` # ${tableComment}` : ''}`,
+      `# Table: ${table.tableName}${tableComment ? ` # ${tableComment}` : ''}${bridge}`,
     );
 
     const fields = [...table.fields]
@@ -436,26 +536,6 @@ export function buildMSchema(input: MSchemaInput): string {
     }
   }
 
-  // FK lines are narrowed to the schema the LLM actually sees (M3.2): an
-  // edge naming an absent table or a hidden column invites a hallucinated
-  // join — exactly the failure the relation graph exists to prevent. The
-  // chat pipeline additionally stuffs bridge tables up to
-  // `join.bridge_max_hops` hops (join-path.ts) so multi-table questions carry
-  // real connecting edges.
-  const checkedFields = new Map(
-    tables.map((t) => [
-      t.tableName,
-      new Set(t.fields.filter((f) => f.checked).map((f) => f.fieldName)),
-    ]),
-  );
-  const edges = normalizeTableRelation(
-    input.tableRelation,
-    input.relationIdNames,
-  ).filter(
-    (e) =>
-      checkedFields.get(e.fromTable)?.has(e.fromField) &&
-      checkedFields.get(e.toTable)?.has(e.toField),
-  );
   if (edges.length > 0) {
     lines.push('【Foreign keys】');
     for (const e of edges) {

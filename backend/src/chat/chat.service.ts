@@ -120,6 +120,11 @@ import { chatMessages } from './chat-messages';
 import { PIPELINE_GATES } from './pipeline-gates';
 import { pipelineErrorText } from './pipeline-error-text';
 import {
+  junctionRecallSet,
+  recallNarrowedSchema,
+  withoutUnmentionedJunctions,
+} from './schema-recall';
+import {
   onSqlRejected,
   type RejectedGate,
   type SqlAttemptFailure,
@@ -987,7 +992,9 @@ export class ChatService {
     // Task-start retrieval snapshot (ADR 0001): one config read drives the
     // table recall — an admin save mid-task must not split the snapshot.
     const cfg = await resolveEmbeddingConfig(this.prisma);
-    const tableIds = await this.recallNarrowedSchema(
+    const tableIds = await recallNarrowedSchema(
+      this.prisma,
+      this.datasourceService,
       chat.datasourceId,
       source.question,
       { keywords: savedKeywords ?? null, config: cfg },
@@ -1094,19 +1101,24 @@ export class ChatService {
     /** The exact-match set for metrics / naming rules / semantic decoration:
      *  extracted keywords ∪ alias-expanded tokens (lowercased). */
     const keywords = keywordSet(extracted, expandedKeywords);
+    // Loaded once, reused by the junction exclusion below, the clarify gate,
+    // rule-2 narrowing and the need_clarify candidate mapping.
+    const dsTables = await this.datasourceService.findOne(datasourceId);
+    // Junction (bridge) tables of the saved graph — withheld from the recall
+    // fill and the clarify pool unless the question names them (schema-recall.ts).
+    const junctions = junctionRecallSet(dsTables);
     // Keyword-fused table pre-filter (degrades to all-checked when
     // embedding/vector unavailable — recallTables returns []). A forced table
     // subset replaces recall — the user already chose the tables.
     let tableIds = forcedTableIds
       ? forcedTableIds
-      : await this.recallNarrowedSchema(datasourceId, content, {
-          keywords: expandedKeywords,
-          config: cfg,
-        });
-
-    // Loaded once, reused by the clarify gate, rule-2 narrowing and the
-    // need_clarify candidate mapping below.
-    const dsTables = await this.datasourceService.findOne(datasourceId);
+      : await recallNarrowedSchema(
+          this.prisma,
+          this.datasourceService,
+          datasourceId,
+          content,
+          { keywords: expandedKeywords, config: cfg, junctions },
+        );
     const nameById = new Map(dsTables.tables.map((t) => [t.id, t.tableName]));
     /** The FK edge graph (M3.1: the relation editor's X6 cells resolved
      *  through synced row ids) — drives join-bridge expansion below. */
@@ -1121,17 +1133,20 @@ export class ChatService {
     const tableById = new Map(dsTables.tables.map((t) => [t.id, t]));
     /** The clarify-pool candidates in recall rank order (every checked table
      *  when recall degraded to "stuff everything"). */
-    const clarifyPool = (
-      tableIds
+    const clarifyPool = withoutUnmentionedJunctions(
+      (tableIds
         ? tableIds
             .map((id) => dsTables.tables.find((t) => t.id === id))
             .filter((t): t is (typeof dsTables.tables)[number] => !!t)
         : dsTables.tables.filter((t) => t.checked)
-    ).map((t) => ({
-      id: t.id,
-      tableName: t.tableName,
-      comment: t.customComment || t.tableComment || '',
-    }));
+      ).map((t) => ({
+        id: t.id,
+        tableName: t.tableName,
+        comment: t.customComment || t.tableComment || '',
+      })),
+      content,
+      junctions,
+    );
 
     // --- join-topology hints (MetaDataImprove M3) ------------------------
     // Bridge tables connecting two pool candidates within the configured hop
@@ -2661,7 +2676,9 @@ export class ChatService {
         return;
       }
       const cfg = await resolveEmbeddingConfig(this.prisma);
-      const tableIds = await this.recallNarrowedSchema(
+      const tableIds = await recallNarrowedSchema(
+        this.prisma,
+        this.datasourceService,
         chat.datasourceId,
         record.question,
         { config: cfg },
@@ -2864,12 +2881,12 @@ export class ChatService {
     });
     const question = last?.question ?? '';
     const cfg = await resolveEmbeddingConfig(this.prisma);
-    const tableIds = await this.recallNarrowedSchema(
+    const tableIds = await recallNarrowedSchema(
+      this.prisma,
+      this.datasourceService,
       chat.datasourceId,
       question,
-      {
-        config: cfg,
-      },
+      { config: cfg },
     );
     const history = await this.getHistory(chatId, this.historyRounds());
     const ctx = await this.aiQuestionService.buildSqlContext({
@@ -2973,24 +2990,6 @@ export class ChatService {
       oid,
       OR: [{ createBy: this.currentUid() }, { createBy: null }],
     };
-  }
-
-  /** recallTables → tableIds (undefined when recall is empty so getMSchema
-   *  falls back to all checked tables). `opts.keywords` is the semantic-alias-
-   *  expanded keyword string for the fusion ranking; `opts.config` is the
-   *  task-start snapshot (resolved here when not supplied). */
-  private async recallNarrowedSchema(
-    datasourceId: number,
-    question: string,
-    opts?: { keywords?: string | null; config?: EmbeddingConfig },
-  ): Promise<number[] | undefined> {
-    const config = opts?.config ?? (await resolveEmbeddingConfig(this.prisma));
-    const tables = await this.datasourceService.recallTables(
-      datasourceId,
-      question,
-      { keywords: opts?.keywords ?? null, config },
-    );
-    return tables.length > 0 ? tables.map((t) => t.id) : undefined;
   }
 
   /** One LLM call pulls the core

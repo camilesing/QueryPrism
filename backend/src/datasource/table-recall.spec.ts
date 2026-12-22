@@ -403,3 +403,111 @@ describe('edge inputs (coverage tail)', () => {
     ).toBe(0.5);
   });
 });
+
+// ─── excludeUnlessMentioned (semantic-layer plan M2) ───────────────────────
+// Junction (bridge) tables are withheld from the rank FILL; a table the
+// question names (or whose comment it carries) is still required.
+
+describe('excludeUnlessMentioned (semantic-layer plan M2)', () => {
+  const cand = (id: number, tableName: string, comment = '') => ({
+    id,
+    tableName,
+    comment,
+  });
+
+  it('an unmentioned excluded table takes no slot — the next ranked one fills it', () => {
+    const ranked = [
+      cand(1, 'order_items'),
+      cand(2, 'orders'),
+      cand(3, 'customers'),
+      cand(4, 'products'),
+    ];
+    const out = selectTables(
+      ranked,
+      '统计订单金额',
+      2,
+      new Set(['order_items']),
+    );
+    expect(out.map((t) => t.tableName)).toEqual(['orders', 'customers']);
+  });
+
+  it('an excluded table the question names is still required', () => {
+    const ranked = [cand(1, 'orders'), cand(2, 'order_items')];
+    const out = selectTables(
+      ranked,
+      '查 order_items 的行数',
+      1,
+      new Set(['order_items']),
+    );
+    expect(out.map((t) => t.tableName)).toEqual(['order_items']);
+  });
+
+  it('…or whose comment the question carries', () => {
+    const ranked = [cand(1, 'orders'), cand(2, 'order_items', '订单明细')];
+    const out = selectTables(
+      ranked,
+      '查询订单明细',
+      1,
+      new Set(['order_items']),
+    );
+    expect(out.map((t) => t.tableName)).toEqual(['order_items']);
+  });
+
+  it('keeps the top-k size when enough other tables exist, shrinks otherwise', () => {
+    const ranked = Array.from({ length: 6 }, (_, i) => cand(i, `t${i}`));
+    expect(
+      selectTables(ranked, 'q', 3, new Set(['t0', 't1', 't2'])),
+    ).toHaveLength(3);
+    expect(
+      selectTables(
+        [cand(1, 'order_items'), cand(2, 'enrollments')],
+        'q',
+        2,
+        new Set(['order_items', 'enrollments']),
+      ),
+    ).toEqual([]);
+  });
+
+  it('compares lowercased names; an undefined set changes nothing', () => {
+    const ranked = [cand(1, 'Order_Items'), cand(2, 'orders')];
+    expect(
+      selectTables(ranked, 'q', 1, new Set(['order_items'])).map((t) => t.id),
+    ).toEqual([2]);
+    expect(selectTables(ranked, 'q', 1).map((t) => t.id)).toEqual([1]);
+  });
+
+  it('rankTables applies the exclusion after fusion, exact keyword hit or not', () => {
+    const scored = (id: number, tableName: string, v: number, k: number) => ({
+      id,
+      tableName,
+      comment: '',
+      vectorScore: v,
+      keywordScore: k,
+    });
+    const out = rankTables(
+      [
+        scored(1, 'order_items', 0.9, 0),
+        scored(2, 'orders', 0.5, 0),
+        scored(3, 'customers', 0.4, 0),
+      ],
+      'q',
+      {
+        alpha: 0.5,
+        count: 2,
+        excludeUnlessMentioned: new Set(['order_items']),
+      },
+    );
+    expect(out.map((t) => t.tableName)).toEqual(['orders', 'customers']);
+    // a keyword/alias hit (score 1) without the literal name is not a mention
+    const out2 = rankTables(
+      [scored(1, 'order_items', 0, 1), scored(2, 'orders', 0, 0)],
+      'q',
+      {
+        alpha: 0.5,
+        count: 2,
+        excludeUnlessMentioned: new Set(['order_items']),
+      },
+    );
+    expect(out2.map((t) => t.tableName)).toEqual(['orders']);
+  });
+});

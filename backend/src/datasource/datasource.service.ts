@@ -540,6 +540,8 @@ export class DatasourceService {
       topK?: number;
       keywords?: string | null;
       config?: EmbeddingConfig;
+      /** Lowercased names withheld from the rank fill unless named (plan M2). */
+      excludeUnlessMentioned?: ReadonlySet<string>;
     },
   ): Promise<TableWithFields[]> {
     const q = question.trim();
@@ -607,7 +609,11 @@ export class DatasourceService {
         })),
         q,
         // pure-vector pass = α 1 (fusion degenerates to the vector score)
-        { alpha: useKeywords ? cfg.tableAlpha : 1, count },
+        {
+          alpha: useKeywords ? cfg.tableAlpha : 1,
+          count,
+          excludeUnlessMentioned: opts?.excludeUnlessMentioned,
+        },
       );
       return ranked.map((r) => r.row);
     } catch (e) {

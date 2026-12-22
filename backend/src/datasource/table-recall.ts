@@ -169,11 +169,16 @@ export function explicitMentions<T extends TableRecallCandidate>(
 
 /** Keep explicitly mentioned candidates, then fill remaining slots by the
  *  caller's rank order (port of _select_tables, applyLimit always true here).
- *  Overlapping names and comments resolve to the longest mention separately. */
+ *  Overlapping names and comments resolve to the longest mention separately.
+ *  `excludeUnlessMentioned` (semantic-layer plan M2 — lowercased table names)
+ *  withholds those tables from the FILL only: a named one is still required,
+ *  an unnamed one never takes a slot, so the slot goes to the next ranked
+ *  table instead of staying empty. */
 export function selectTables<T extends TableRecallCandidate>(
   ranked: T[],
   question: string,
   limit: number,
+  excludeUnlessMentioned?: ReadonlySet<string>,
 ): T[] {
   const explicit = detectExplicitMentions(ranked, question);
   const required: T[] = [];
@@ -183,6 +188,8 @@ export function selectTables<T extends TableRecallCandidate>(
     const comment = (table.comment || '').trim().toLowerCase();
     if (explicit.names.has(name) || explicit.comments.has(comment)) {
       required.push(table);
+    } else if (excludeUnlessMentioned?.has(name)) {
+      continue;
     } else {
       remaining.push(table);
     }
@@ -365,7 +372,12 @@ export interface ScoredTable extends TableRecallCandidate {
 export function rankTables<T extends ScoredTable>(
   tables: T[],
   question: string,
-  opts: { alpha: number; count: number },
+  opts: {
+    alpha: number;
+    count: number;
+    /** Lowercased table names withheld from the fill unless mentioned. */
+    excludeUnlessMentioned?: ReadonlySet<string>;
+  },
 ): T[] {
   const fused = tables.map((t) => ({
     ...t,
@@ -375,5 +387,10 @@ export function rankTables<T extends ScoredTable>(
     b.fused - a.fused;
   const exact = fused.filter((t) => t.keywordScore === 1).sort(byFused);
   const rest = fused.filter((t) => t.keywordScore !== 1).sort(byFused);
-  return selectTables([...exact, ...rest], question, opts.count);
+  return selectTables(
+    [...exact, ...rest],
+    question,
+    opts.count,
+    opts.excludeUnlessMentioned,
+  );
 }

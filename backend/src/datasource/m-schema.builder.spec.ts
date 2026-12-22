@@ -1,6 +1,7 @@
 import {
   buildMSchema,
   diffRelationEdges,
+  junctionOverrides,
   normalizeTableRelation,
   relationIdNamesOf,
   schemaTerms,
@@ -704,5 +705,301 @@ describe('buildMSchema residual arms (coverage tail)', () => {
       ],
     });
     expect(out).toContain('f unknown');
+  });
+});
+
+// ─── junction (bridge) tables (semantic-layer plan M2) ─────────────────────
+
+describe('junctionOverrides (semantic-layer plan M2)', () => {
+  const names = relationIdNamesOf([
+    { id: 11, tableName: 'orders', fields: [] },
+    { id: 12, tableName: 'users', fields: [] },
+  ]);
+
+  it('reads data.junction off X6 NODE cells, keyed by table name', () => {
+    const cells = [
+      // row id wins over the canvas label
+      {
+        id: 11,
+        shape: 'er-rect',
+        attrs: { label: { text: 'OLD' } },
+        data: { junction: true },
+      },
+      {
+        id: 12,
+        shape: 'er-rect',
+        attrs: { label: { text: 'users' } },
+        data: { junction: false },
+      },
+      // no synced row → the canvas label
+      {
+        id: 13,
+        shape: 'er-rect',
+        attrs: { label: { text: 'legacy' } },
+        data: { junction: true },
+      },
+      // null / absent / non-boolean are not overrides
+      {
+        id: 14,
+        shape: 'er-rect',
+        attrs: { label: { text: 'x' } },
+        data: { junction: null },
+      },
+      { id: 15, shape: 'er-rect', attrs: { label: { text: 'y' } } },
+      {
+        id: 16,
+        shape: 'er-rect',
+        attrs: { label: { text: 'z' } },
+        data: { junction: 'yes' },
+      },
+      // edges carry no override
+      {
+        id: 'e1',
+        shape: 'edge',
+        data: { junction: true },
+        source: { cell: 11, port: 1 },
+        target: { cell: 12, port: 2 },
+      },
+    ];
+    expect(junctionOverrides(cells, names)).toEqual(
+      new Map([
+        ['orders', true],
+        ['users', false],
+        ['legacy', true],
+      ]),
+    );
+  });
+
+  it('plain edge arrays, { edges } wrappers and junk yield no overrides', () => {
+    const plain = [
+      { fromTable: 'a', fromField: 'b', toTable: 'c', toField: 'd' },
+    ];
+    expect(junctionOverrides(plain)).toEqual(new Map());
+    expect(junctionOverrides({ edges: plain })).toEqual(new Map());
+    expect(junctionOverrides(null)).toEqual(new Map());
+  });
+});
+
+describe('buildMSchema — junction (bridge) label (semantic-layer plan M2)', () => {
+  const tbl = (tableName: string, fields: Array<[string, boolean]>) => ({
+    tableName,
+    tableComment: null,
+    customComment: null,
+    checked: true,
+    fields: fields.map(([fieldName, isPrimaryKey], i) => ({
+      fieldName,
+      fieldType: 'INTEGER',
+      fieldComment: null,
+      customComment: null,
+      isPrimaryKey,
+      fieldIndex: i,
+      checked: true,
+    })),
+  });
+  const orders = tbl('orders', [
+    ['id', true],
+    ['customer_id', false],
+  ]);
+  const customers = tbl('customers', [['id', true]]);
+  const products = tbl('products', [['id', true]]);
+  const orderItems = {
+    ...tbl('order_items', [
+      ['order_id', false],
+      ['product_id', false],
+    ]),
+    customComment: '订单明细',
+  };
+  const payments = tbl('payments', [
+    ['id', true],
+    ['order_id', false],
+    ['amount', false],
+  ]);
+  const edges = [
+    {
+      fromTable: 'orders',
+      fromField: 'customer_id',
+      toTable: 'customers',
+      toField: 'id',
+    },
+    {
+      fromTable: 'order_items',
+      fromField: 'order_id',
+      toTable: 'orders',
+      toField: 'id',
+    },
+    {
+      fromTable: 'order_items',
+      fromField: 'product_id',
+      toTable: 'products',
+      toField: 'id',
+    },
+    {
+      fromTable: 'payments',
+      fromField: 'order_id',
+      toTable: 'orders',
+      toField: 'id',
+    },
+  ];
+
+  it('labels a junction with the tables it connects, after the comment', () => {
+    const out = buildMSchema({
+      datasourceName: 'shop',
+      tables: [orders, customers, products, orderItems, payments],
+      tableRelation: edges,
+    });
+    expect(out).toContain(
+      '# Table: order_items # 订单明细 # 桥表（连接 orders、products）',
+    );
+    expect(out).not.toMatch(/# Table: payments.*桥表/); // amount is not a key
+    expect(out).not.toMatch(/# Table: orders.*桥表/);
+  });
+
+  it('drops the label when the other endpoint is not stuffed (edge invisible)', () => {
+    const out = buildMSchema({
+      datasourceName: 'shop',
+      tables: [orders, orderItems],
+      tableRelation: edges,
+    });
+    expect(out).not.toContain('桥表');
+  });
+
+  it('a hidden non-key field turns a table into a junction', () => {
+    // shipment_links(order_id, warehouse_id, note) with note hidden
+    const links = tbl('shipment_links', [
+      ['order_id', false],
+      ['warehouse_id', false],
+      ['note', false],
+    ]);
+    const hidden = {
+      ...links,
+      fields: links.fields.map((f) =>
+        f.fieldName === 'note' ? { ...f, checked: false } : f,
+      ),
+    };
+    const warehouses = tbl('warehouses', [['id', true]]);
+    const out = buildMSchema({
+      datasourceName: 'shop',
+      tables: [orders, warehouses, hidden],
+      tableRelation: [
+        ...edges,
+        {
+          fromTable: 'shipment_links',
+          fromField: 'order_id',
+          toTable: 'orders',
+          toField: 'id',
+        },
+        {
+          fromTable: 'shipment_links',
+          fromField: 'warehouse_id',
+          toTable: 'warehouses',
+          toField: 'id',
+        },
+      ],
+    });
+    expect(out).toContain(
+      '# Table: shipment_links # 桥表（连接 orders、warehouses）',
+    );
+    expect(out).not.toContain('note INTEGER');
+  });
+
+  it('a pure self-reference is labelled 自引用', () => {
+    const tree = tbl('tree', [
+      ['id', true],
+      ['parent_id', false],
+      ['root_id', false],
+    ]);
+    const out = buildMSchema({
+      datasourceName: 'shop',
+      tables: [tree],
+      tableRelation: [
+        {
+          fromTable: 'tree',
+          fromField: 'parent_id',
+          toTable: 'tree',
+          toField: 'id',
+        },
+        {
+          fromTable: 'tree',
+          fromField: 'root_id',
+          toTable: 'tree',
+          toField: 'id',
+        },
+      ],
+    });
+    expect(out).toContain('# Table: tree # 桥表（自引用）');
+  });
+
+  it('an X6 node data.junction override wins both ways', () => {
+    const rows = [
+      {
+        id: 1,
+        tableName: 'orders',
+        fields: [
+          { id: 11, fieldName: 'id' },
+          { id: 12, fieldName: 'customer_id' },
+        ],
+      },
+      {
+        id: 2,
+        tableName: 'order_items',
+        fields: [
+          { id: 41, fieldName: 'order_id' },
+          { id: 42, fieldName: 'product_id' },
+        ],
+      },
+      { id: 3, tableName: 'products', fields: [{ id: 31, fieldName: 'id' }] },
+      {
+        id: 5,
+        tableName: 'payments',
+        fields: [
+          { id: 51, fieldName: 'id' },
+          { id: 52, fieldName: 'order_id' },
+          { id: 53, fieldName: 'amount' },
+        ],
+      },
+    ];
+    const node = (
+      id: number,
+      label: string,
+      ports: number[],
+      junction?: boolean,
+    ) => ({
+      id,
+      shape: 'er-rect',
+      attrs: { label: { text: label } },
+      ports: { items: ports.map((p) => ({ id: p, group: 'list' })) },
+      ...(junction === undefined ? {} : { data: { junction } }),
+    });
+    const edge = (
+      id: string,
+      c: number,
+      p: number,
+      tc: number,
+      tp: number,
+    ) => ({
+      id,
+      shape: 'edge',
+      source: { cell: c, port: p },
+      target: { cell: tc, port: tp },
+    });
+    const cells = [
+      node(1, 'orders', [11, 12]),
+      node(2, 'order_items', [41, 42], false), // structural junction, forced ordinary
+      node(3, 'products', [31]),
+      node(5, 'payments', [51, 52, 53], true), // has amount, forced bridge
+      edge('e1', 2, 41, 1, 11),
+      edge('e2', 2, 42, 3, 31),
+      edge('e3', 5, 52, 1, 11),
+    ];
+    const out = buildMSchema({
+      datasourceName: 'shop',
+      tables: [orders, orderItems, products, payments],
+      tableRelation: cells,
+      relationIdNames: relationIdNamesOf(rows),
+    });
+    expect(out).toContain('# Table: payments # 桥表（连接 orders）');
+    expect(out).not.toMatch(/# Table: order_items.*桥表/);
+    // the FK lines still come from the same cells
+    expect(out).toContain('order_items(order_id) -> orders(id)');
   });
 });

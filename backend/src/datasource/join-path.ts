@@ -10,6 +10,13 @@
 //   maxHops = 3 → seedA — midA — midB — seedB  (both mids are bridges)
 // A table that only hangs off ONE seed is not a bridge.
 //
+// `junctionTables` (semantic-layer dev plan M2) names the pure-FK tables of
+// the same graph — the ones that exist only to connect other tables
+// (order_items, enrollments, also_buy). The chat pipeline withholds them from
+// the recall rank fill and the clarify candidate pool (chat/junction-recall.ts)
+// and the M-Schema labels them; the BFS above is unchanged — a junction is
+// still the legitimate result of a bridge lookup.
+//
 // Pure and DB-free (sibling of table-recall.ts) so the topology rules are
 // unit-testable in isolation; the chat pipeline owns the pruning decisions.
 
@@ -89,4 +96,83 @@ export function joinBridgeTables(
     if (list[0] + list[1] <= maxHops) bridges.push(node);
   }
   return bridges.sort();
+}
+
+// ───────────────────────── junction (bridge) tables ─────────────────────────
+
+/** Per-table override from the relation editor (a node's `data.junction`):
+ *  true forces the table into the junction set, false keeps it out, absent
+ *  = derive from the graph. Keyed by table name. */
+export type JunctionOverrides = ReadonlyMap<string, boolean>;
+
+/** The pure-FK junction (bridge) tables of the edge graph (semantic-layer
+ *  dev plan M2; NVIDIA auto-ontology `fetch_bridge_table_candidates`
+ *  re-implemented, not copied). A table qualifies when it has at least TWO
+ *  foreign-key fields (the FROM side of edges) and EVERY checked field of it
+ *  is either such a foreign key or the target of one of the table's OWN
+ *  self-references. That covers a table linking two tables
+ *  (order_items(order_id, product_id)), a table linking one table twice
+ *  (also_buy(product_id, also_buy_product_id)) and a two-edge self-reference
+ *  (tree(id, parent_id, root_id)); a table with one ordinary column
+ *  (quantity, amount, name) — or whose key is merely REFERENCED by other
+ *  tables (orders(id, customer_id)) — never qualifies. `overrides` wins both
+ *  ways. Only the keys of `checkedFieldsByTable` (tableName → checked field
+ *  names) are considered — unchecked fields take no part.
+ *
+ *  Known limitations (next to the code that owns them): purely structural —
+ *  whether a row "represents a relationship between two roles" (auto-ontology
+ *  asks an LLM) is not judged; a missing edge makes a real junction look like
+ *  an ordinary table (M1's suggestions are how the graph gets completed). */
+export function junctionTables(
+  edges: TableRelationEdge[],
+  checkedFieldsByTable: ReadonlyMap<string, ReadonlySet<string>>,
+  overrides: JunctionOverrides = new Map(),
+): Set<string> {
+  const junctions = new Set<string>();
+  for (const [table, fields] of checkedFieldsByTable) {
+    const forced = overrides.get(table);
+    if (forced === false) continue;
+    if (forced === true) {
+      junctions.add(table);
+      continue;
+    }
+    const endpoints = new Set<string>();
+    let fkFields = 0;
+    for (const e of edges) {
+      if (e.fromTable !== table || !e.fromField) continue;
+      if (!endpoints.has(e.fromField)) fkFields++;
+      endpoints.add(e.fromField);
+      // the key a self-reference points at belongs to the junction too
+      if (e.toTable === table && e.toField) endpoints.add(e.toField);
+    }
+    // An all-hidden table (no checked field) has nothing to connect with.
+    if (fields.size === 0 || fkFields < 2) continue;
+    let allCovered = true;
+    for (const f of fields) {
+      if (!endpoints.has(f)) {
+        allCovered = false;
+        break;
+      }
+    }
+    if (allCovered) junctions.add(table);
+  }
+  return junctions;
+}
+
+/** The OTHER tables `table` connects to through edges (sorted, distinct) —
+ *  what the M-Schema bridge label names. Empty for a pure self-reference. */
+export function junctionNeighbors(
+  edges: TableRelationEdge[],
+  table: string,
+): string[] {
+  const others = new Set<string>();
+  for (const e of edges) {
+    if (e.fromTable === table && e.toTable && e.toTable !== table) {
+      others.add(e.toTable);
+    }
+    if (e.toTable === table && e.fromTable && e.fromTable !== table) {
+      others.add(e.fromTable);
+    }
+  }
+  return [...others].sort();
 }

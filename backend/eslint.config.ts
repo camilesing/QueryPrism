@@ -98,12 +98,17 @@ export default tseslint.config(
     // prompt-rounds.ts. 3399 → 3373: withQuotaCharge now delegates to the
     // shared quota/charge-generator.ts. 3373 → 3369: a clarify resume's
     // forced-table resolution moved to clarify-resume.ts. 3369 → 3368: the
-    // values pause no longer waits for a second domain rejection.
-    rules: { 'max-lines': ['error', { max: 3248 }] },
+    // values pause no longer waits for a second domain rejection. 3248 → 3247
+    // (semantic-layer plan M2): recallNarrowedSchema moved to schema-recall.ts,
+    // which also owns the junction exclusion wired in at its call sites.
+    rules: { 'max-lines': ['error', { max: 3247 }] },
   },
   {
     files: ['src/datasource/datasource.service.ts'],
-    rules: { 'max-lines': ['error', { max: 1312 }] },
+    // 1312 → 1318 (semantic-layer plan M2): recallTables forwards the junction
+    // exclusion to rankTables — plumbing only; the derivation itself lives in
+    // chat/schema-recall.ts.
+    rules: { 'max-lines': ['error', { max: 1318 }] },
   },
   {
     files: ['src/semantic/semantic.service.ts'],
