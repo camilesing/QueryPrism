@@ -35,6 +35,8 @@
     "numeric_additive": "{{ratio}} numeric, non-negative with repeated values — {{aggregation}} looks additive",
     "numeric_average": "{{ratio}} numeric — {{aggregation}} is the safer aggregate",
     "unique_identifier": "{{ratio}} unique — looks like an identifier, not an analytical column",
-    "all_null_table": "NULL in every sampled row and 0 rows in the whole table"
+    "all_null_table": "NULL in every sampled row and 0 rows in the whole table",
+    "liked_sql_aggregate": "{{aggregation}} over this column in {{count}} 👍 answer(s)",
+    "liked_no_dialect": "This datasource type has no SQL dialect — its answers cannot be read"
   }
 }

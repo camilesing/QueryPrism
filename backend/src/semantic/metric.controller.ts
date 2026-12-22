@@ -31,10 +31,16 @@ import type { Response } from 'express';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
 import { SystemLog } from '../audit/system-log.decorator';
 import { OperationModule, OperationType } from '../audit/operation.enum';
-import { MetricReviewDto, MetricUpsertDto } from '../common/dtos';
+import {
+  MetricProposeFromRecordsDto,
+  MetricReviewDto,
+  MetricUpsertDto,
+} from '../common/dtos';
+import { WsAdminGuard } from '../auth/ws-admin.guard';
 import { tr } from '../common/i18n/translate';
 import { MetricService } from './metric.service';
 import { MetricImportService } from './metric-import.service';
+import { MetricFromRecordsService } from './metric-from-records.service';
 
 @Controller('system/metric')
 @UseGuards(JwtAuthGuard)
@@ -42,6 +48,7 @@ export class MetricController {
   constructor(
     private readonly metricService: MetricService,
     private readonly importService: MetricImportService,
+    private readonly fromRecords: MetricFromRecordsService,
   ) {}
 
   /** Paginated metric list of one kind (visible layers only). */
@@ -180,5 +187,16 @@ export class MetricController {
       throw new BadRequestException(tr('common.file_required'));
     }
     return this.importService.importExcel(file.buffer);
+  }
+
+  /** Atomic-metric proposals from the 👍'd answers of one datasource
+   *  (semantic-layer plan M8): read-only — nothing is written until the admin
+   *  accepts through POST /system/semantic/propose/accept (kind 'metric').
+   *  Workspace admins only (the metric dictionary is admin-curated). */
+  @Post('propose-from-records')
+  @HttpCode(200)
+  @UseGuards(WsAdminGuard)
+  proposeFromRecords(@Body() body: MetricProposeFromRecordsDto) {
+    return this.fromRecords.propose(body.datasource_id, body.limit);
   }
 }

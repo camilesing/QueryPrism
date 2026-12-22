@@ -10,6 +10,7 @@ import { MetricService } from './metric.service';
 import { DataStandardService } from './standard.service';
 import { MetricImportService } from './metric-import.service';
 import { OssieImportService } from './ossie-import.service';
+import { MetricFromRecordsService } from './metric-from-records.service';
 import { AuthModule } from '../auth/auth.module';
 import { DatasourceModule } from '../datasource/datasource.module';
 import { RegressionTriggerModule } from '../regression/regression-trigger.module';
@@ -38,6 +39,7 @@ import { RegressionTriggerModule } from '../regression/regression-trigger.module
     MetricImportService,
     SemanticProposalService,
     OssieImportService,
+    MetricFromRecordsService,
   ],
   exports: [
     SemanticService,

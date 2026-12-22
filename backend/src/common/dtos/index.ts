@@ -18,6 +18,7 @@ export {
   SemanticOssieImportDto,
 } from './semantic.dto';
 export {
+  MetricProposeFromRecordsDto,
   MetricReviewDto,
   MetricUpsertDto,
   StandardUpsertDto,

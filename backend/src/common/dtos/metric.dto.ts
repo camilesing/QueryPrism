@@ -8,6 +8,7 @@ import {
   IsOptional,
   IsString,
   Matches,
+  Max,
   Min,
 } from 'class-validator';
 import {
@@ -123,4 +124,19 @@ export class MetricReviewDto {
   @IsOptional()
   @IsString()
   review_note?: string;
+}
+
+/** Body for `POST /system/metric/propose-from-records` (semantic-layer plan M8):
+ *  atomic-metric proposals from the 👍'd answers of one datasource. */
+export class MetricProposeFromRecordsDto {
+  @IsInt()
+  @Min(1)
+  datasource_id!: number;
+
+  /** Most recent 👍'd records to read; defaults to 500, capped at 5000. */
+  @IsOptional()
+  @IsInt()
+  @Min(1)
+  @Max(5000)
+  limit?: number;
 }

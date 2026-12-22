@@ -6,6 +6,8 @@ import {
   metricApi,
   standardApi,
   type ChangeRequestRow,
+  type LikedMetricProposal,
+  type LikedMetricProposalResult,
   type MetricKind,
   type MetricRow,
   type SemanticScope,
@@ -14,6 +16,7 @@ import {
   type VersionRow,
 } from '@/api/metric'
 import { datasourceApi } from '@/api/datasource'
+import { semanticApi } from '@/api/semantic'
 import { request } from '@/utils/request'
 import { splitAliases } from '@/utils/utils'
 import EmptyBackground from '@/views/dashboard/common/EmptyBackground.vue'
@@ -548,6 +551,54 @@ function review(row: ChangeRequestRow, approve: boolean) {
   metricApi.review({ id: row.id, approve: true }).then(done)
 }
 
+// Atomic metrics from 👍'd answers (semantic-layer plan M8): the proposals
+// of the datasource selected in the filter; accepting one goes through the
+// usual accept route (kind 'metric'), i.e. the normal governance path.
+const fromRecordsVisible = ref(false)
+const fromRecordsLoading = ref(false)
+const fromRecords = ref<LikedMetricProposalResult | null>(null)
+const fromRecordsAccepted = ref(new Set<string>())
+const fromRecordsKey = (s: LikedMetricProposal) =>
+  `${s.table_name}.${s.field}:${s.metric.aggregation}`
+
+async function openFromRecords() {
+  if (!dsFilter.value) {
+    ElMessage.warning(t('metric.from_records_need_ds'))
+    return
+  }
+  fromRecordsLoading.value = true
+  try {
+    fromRecords.value = await metricApi.proposeFromRecords(dsFilter.value)
+    fromRecordsAccepted.value = new Set()
+    fromRecordsVisible.value = true
+  } finally {
+    fromRecordsLoading.value = false
+  }
+}
+
+async function acceptFromRecords(s: LikedMetricProposal) {
+  const dsId = fromRecords.value?.datasource_id
+  if (!dsId) return
+  const result = await semanticApi.acceptProposals([
+    {
+      datasource_id: dsId,
+      table_name: s.table_name,
+      field_name: s.field,
+      kind: 'metric',
+      metric_name: s.metric.code,
+      aggregation: s.metric.aggregation,
+    },
+  ])
+  if (result.failed.length > 0) {
+    ElMessage.warning(result.failed[0].error)
+  }
+  if (result.accepted.length > 0) {
+    fromRecordsAccepted.value.add(fromRecordsKey(s))
+    ElMessage.success(t('metric.from_records_accepted'))
+    search(1)
+  }
+}
+
 function payloadSummary(row: ChangeRequestRow): string {
   const p = row.payload ?? {}
   const key = `${p.kind ?? ''}:${p.code ?? ''}`
@@ -614,6 +665,9 @@ function payloadSummary(row: ChangeRequestRow): string {
         </el-button>
         <el-button @click="exportExcel">{{ t('metric.export') }}</el-button>
         <el-button @click="triggerImport">{{ t('metric.import') }}</el-button>
+        <el-button :loading="fromRecordsLoading" @click="openFromRecords">
+          {{ t('metric.from_records') }}
+        </el-button>
         <input
           ref="importInput"
           type="file"
@@ -990,9 +1044,84 @@ function payloadSummary(row: ChangeRequestRow): string {
       </el-timeline>
     </el-drawer>
   </div>
+  <el-drawer v-model="fromRecordsVisible" :title="t('metric.from_records_title')" size="640px">
+    <div v-if="fromRecords" class="from-records">
+      <div class="fr-meta">
+        {{ t('metric.from_records_scanned', [fromRecords.scanned, fromRecords.skipped]) }}
+      </div>
+      <el-empty v-if="!fromRecords.suggestions.length" :description="t('metric.from_records_empty')" />
+      <div
+        v-for="s in fromRecords.suggestions"
+        :key="fromRecordsKey(s)"
+        class="fr-card"
+      >
+        <div class="fr-line">
+          <code>{{ dsName(fromRecords.datasource_id) }} · {{ s.table_name }}.{{ s.field }}</code>
+        </div>
+        <div class="fr-row">
+          <el-tag size="small" type="warning">{{ s.metric.aggregation }}</el-tag>
+          <span>{{ t('metric.from_records_evidence', [s.evidence.count]) }}</span>
+          <span class="fr-name">{{ s.metric.name }} → {{ s.metric.code }}</span>
+        </div>
+        <div class="fr-reason">{{ s.reason }}</div>
+        <div class="fr-actions">
+          <el-button
+            size="small"
+            type="primary"
+            :disabled="fromRecordsAccepted.has(fromRecordsKey(s))"
+            @click="acceptFromRecords(s)"
+          >
+            {{
+              fromRecordsAccepted.has(fromRecordsKey(s))
+                ? t('metric.from_records_accepted')
+                : t('metric.from_records_accept')
+            }}
+          </el-button>
+        </div>
+      </div>
+    </div>
+  </el-drawer>
 </template>
 
 <style scoped lang="less">
+.from-records {
+  .fr-meta {
+    margin-bottom: 12px;
+    color: var(--el-text-color-secondary);
+    font-size: 12px;
+  }
+  .fr-card {
+    margin-bottom: 12px;
+    padding: 12px;
+    border: 1px solid #dee0e3;
+    border-radius: 6px;
+  }
+  .fr-line code {
+    font-size: 13px;
+  }
+  .fr-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+    margin-top: 8px;
+    font-size: 12px;
+    color: var(--el-text-color-secondary);
+  }
+  .fr-name {
+    color: var(--el-text-color-regular);
+  }
+  .fr-reason {
+    margin-top: 6px;
+    font-size: 12px;
+    line-height: 18px;
+    color: var(--el-text-color-secondary);
+  }
+  .fr-actions {
+    margin-top: 8px;
+    text-align: right;
+  }
+}
 .metric {
   box-sizing: border-box;
   display: flex;

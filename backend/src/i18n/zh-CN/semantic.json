@@ -35,6 +35,8 @@
     "numeric_additive": "{{ratio}} 为数值、非负且存在重复值——{{aggregation}} 看起来可累加",
     "numeric_average": "{{ratio}} 为数值——{{aggregation}} 是更稳妥的聚合方式",
     "unique_identifier": "唯一率 {{ratio}}——更像标识符而非分析列",
-    "all_null_table": "采样行全部为 NULL，且全表 COUNT 为 0"
+    "all_null_table": "采样行全部为 NULL，且全表 COUNT 为 0",
+    "liked_sql_aggregate": "在 {{count}} 条 👍 回答里对该列做 {{aggregation}}",
+    "liked_no_dialect": "该数据源类型没有 SQL 方言——无法解析其回答的 SQL"
   }
 }

@@ -77,6 +77,23 @@ export interface VersionRow {
   create_time: string
 }
 
+/** One atomic-metric proposal from 👍'd answers (semantic-layer plan M8). */
+export interface LikedMetricProposal {
+  kind: 'metric'
+  field: string
+  table_name: string
+  confidence: number
+  reason: string
+  metric: { name: string; code: string; aggregation: string }
+  evidence: { record_ids: number[]; count: number }
+}
+export interface LikedMetricProposalResult {
+  datasource_id: number
+  scanned: number
+  skipped: number
+  suggestions: LikedMetricProposal[]
+}
+
 export const metricApi = {
   page: (
     kind: MetricKind,
@@ -99,6 +116,13 @@ export const metricApi = {
   review: (data: { id: number; approve: boolean; review_note?: string }) =>
     request.put('/system/metric/request/review', data),
   remove: (ids: number[]) => request.delete('/system/metric', { data: ids }),
+  /** Atomic-metric proposals from the 👍'd answers of one datasource; accept
+   *  goes through semanticApi.acceptProposals (kind 'metric'). */
+  proposeFromRecords: (datasourceId: number, limit?: number) =>
+    request.post<LikedMetricProposalResult>('/system/metric/propose-from-records', {
+      datasource_id: datasourceId,
+      limit,
+    }),
   setEnabled: (id: number, enabled: boolean) =>
     request.get(`/system/metric/${id}/enable/${enabled}`),
 }

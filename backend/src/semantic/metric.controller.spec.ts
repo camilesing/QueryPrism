@@ -13,6 +13,7 @@ import { BadRequestException } from '@nestjs/common';
 import { MetricController } from './metric.controller';
 import { MetricService } from './metric.service';
 import { MetricImportService } from './metric-import.service';
+import { MetricFromRecordsService } from './metric-from-records.service';
 import { mockService, type ServiceMock } from '../testing/service-mock';
 
 const XLSX_TYPE =
@@ -28,6 +29,7 @@ function mkRes() {
 describe('MetricController', () => {
   let service: ServiceMock<MetricService>;
   let importService: { exportAll: jest.Mock; importExcel: jest.Mock };
+  let fromRecords: { propose: jest.Mock };
   let controller: MetricController;
 
   beforeEach(() => {
@@ -36,10 +38,28 @@ describe('MetricController', () => {
       exportAll: jest.fn(),
       importExcel: jest.fn(),
     };
+    fromRecords = { propose: jest.fn() };
     controller = new MetricController(
       service,
       importService as unknown as MetricImportService,
+      fromRecords as unknown as MetricFromRecordsService,
     );
+  });
+
+  it('propose-from-records delegates datasource_id and limit to the service (plan M8)', async () => {
+    const result = {
+      datasource_id: 3,
+      scanned: 0,
+      skipped: 0,
+      suggestions: [],
+    };
+    fromRecords.propose.mockResolvedValue(result);
+    await expect(
+      controller.proposeFromRecords({ datasource_id: 3, limit: 50 }),
+    ).resolves.toBe(result);
+    expect(fromRecords.propose).toHaveBeenCalledWith(3, 50);
+    await controller.proposeFromRecords({ datasource_id: 3 });
+    expect(fromRecords.propose).toHaveBeenLastCalledWith(3, undefined);
   });
 
   it('page forwards kind, pager and coerced datasource_id', async () => {

@@ -261,6 +261,10 @@ describe('Chat SSE join fan-out gate (e2e)', () => {
       .post('/api/v1/chat/start')
       .set(TOKEN_HEADER, adminToken)
       .send({ datasource: SEED.defaultDatasource.id });
+    if (start.status !== 200)
+      throw new Error(
+        `chat/start ${start.status}: ${start.text.slice(0, 300)}`,
+      );
     const chatId = (start.body as ApiEnvelope<ChatInfo>).data.id;
     const cleanup = () =>
       request(app.getHttpServer())
@@ -271,7 +275,9 @@ describe('Chat SSE join fan-out gate (e2e)', () => {
       .post('/api/v1/chat/question')
       .set(TOKEN_HEADER, adminToken)
       .send({ chat_id: chatId, question });
-    expect(res.status).toBe(200);
+    // surface the body: a non-200 here (a guard, a quota) is otherwise opaque
+    if (res.status !== 200)
+      throw new Error(`chat/question ${res.status}: ${res.text.slice(0, 300)}`);
     const frames = sseFrames(res.text);
     const idFrame = frames.find((f) => f.type === 'id');
     expect(idFrame).toBeDefined();
