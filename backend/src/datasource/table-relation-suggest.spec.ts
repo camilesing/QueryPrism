@@ -8,7 +8,6 @@ import {
   judgeProbe,
   nameAffinity,
   planRelationProbes,
-  quoteIdent,
   relationNameTokens,
   typeFamilyOf,
   type ConfirmedCandidate,
@@ -16,6 +15,7 @@ import {
   type RelationSamples,
   type SuggestTable,
 } from './table-relation-suggest';
+import { quoteIdent } from './sql-quote';
 import { profileColumns } from '../semantic/semantic-proposal';
 
 /** [name, type, isPrimaryKey] — every field checked unless said otherwise. */

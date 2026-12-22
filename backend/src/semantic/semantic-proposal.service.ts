@@ -34,7 +34,7 @@ import { tr } from '../common/i18n/translate';
 import { PrismaService } from '../database/prisma.service';
 import { DatasourceService } from '../datasource/datasource.service';
 import { normalizeDatasourceType } from '../datasource/datasource-type';
-import type { QuoteStyle } from '../datasource/table-relation-suggest';
+import type { QuoteStyle } from '../datasource/sql-quote';
 import { MetricService } from './metric.service';
 import {
   EMPTY_COUNT_CHUNK,

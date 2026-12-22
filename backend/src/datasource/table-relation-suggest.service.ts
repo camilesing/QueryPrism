@@ -38,7 +38,6 @@ import {
   planRelationProbes,
   type ConfirmedCandidate,
   type ProbeVerdict,
-  type QuoteStyle,
   type RelationCandidate,
   type RelationSuggestResult,
   type RelationSuggestion,
@@ -46,6 +45,7 @@ import {
   type SuggestTable,
   type TableSample,
 } from './table-relation-suggest';
+import type { QuoteStyle } from './sql-quote';
 
 /** Wall-clock budget of one suggestion request, from the first sample. */
 export const SUGGEST_BUDGET_MS = 60_000;

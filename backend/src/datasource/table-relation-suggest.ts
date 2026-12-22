@@ -42,6 +42,7 @@ import {
   type FieldProfile,
 } from '../semantic/semantic-proposal';
 import type { TableRelationEdge } from './m-schema.builder';
+import { quoteIdent, type QuoteStyle } from './sql-quote';
 
 /** Share of the FK's distinct values the key must hold (auto-ontology
  *  MIN_CONTAINMENT). Below 1 so a few orphaned rows do not hide the match. */
@@ -159,17 +160,6 @@ export interface ProbeVerdict {
   total: number;
   matched: number;
   containment: number;
-}
-
-/** Identifier quoting per dialect: MySQL backticks, everything else
- *  (PostgreSQL, SQLite, Excel's DuckDB) ANSI double quotes, internal quote
- *  doubled. Names come from synced metadata, never from user input. */
-export type QuoteStyle = 'mysql' | 'ansi';
-
-export function quoteIdent(name: string, style: QuoteStyle): string {
-  return style === 'mysql'
-    ? `\`${name.replace(/`/g, '``')}\``
-    : `"${name.replace(/"/g, '""')}"`;
 }
 
 export interface ProbePair {

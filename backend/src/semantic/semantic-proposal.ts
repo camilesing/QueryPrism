@@ -23,10 +23,7 @@
 //   rejects the kind — the fix is unchecking the column in the datasource,
 //   not writing a semantic row.
 
-import {
-  quoteIdent,
-  type QuoteStyle,
-} from '../datasource/table-relation-suggest';
+import { quoteIdent, type QuoteStyle } from '../datasource/sql-quote';
 
 export type SuggestionKind = 'role' | 'enum' | 'metric' | 'empty';
 export type ProposalAggregation = 'SUM' | 'AVG' | 'MAX' | 'MIN';
