@@ -83,6 +83,10 @@ describe('parseAtomicExpression', () => {
       'sum(a.x) + sum(b.y)',
       'sum(*)',
       'sum(DISTINCT a.x) + 1',
+      // DISTINCT outside COUNT would silently become a plain SUM / AVG
+      'sum(DISTINCT a.x)',
+      'AVG(DISTINCT sales.amount)',
+      'max(DISTINCT a.x)',
       '',
       'sum(sales.amount) filter (where x > 1)',
     ]) {

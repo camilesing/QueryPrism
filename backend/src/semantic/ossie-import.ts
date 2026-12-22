@@ -81,7 +81,10 @@ export function isOssieDocument(
   return typeof sm === 'object' && sm !== null && !Array.isArray(sm);
 }
 
-/** `count(distinct orders.id)` → COUNT_DISTINCT; `SUM(amount)` → table null. */
+/** `count(distinct orders.id)` → COUNT_DISTINCT; `SUM(amount)` → table null.
+ *  DISTINCT is accepted inside COUNT only: the atomic model has no
+ *  SUM_DISTINCT, so `sum(DISTINCT x)` could only arrive as a plain SUM and
+ *  silently change the measure — it is refused like any other expression. */
 export function parseAtomicExpression(expr: string): AtomicExpression | null {
   const m = ATOMIC_EXPR.exec(expr);
   if (!m) return null;
@@ -91,6 +94,7 @@ export function parseAtomicExpression(expr: string): AtomicExpression | null {
   const second = m[4];
   // `AGG(table.col)`: two identifiers → table + column; one → column only
   const [table, column] = second ? [first, second] : [null, first];
+  if (distinct && fn !== 'count' && fn !== 'count_distinct') return null;
   if (fn === 'count' && distinct) {
     return { aggregation: 'COUNT_DISTINCT', table, column };
   }
