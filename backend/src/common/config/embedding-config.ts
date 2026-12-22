@@ -129,6 +129,10 @@ export interface EmbeddingConfig {
   /** IANA zone of the generate_sql "current time" line (`llm.timezone`);
    *  '' = the server's own zone. The only free-text parameter here. */
   llmTimezone: string;
+  /** `relation.suggest_max_probes`: probe statements one relation-suggestion
+   *  request may run (each candidate FK/PK pair costs one); the request also
+   *  stops after 60 s, whichever comes first. */
+  relationSuggestMaxProbes: number;
 }
 
 /** camelCase field → persisted parameter key. */
@@ -164,6 +168,7 @@ const PARAMETER_KEYS: Record<keyof EmbeddingConfig, string> = {
   analysisRewriteOnce: 'analysis.rewrite_once',
   domainCheckEnabled: 'domain_check.enabled',
   llmTimezone: 'llm.timezone',
+  relationSuggestMaxProbes: 'relation.suggest_max_probes',
 };
 
 export const EMBEDDING_PARAMETER_KEYS = Object.values(PARAMETER_KEYS);
@@ -214,6 +219,7 @@ const INTEGER_FIELDS = new Set<keyof EmbeddingConfig>([
   'quotaMaxRows',
   'cacheTtlSeconds',
   'retryMaxRounds',
+  'relationSuggestMaxProbes',
 ]);
 
 /** Integer fields that also accept 0 — `retry.max_rounds`: 0 = retries off.
@@ -422,6 +428,10 @@ function envDefaults(): EmbeddingConfig {
     analysisRewriteOnce: envBool('ANALYSIS_REWRITE_ONCE', false),
     domainCheckEnabled: envBool('DOMAIN_CHECK_ENABLED', false),
     llmTimezone: envTimeZone('LLM_TIMEZONE'),
+    relationSuggestMaxProbes: Math.max(
+      1,
+      Math.floor(envNumber('RELATION_SUGGEST_MAX_PROBES', undefined, 200)),
+    ),
   };
 }
 

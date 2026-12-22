@@ -48,5 +48,10 @@
   "col_sheet_name": "Sheet名称",
   "export_sample_table": "数据表{{n}}",
   "export_sample_comment": "示例表",
-  "export_sample_pk": "主键"
+  "export_sample_pk": "主键",
+  "relation": {
+    "suggest_reason_name_and_values": "列名与表名相符，且取值被主键包含",
+    "suggest_reason_values_only": "取值被非稠密主键包含（列名不匹配）",
+    "suggest_reason_self_reference": "指向本表自身的主键"
+  }
 }

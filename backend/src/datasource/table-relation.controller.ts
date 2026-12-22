@@ -22,17 +22,33 @@ import { SystemLog } from '../audit/system-log.decorator';
 import { OperationModule, OperationType } from '../audit/operation.enum';
 import { TableRelationCompareDto } from '../common/dtos';
 import { DatasourceService } from './datasource.service';
+import { TableRelationSuggestService } from './table-relation-suggest.service';
 
 @Controller('table_relation')
 @UseGuards(JwtAuthGuard)
 export class TableRelationController {
-  constructor(private readonly ds: DatasourceService) {}
+  constructor(
+    private readonly ds: DatasourceService,
+    private readonly suggester: TableRelationSuggestService,
+  ) {}
 
   @Post('get/:id')
   @HttpCode(200)
   @UseGuards(WsAdminGuard)
   get(@Param('id') id: string) {
     return this.ds.getTableRelation(+id);
+  }
+
+  /** Data-validated foreign-key suggestions for the canvas (semantic-layer
+   *  dev plan M1): samples the datasource's checked tables and probes
+   *  candidate FK → key pairs. Read-only — the admin adds a suggestion to the
+   *  canvas and saves as with a hand-drawn edge, so there is no @SystemLog
+   *  here (OperationType has no query kind; same authority as `get`). */
+  @Post('suggest/:dsId')
+  @HttpCode(200)
+  @UseGuards(WsAdminGuard)
+  suggest(@Param('dsId', ParseIntPipe) dsId: number) {
+    return this.suggester.suggest(dsId);
   }
 
   @Post('save/:dsId')

@@ -139,6 +139,7 @@ describe('resolveEmbeddingConfig', () => {
       analysisRewriteOnce: false,
       domainCheckEnabled: false,
       llmTimezone: '',
+      relationSuggestMaxProbes: 200,
       intentCheckTimeGrain: true,
       intentCheckTimeRange: true,
       intentCheckTopN: true,
@@ -222,8 +223,8 @@ describe('resolveEmbeddingConfig', () => {
     ).rejects.toThrow('clarify.max_rounds');
   });
 
-  it('exposes exactly the thirty-one persisted keys', () => {
-    expect(EMBEDDING_PARAMETER_KEYS).toHaveLength(31);
+  it('exposes exactly the thirty-two persisted keys', () => {
+    expect(EMBEDDING_PARAMETER_KEYS).toHaveLength(32);
     expect(
       EMBEDDING_PARAMETER_KEYS.filter((k) => k.startsWith('embedding.')),
     ).toHaveLength(4);
@@ -258,6 +259,27 @@ describe('resolveEmbeddingConfig', () => {
     expect(
       EMBEDDING_PARAMETER_KEYS.filter((k) => k.startsWith('retry.')),
     ).toHaveLength(1);
+    // relation-suggestion probe budget (semantic-layer dev plan M1)
+    expect(
+      EMBEDDING_PARAMETER_KEYS.filter((k) => k.startsWith('relation.')),
+    ).toHaveLength(1);
+  });
+
+  it('relation.suggest_max_probes is a positive integer, saved rows beat env', async () => {
+    expect(parseEmbeddingParameter('relationSuggestMaxProbes', '50')).toBe(50);
+    expect(() =>
+      parseEmbeddingParameter('relationSuggestMaxProbes', '0'),
+    ).toThrow('relation.suggest_max_probes');
+    process.env.RELATION_SUGGEST_MAX_PROBES = '80';
+    const cfg = await resolveEmbeddingConfig(
+      makePrisma([
+        { name: 'relation.suggest_max_probes', value: '20' },
+      ]) as never,
+    );
+    expect(cfg.relationSuggestMaxProbes).toBe(20);
+    delete process.env.RELATION_SUGGEST_MAX_PROBES;
+    const env = await resolveEmbeddingConfig(makePrisma() as never);
+    expect(env.relationSuggestMaxProbes).toBe(200);
   });
 
   it('metric.*/naming.* rows override env with strict parsing', async () => {

@@ -150,7 +150,9 @@
     "analysis_rewrite_once": "分析不一致时带反馈重写一次",
     "analysis_rewrite_once_hint": "分析被回答一致性检查标记（某个数字不在查询结果中，或有数据却拒答）时，带着标记反馈再生成一次分析并保留重写结果。默认关闭；每次重写是一次额外的 LLM 调用并计入字数预算",
     "domain_check_enabled": "筛选值不在字段值域时重试",
-    "domain_check_enabled_hint": "生成的 SQL 对某个维度字段（语义层缓存了完整取值列表）用 = / IN 过滤时，若取值不在其可能的值里，拒绝该 SQL 并把最接近的候选值反馈给 LLM 重新生成。纯确定性校验，不额外调用 LLM。默认关闭；语义层未缓存取值的字段不校验"
+    "domain_check_enabled_hint": "生成的 SQL 对某个维度字段（语义层缓存了完整取值列表）用 = / IN 过滤时，若取值不在其可能的值里，拒绝该 SQL 并把最接近的候选值反馈给 LLM 重新生成。纯确定性校验，不额外调用 LLM。默认关闭；语义层未缓存取值的字段不校验",
+    "relation_suggest_max_probes": "关系推荐探测上限",
+    "relation_suggest_max_probes_hint": "一次关系推荐请求对数据源最多执行的探测查询数（每对候选外键/主键一条），超过 60 秒也会停止。超出后其余候选被跳过。"
   },
   "prompt": {
     "default_password": "默认密码：{msg}",
@@ -601,7 +603,20 @@
       "none": "无",
       "no_diff": "无差异",
       "note": "备注",
-      "current": "（当前）"
+      "current": "（当前）",
+      "suggest": "推荐关系",
+      "suggest_title": "推荐的关系",
+      "suggest_empty": "未发现可推荐的关系 — 请检查表之间是否有共享的键值",
+      "suggest_truncated": "已达探测预算（{probed} 次），其余候选已跳过。可调大 relation.suggest_max_probes。",
+      "suggest_add": "添加到画布",
+      "suggest_added": "关系已加入画布，保存后生效",
+      "suggest_need_nodes": "请先把两张表都拖入画布",
+      "suggest_containment": "包含率",
+      "suggest_confidence_high": "高置信度",
+      "suggest_confidence_medium": "中置信度",
+      "suggest_self_reference": "自引用",
+      "suggest_self_reference_no_canvas": "自引用关系目前仅作提示，暂不支持加入画布",
+      "suggest_competing": "其他候选"
     },
     "field": {
       "name": "字段名",

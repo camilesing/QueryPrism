@@ -4,6 +4,7 @@ import { TableRelationController } from './table-relation.controller';
 import { DatasourceService } from './datasource.service';
 import { ExcelStoreService } from './excel-store.service';
 import { DbConnectorFactory } from './db-connector/db-connector.factory';
+import { TableRelationSuggestService } from './table-relation-suggest.service';
 import { DatabaseModule } from '../database/database.module';
 import { AuthModule } from '../auth/auth.module';
 import { QuotaModule } from '../quota/quota.module';
@@ -14,7 +15,12 @@ import { QuotaModule } from '../quota/quota.module';
 @Module({
   imports: [DatabaseModule, AuthModule, QuotaModule],
   controllers: [DatasourceController, TableRelationController],
-  providers: [DatasourceService, DbConnectorFactory, ExcelStoreService],
+  providers: [
+    DatasourceService,
+    DbConnectorFactory,
+    ExcelStoreService,
+    TableRelationSuggestService,
+  ],
   exports: [DatasourceService, DbConnectorFactory, ExcelStoreService],
 })
 export class DatasourceModule {}

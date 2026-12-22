@@ -4,6 +4,7 @@ export const datasourceApi = {
   check: (data: any) => request.post('/datasource/check', data),
   check_by_id: (id: any) => request.get(`/datasource/check/${id}`),
   relationGet: (id: any) => request.post(`/table_relation/get/${id}`),
+  relationSuggest: (dsId: number) => request.post(`/table_relation/suggest/${dsId}`),
   relationSave: (dsId: any, data: any) => request.post(`/table_relation/save/${dsId}`, data),
   relationVersions: (dsId: number, currentPage = 1, pageSize = 20) =>
     request.post(

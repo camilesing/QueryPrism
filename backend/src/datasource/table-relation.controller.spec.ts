@@ -6,16 +6,19 @@
 // other logic — relation normalization lives in m-schema.builder.ts.
 import { TableRelationController } from './table-relation.controller';
 import { DatasourceService } from './datasource.service';
+import { TableRelationSuggestService } from './table-relation-suggest.service';
 import { TableRelationCompareDto } from '../common/dtos';
 import { mockService, type ServiceMock } from '../testing/service-mock';
 
 describe('TableRelationController', () => {
   let ds: ServiceMock<DatasourceService>;
+  let suggester: ServiceMock<TableRelationSuggestService>;
   let controller: TableRelationController;
 
   beforeEach(() => {
     ds = mockService(DatasourceService);
-    controller = new TableRelationController(ds);
+    suggester = mockService(TableRelationSuggestService);
+    controller = new TableRelationController(ds, suggester);
   });
 
   it('get coerces the id and delegates', async () => {
@@ -23,6 +26,19 @@ describe('TableRelationController', () => {
     ds.getTableRelation.mockResolvedValue(cells);
     await expect(controller.get('3')).resolves.toBe(cells);
     expect(ds.getTableRelation).toHaveBeenCalledWith(3);
+  });
+
+  it('suggest delegates the datasource id to the suggestion service', async () => {
+    const result = {
+      datasource_id: 3,
+      suggestions: [],
+      probed: 0,
+      truncated: false,
+    };
+    suggester.suggest.mockResolvedValue(result);
+    await expect(controller.suggest(3)).resolves.toBe(result);
+    expect(suggester.suggest).toHaveBeenCalledWith(3);
+    expect(ds.saveTableRelation).not.toHaveBeenCalled();
   });
 
   it('save stores the bare cells array verbatim', async () => {

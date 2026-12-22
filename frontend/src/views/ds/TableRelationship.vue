@@ -545,6 +545,122 @@ const save = () => {
     })
   })
 }
+/** Relation suggestion (POST /table_relation/suggest/:dsId): the backend
+ *  probes value containment between candidate FK/PK columns and returns the
+ *  confirmed pairs with an already-localized reason string. */
+interface RelationSuggestion {
+  from_table: string
+  from_field: string
+  to_table: string
+  to_field: string
+  confidence: 'high' | 'medium'
+  containment: number
+  containment_source: 'probe' | 'sample'
+  self_reference: boolean
+  /** Best pick of one FK column; its siblings arrive as `competing`. */
+  default: boolean
+  reason_key: 'name_and_values' | 'values_only' | 'self_reference'
+  reason: string
+  competing?: Array<{ to_table: string; to_field: string; containment: number }>
+}
+interface RelationSuggestResult {
+  datasource_id: number
+  suggestions: RelationSuggestion[]
+  probed: number
+  truncated: boolean
+}
+const suggestDrawer = ref(false)
+const suggestLoading = ref(false)
+const suggestResult = ref<RelationSuggestResult | null>(null)
+/** Pairs added to the canvas in this drawer session — drawing the same pair
+ *  twice would only duplicate an edge. Cleared on every new suggest run. */
+const addedPairs = ref(new Set<string>())
+
+const pairKey = (s: RelationSuggestion) =>
+  `${s.from_table}.${s.from_field}->${s.to_table}.${s.to_field}`
+
+const openSuggest = async () => {
+  suggestLoading.value = true
+  try {
+    suggestResult.value = await datasourceApi.relationSuggest(props.id)
+    addedPairs.value = new Set<string>()
+    suggestDrawer.value = true
+  } catch {
+    // The request layer already surfaced the failure.
+  } finally {
+    suggestLoading.value = false
+  }
+}
+
+/** One card per FK column: the `default:true` pick of that column (contract:
+ *  exactly one per FK column; its `default:false` siblings surface as the
+ *  card's competing tags instead of separate top-level cards). */
+const groupedSuggestions = computed<RelationSuggestion[]>(() => {
+  const byFk = new Map<string, RelationSuggestion>()
+  for (const s of suggestResult.value?.suggestions ?? []) {
+    const key = `${s.from_table}.${s.from_field}`
+    const current = byFk.get(key)
+    if (!current || (!current.default && s.default)) byFk.set(key, s)
+  }
+  return [...byFk.values()]
+})
+
+/** Resolve a suggestion's table/field NAMES to the X6 node + port ids on the
+ *  canvas — the name-based equivalent of the nodeIds check, plus the port
+ *  lookup. Nodes carry the table name on attrs.label.text (clickTable);
+ *  ports carry the field name on portNameLabel.text and their id is the bare
+ *  Field row id — exactly the port id saved edges reference in
+ *  `source: { cell, port }` (the backend rebuilds `${nodeId}:${portId}` for
+ *  its row-id maps). */
+const resolveSuggestion = (s: RelationSuggestion) => {
+  if (!graph) return null
+  const findPort = (node: any, fieldName: string) =>
+    node
+      .getPorts()
+      .find((p: any) => (p.attrs?.portNameLabel?.text ?? '').trim() === fieldName)?.id
+  const findNode = (tableName: string) =>
+    graph.getNodes().find((node: any) => (node.attr('label/text') ?? '').trim() === tableName)
+  const fromNode = findNode(s.from_table)
+  const toNode = findNode(s.to_table)
+  if (!fromNode || !toNode) return null
+  const fromPort = findPort(fromNode, s.from_field)
+  const toPort = findPort(toNode, s.to_field)
+  if (!fromPort || !toPort) return null
+  return { fromNode, toNode, fromPort, toPort }
+}
+
+/** Why "Add to canvas" is off for this suggestion; '' when it is on. A
+ *  self-reference is reported (parent_id → id is a real FK worth knowing
+ *  about) but cannot be drawn: the canvas's validateEdge rejects same-node
+ *  edges and normalizeTableRelation drops them on read (m-schema.builder
+ *  `fromTable === toTable`), so the edge would never reach the SQL prompt. */
+const suggestBlockReason = (s: RelationSuggestion): string => {
+  if (addedPairs.value.has(pairKey(s))) return ''
+  if (s.self_reference) return t('ds.relation.suggest_self_reference_no_canvas')
+  if (!resolveSuggestion(s)) return t('ds.relation.suggest_need_nodes')
+  return ''
+}
+
+const canAddSuggestion = (s: RelationSuggestion) => suggestBlockReason(s) === ''
+
+const addSuggestion = (s: RelationSuggestion) => {
+  if (suggestBlockReason(s)) return
+  const key = pairKey(s)
+  const resolved = resolveSuggestion(s)
+  if (!resolved) return
+  // Same shape as the loaded edges (getTableData) and the drag-drawn ones:
+  // no router/connector on the cell — X6 applies the graph-level connecting
+  // defaults at render time, so save() persists an indistinguishable cell.
+  const edge = graph.createEdge({
+    shape: 'edge',
+    source: { cell: resolved.fromNode.id, port: resolved.fromPort },
+    target: { cell: resolved.toNode.id, port: resolved.toPort },
+    ...edgeOPtion,
+  })
+  graph.addEdge(edge)
+  addedPairs.value.add(key)
+  ElMessage({ type: 'success', message: t('ds.relation.suggest_added') })
+}
 </script>
 
 <template>
@@ -579,6 +695,9 @@ const save = () => {
     @drop.prevent.stop="drop"
   ></div>
   <div class="save-btn">
+    <el-button :loading="suggestLoading" @click="openSuggest">
+      {{ t('ds.relation.suggest') }}
+    </el-button>
     <el-button @click="openVersions">
       {{ t('ds.relation.history') }}
     </el-button>
@@ -653,6 +772,73 @@ const save = () => {
         class="version-pager"
         @current-change="loadVersions"
       />
+    </div>
+  </el-drawer>
+  <el-drawer v-model="suggestDrawer" :title="t('ds.relation.suggest_title')" size="560px">
+    <div v-if="suggestResult" class="suggest-body">
+      <el-alert
+        v-if="suggestResult.truncated"
+        class="suggest-alert"
+        type="info"
+        :closable="false"
+        :title="t('ds.relation.suggest_truncated', { probed: suggestResult.probed })"
+      />
+      <el-empty
+        v-if="!groupedSuggestions.length"
+        :description="t('ds.relation.suggest_empty')"
+      />
+      <div v-else class="suggest-list">
+        <div v-for="s in groupedSuggestions" :key="pairKey(s)" class="suggest-card">
+          <div class="suggest-line">
+            <code>{{ s.from_table }}.{{ s.from_field }} → {{ s.to_table }}.{{ s.to_field }}</code>
+          </div>
+          <div class="suggest-meta">
+            <el-tag size="small" :type="s.confidence === 'high' ? 'success' : 'warning'">
+              {{ t('ds.relation.suggest_confidence_' + s.confidence) }}
+            </el-tag>
+            <span class="suggest-containment">
+              {{ t('ds.relation.suggest_containment') }}: {{ Math.round(s.containment * 100) }}%
+            </span>
+            <el-tag v-if="s.self_reference" size="small" type="info">
+              {{ t('ds.relation.suggest_self_reference') }}
+            </el-tag>
+          </div>
+          <div class="suggest-reason">{{ s.reason }}</div>
+          <template v-if="s.competing">
+            <div v-if="s.competing.length" class="suggest-competing">
+              <span class="suggest-competing-label">
+                {{ t('ds.relation.suggest_competing') }}
+              </span>
+              <el-tag
+                v-for="c in s.competing"
+                :key="`${c.to_table}.${c.to_field}`"
+                size="small"
+                type="info"
+              >
+                {{ c.to_table }}.{{ c.to_field }} ({{ Math.round(c.containment * 100) }}%)
+              </el-tag>
+            </div>
+          </template>
+          <div class="suggest-actions">
+            <el-tooltip
+              :disabled="!suggestBlockReason(s)"
+              :content="suggestBlockReason(s)"
+              placement="top"
+            >
+              <span class="suggest-add-wrap">
+                <el-button
+                  size="small"
+                  type="primary"
+                  :disabled="!canAddSuggestion(s)"
+                  @click="addSuggestion(s)"
+                >
+                  {{ t('ds.relation.suggest_add') }}
+                </el-button>
+              </span>
+            </el-tooltip>
+          </div>
+        </div>
+      </div>
     </div>
   </el-drawer>
   <el-dialog
@@ -782,6 +968,59 @@ const save = () => {
   word-break: break-all;
   background: var(--el-fill-color-light);
   border-radius: 4px;
+}
+.suggest-body {
+  padding: 0 4px;
+}
+.suggest-alert {
+  margin-bottom: 12px;
+}
+.suggest-card {
+  margin-bottom: 12px;
+  padding: 12px;
+  border: 1px solid #dee0e3;
+  border-radius: 6px;
+}
+.suggest-line {
+  margin-bottom: 8px;
+  word-break: break-all;
+  code {
+    font-size: 13px;
+  }
+}
+.suggest-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.suggest-containment {
+  font-size: 12px;
+  color: var(--el-text-color-secondary);
+}
+.suggest-reason {
+  margin-top: 8px;
+  font-size: 12px;
+  line-height: 18px;
+  color: var(--el-text-color-secondary);
+}
+.suggest-competing {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin-top: 8px;
+}
+.suggest-competing-label {
+  font-size: 12px;
+  color: var(--el-text-color-secondary);
+}
+.suggest-actions {
+  margin-top: 8px;
+  text-align: right;
+}
+.suggest-add-wrap {
+  display: inline-block;
 }
 .drag-mask {
   width: 100%;

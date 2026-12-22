@@ -150,7 +150,9 @@
     "analysis_rewrite_once": "Rewrite a flagged analysis once",
     "analysis_rewrite_once_hint": "When the answer-consistency check flags an analysis (a figure not in the result, or a refusal although rows exist), re-run the analysis ONCE with the flag as feedback and keep the rewrite. Off by default; a rewrite is one more LLM call charged to the character budget",
     "domain_check_enabled": "Retry when a filter value is outside its field's domain",
-    "domain_check_enabled_hint": "When the generated SQL filters a dimension field (whose semantic layer caches a complete value list) with an = / IN value that is not one of its possible values, reject the SQL and feed the closest candidates back to the LLM. Deterministic, no extra LLM call. Off by default; a value the semantic layer has not cached is never checked"
+    "domain_check_enabled_hint": "When the generated SQL filters a dimension field (whose semantic layer caches a complete value list) with an = / IN value that is not one of its possible values, reject the SQL and feed the closest candidates back to the LLM. Deterministic, no extra LLM call. Off by default; a value the semantic layer has not cached is never checked",
+    "relation_suggest_max_probes": "Relation suggestion probe budget",
+    "relation_suggest_max_probes_hint": "Max probe queries one relation-suggestion request may run against the data source (one per candidate foreign-key/primary-key pair). The request also stops after 60 seconds. Remaining candidates are skipped."
   },
   "prompt": {
     "default_password": "Default password:{msg}",
@@ -601,7 +603,20 @@
       "none": "None",
       "no_diff": "No differences",
       "note": "Note",
-      "current": "(current)"
+      "current": "(current)",
+      "suggest": "Suggest relations",
+      "suggest_title": "Suggested relations",
+      "suggest_empty": "No relation candidates found — check that the tables share key values",
+      "suggest_truncated": "Probe budget reached ({probed} probes) — remaining candidates were skipped. Raise relation.suggest_max_probes to go further.",
+      "suggest_add": "Add to canvas",
+      "suggest_added": "Relation added to the canvas — save to keep it",
+      "suggest_need_nodes": "Both tables must be on the canvas first",
+      "suggest_containment": "Containment",
+      "suggest_confidence_high": "High confidence",
+      "suggest_confidence_medium": "Medium confidence",
+      "suggest_self_reference": "Self-reference",
+      "suggest_self_reference_no_canvas": "Self-references are reported but cannot be drawn on the canvas yet",
+      "suggest_competing": "Other candidates"
     },
     "field": {
       "name": "Name",
