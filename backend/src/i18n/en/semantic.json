@@ -19,6 +19,13 @@
   "enum_high_cardinality": "Skipped: more than {{max}} distinct values — not a low-cardinality dimension",
   "enum_query_failed": "Skipped: sampling failed ({{reason}})",
   "table_not_in_datasource": "Table {{name}} is not part of this datasource",
+  "ossie_bad_yaml": "The uploaded file is not valid YAML",
+  "ossie_bad_document": "Not an Apache Ossie semantic-model document (a semantic_model object is required)",
+  "ossie_missing_datasource": "An Ossie import needs datasource_id (a positive integer)",
+  "ossie_non_atomic_expr": "The measure expression is not an atomic AGG(table.column) — derived / composite measures are not imported",
+  "ossie_table_unnamed": "A table entry has no name",
+  "ossie_measure_unnamed": "A measure entry has no name",
+  "ossie_field_not_in_table": "Column {{field}} is not part of table {{table}}",
   "suggest_meaning_required": "Type a meaning for {{field}} before accepting it",
   "suggest_no_fields": "Table {{name}} has no field metadata yet — sync the datasource first",
   "suggest_reason": {

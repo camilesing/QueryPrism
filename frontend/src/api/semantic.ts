@@ -112,6 +112,20 @@ export const semanticApi = {
     }),
   acceptProposals: (items: ProposalAcceptItem[]) =>
     request.post<ProposalAcceptResult>('/system/semantic/propose/accept', { items }),
+  /** Apache Ossie semantic-model YAML import (semantic-layer plan M5) — the
+   *  same additive summary as the Excel import. */
+  importOssie: (datasourceId: number, yaml: string) =>
+    request.post<ImportOutcome>('/system/semantic/import_ossie', {
+      datasource_id: datasourceId,
+      yaml,
+    }),
+}
+
+/** Additive import summary shared by the Excel and Ossie imports. */
+export interface ImportOutcome {
+  applied: number
+  by_scope?: Record<string, number>
+  failed: Array<{ row: string; reason: string }>
 }
 
 /** One field-role / enum / metric suggestion (snake wire). `empty` is a

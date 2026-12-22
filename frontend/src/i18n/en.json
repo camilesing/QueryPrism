@@ -246,6 +246,7 @@
     "import": "Import",
     "import_done": "Imported {0} rows (GLOBAL {1}, WORKSPACE {2}, PERSONAL {3})",
     "import_partial": "Imported {0} rows (GLOBAL {1}, WORKSPACE {2}, PERSONAL {3}), {4} failed",
+    "import_ossie_need_ds": "Pick a datasource in the filter first — an Ossie YAML imports its tables and measures into that datasource",
     "collect_enum": "Collect enums",
     "collect_enum_hint": "Sample distinct values of the selected datasource's low-cardinality dimension fields and backfill their enum cache",
     "collect_enum_pick_ds": "Select a datasource first",

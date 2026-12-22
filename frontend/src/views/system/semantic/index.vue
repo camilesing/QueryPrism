@@ -247,41 +247,56 @@ function triggerImport() {
   importInput.value?.click()
 }
 
+interface ImportOutcome {
+  applied: number
+  by_scope?: Record<string, number>
+  failed: Array<{ row: string; reason: string }>
+}
+
+/** Shared reply handling of the Excel and the Ossie imports (same summary). */
+function reportImport(out: ImportOutcome) {
+  const scopes = out.by_scope ?? {}
+  const global = scopes.GLOBAL ?? 0
+  const workspace = scopes.WORKSPACE ?? 0
+  const personal = scopes.PERSONAL ?? 0
+  if (out.failed?.length) {
+    ElMessage.warning(
+      t('semantic.import_partial', [out.applied, global, workspace, personal, out.failed.length])
+    )
+  } else {
+    ElMessage.success(t('semantic.import_done', [out.applied, global, workspace, personal]))
+  }
+  search(pageInfo.currentPage)
+}
+
 function onImportFile(event: Event) {
   const input = event.target as HTMLInputElement
   const file = input.files?.[0]
   if (!file) return
+  // Apache Ossie semantic-model YAML (semantic-layer plan M5): its tables and
+  // measures import into the datasource filter, so that must be set.
+  if (/\.ya?ml$/i.test(file.name)) {
+    if (!dsFilter.value) {
+      ElMessage.warning(t('semantic.import_ossie_need_ds'))
+      input.value = ''
+      return
+    }
+    file
+      .text()
+      .then((yaml) => semanticApi.importOssie(dsFilter.value!, yaml))
+      .then((res: unknown) => reportImport(res as ImportOutcome))
+      .finally(() => {
+        input.value = ''
+      })
+    return
+  }
   const form = new FormData()
   form.append('file', file)
   request
     .post('/system/semantic/uploadExcel', form, {
       headers: { 'Content-Type': 'multipart/form-data' },
     } as never)
-    .then((res: unknown) => {
-      const out = res as {
-        applied: number
-        by_scope?: Record<string, number>
-        failed: Array<{ row: string; reason: string }>
-      }
-      const scopes = out.by_scope ?? {}
-      const global = scopes.GLOBAL ?? 0
-      const workspace = scopes.WORKSPACE ?? 0
-      const personal = scopes.PERSONAL ?? 0
-      if (out.failed?.length) {
-        ElMessage.warning(
-          t('semantic.import_partial', [
-            out.applied,
-            global,
-            workspace,
-            personal,
-            out.failed.length,
-          ])
-        )
-      } else {
-        ElMessage.success(t('semantic.import_done', [out.applied, global, workspace, personal]))
-      }
-      search(pageInfo.currentPage)
-    })
+    .then((res: unknown) => reportImport(res as ImportOutcome))
     .finally(() => {
       input.value = ''
     })
@@ -457,7 +472,7 @@ function payloadSummary(row: SemanticChangeRequestRow): string {
         <input
           ref="importInput"
           type="file"
-          accept=".xlsx"
+          accept=".xlsx,.yaml,.yml"
           style="display: none"
           @change="onImportFile"
         />

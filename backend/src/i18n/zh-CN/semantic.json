@@ -19,6 +19,13 @@
   "enum_high_cardinality": "跳过：去重值超过 {{max}} 个，不是低基数维度",
   "enum_query_failed": "跳过：采样失败（{{reason}}）",
   "table_not_in_datasource": "表 {{name}} 不属于该数据源",
+  "ossie_bad_yaml": "上传的文件不是合法的 YAML",
+  "ossie_bad_document": "不是 Apache Ossie 语义模型文档（需要 semantic_model 对象）",
+  "ossie_missing_datasource": "Ossie 导入需要正整数 datasource_id",
+  "ossie_non_atomic_expr": "度量表达式不是原子的 AGG(table.column)——派生 / 复合指标不导入",
+  "ossie_table_unnamed": "表项缺少 name",
+  "ossie_measure_unnamed": "度量项缺少 name",
+  "ossie_field_not_in_table": "列 {{field}} 不在表 {{table}} 中",
   "suggest_meaning_required": "请先为字段 {{field}} 填写业务含义再接受",
   "suggest_no_fields": "表 {{name}} 还没有字段元数据，请先同步数据源",
   "suggest_reason": {

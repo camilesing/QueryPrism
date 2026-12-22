@@ -156,6 +156,19 @@ export class SemanticProposalItemDto {
   aggregation?: string;
 }
 
+/** Body for `POST /system/semantic/import_ossie` (semantic-layer plan M5): the
+ *  Apache Ossie semantic-model document as YAML text, imported into a datasource. */
+export class SemanticOssieImportDto {
+  @IsInt()
+  @Min(1)
+  datasource_id!: number;
+
+  @IsString()
+  @IsNotEmpty()
+  @MaxLength(2_000_000)
+  yaml!: string;
+}
+
 /** Body for `POST /system/semantic/propose/accept`. */
 export class SemanticProposalAcceptDto {
   @IsArray()

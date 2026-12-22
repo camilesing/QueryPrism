@@ -246,6 +246,7 @@
     "import": "导入",
     "import_done": "已导入 {0} 条（全局 {1}、空间 {2}、个人 {3}）",
     "import_partial": "导入 {0} 条（全局 {1}、空间 {2}、个人 {3}），失败 {4} 条",
+    "import_ossie_need_ds": "请先在上方筛选器选择数据源——Ossie YAML 的表与度量会导入到该数据源",
     "collect_enum": "采集枚举",
     "collect_enum_hint": "对所选数据源的低基数维度字段采样去重值，回填枚举缓存",
     "collect_enum_pick_ds": "请先选择数据源",

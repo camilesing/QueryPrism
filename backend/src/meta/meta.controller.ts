@@ -29,6 +29,12 @@ import {
   type StandardImportRow,
 } from '../semantic/metric-import.service';
 import { RegressionService } from '../regression/regression.service';
+import {
+  OssieImportService,
+  type OssiePart,
+} from '../semantic/ossie-import.service';
+import { isOssieDocument } from '../semantic/ossie-import';
+import { tr } from '../common/i18n/translate';
 import { CurrentUser } from '../common/decorators/current-user.decorator';
 import type { CurrentUserInfo } from '../common/context/request-context';
 
@@ -39,7 +45,27 @@ export class MetaController {
     private readonly importService: SemanticImportService,
     private readonly metricImportService: MetricImportService,
     private readonly regressionService: RegressionService,
+    private readonly ossieImport: OssieImportService,
   ) {}
+
+  /** An Ossie request: `format: 'ossie'`, or an Apache Ossie document (`semantic_model`
+   *  key) as the body or under `document`. The target datasource rides beside
+   *  it as `datasource_id` (semantic-layer plan M5). */
+  private ossieArgs(body: unknown, part: OssiePart): Promise<unknown> | null {
+    if (typeof body !== 'object' || body === null || Array.isArray(body))
+      return null;
+    const b = body as Record<string, unknown>;
+    const doc = b.document ?? b;
+    if (b.format !== 'ossie' && !isOssieDocument(doc)) return null;
+    const ds = Number(b.datasource_id);
+    if (!Number.isInteger(ds) || ds <= 0) {
+      throw new BadRequestException(tr('semantic.ossie_missing_datasource'));
+    }
+    if (!isOssieDocument(doc)) {
+      throw new BadRequestException(tr('semantic.ossie_bad_document'));
+    }
+    return this.ossieImport.importDocument(ds, doc, part);
+  }
 
   /** Batch semantic import: array of rows, per-row `scope` (default WORKSPACE).
    *  Returns {applied, by_scope, failed:[{row, reason}]} — one bad row never
@@ -51,7 +77,10 @@ export class MetaController {
     type: OperationType.IMPORT,
     detail: 'API 导入语义',
   })
-  importSemantics(@Body() rows: SemanticImportRow[]) {
+  importSemantics(@Body() body: unknown) {
+    const ossie = this.ossieArgs(body, 'semantics');
+    if (ossie) return ossie;
+    const rows = body as SemanticImportRow[];
     if (!Array.isArray(rows) || rows.length === 0) {
       throw new BadRequestException('body must be a non-empty row array');
     }
@@ -70,7 +99,10 @@ export class MetaController {
     type: OperationType.IMPORT,
     detail: 'API 导入指标',
   })
-  importMetrics(@Body() rows: MetricImportRow[]) {
+  importMetrics(@Body() body: unknown) {
+    const ossie = this.ossieArgs(body, 'metrics');
+    if (ossie) return ossie;
+    const rows = body as MetricImportRow[];
     if (!Array.isArray(rows) || rows.length === 0) {
       throw new BadRequestException('body must be a non-empty row array');
     }

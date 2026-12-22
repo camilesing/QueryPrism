@@ -27,9 +27,14 @@ import type { Response } from 'express';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
 import { SystemLog } from '../audit/system-log.decorator';
 import { OperationModule, OperationType } from '../audit/operation.enum';
-import { SemanticReviewDto, SemanticUpsertDto } from '../common/dtos';
+import {
+  SemanticOssieImportDto,
+  SemanticReviewDto,
+  SemanticUpsertDto,
+} from '../common/dtos';
 import { SemanticService } from './semantic.service';
 import { SemanticImportService } from './semantic-import.service';
+import { OssieImportService } from './ossie-import.service';
 import { tr } from '../common/i18n/translate';
 
 @Controller('system/semantic')
@@ -38,6 +43,7 @@ export class SemanticController {
   constructor(
     private readonly semanticService: SemanticService,
     private readonly importService: SemanticImportService,
+    private readonly ossieImport: OssieImportService,
   ) {}
 
   /** Paginated entity list (visible layers only). */
@@ -187,6 +193,21 @@ export class SemanticController {
       throw new BadRequestException(tr('common.file_required'));
     }
     return this.importService.importExcel(file.buffer);
+  }
+
+  /** Apache Ossie semantic-model YAML import (semantic-layer plan M5) — the
+   *  UI's `.yaml` / `.yml` path. Same row-by-row layer authority as uploadExcel
+   *  (the two existing import services write); a malformed or non-Ossie
+   *  document is a 400 before anything is written. */
+  @Post('import_ossie')
+  @HttpCode(200)
+  @SystemLog({
+    module: OperationModule.SEMANTIC,
+    type: OperationType.IMPORT,
+    detail: '导入 Ossie YAML',
+  })
+  importOssie(@Body() body: SemanticOssieImportDto) {
+    return this.ossieImport.importYaml(body.datasource_id, body.yaml);
   }
 
   /** Dimension-enum collection (MetaDataImprove M3.3): one bounded DISTINCT

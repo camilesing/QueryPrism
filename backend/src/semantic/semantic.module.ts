@@ -9,6 +9,7 @@ import { StandardController } from './standard.controller';
 import { MetricService } from './metric.service';
 import { DataStandardService } from './standard.service';
 import { MetricImportService } from './metric-import.service';
+import { OssieImportService } from './ossie-import.service';
 import { AuthModule } from '../auth/auth.module';
 import { DatasourceModule } from '../datasource/datasource.module';
 import { RegressionTriggerModule } from '../regression/regression-trigger.module';
@@ -36,6 +37,7 @@ import { RegressionTriggerModule } from '../regression/regression-trigger.module
     DataStandardService,
     MetricImportService,
     SemanticProposalService,
+    OssieImportService,
   ],
   exports: [
     SemanticService,
@@ -43,6 +45,7 @@ import { RegressionTriggerModule } from '../regression/regression-trigger.module
     MetricService,
     DataStandardService,
     MetricImportService,
+    OssieImportService,
   ],
 })
 export class SemanticModule {}

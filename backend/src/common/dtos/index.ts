@@ -15,6 +15,7 @@ export {
   SemanticEnumValueDto,
   SemanticReviewDto,
   SemanticUpsertDto,
+  SemanticOssieImportDto,
 } from './semantic.dto';
 export {
   MetricReviewDto,
