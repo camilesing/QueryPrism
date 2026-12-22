@@ -144,7 +144,10 @@ export function resolveTableFamilies(
   const signatures = new Map<string, Set<string>>();
   const neighbours = new Map<string, Set<string>>();
   for (const t of indexed.values()) {
-    setInMap(byPrefix, t.prefix).set(t.base, t); // first wins
+    const bases = setInMap(byPrefix, t.prefix);
+    // first wins — two tables of one prefix share a base name only when they
+    // differ in case or separators (OLD_ROOMS beside old_rooms)
+    if (!bases.has(t.base)) bases.set(t.base, t);
   }
   for (const e of edges) {
     const a = indexed.get(e.fromTable);
