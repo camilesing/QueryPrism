@@ -571,6 +571,8 @@ async function openFromRecords() {
     fromRecords.value = await metricApi.proposeFromRecords(dsFilter.value)
     fromRecordsAccepted.value = new Set()
     fromRecordsVisible.value = true
+  } catch {
+    // The request layer already surfaced the failure.
   } finally {
     fromRecordsLoading.value = false
   }
