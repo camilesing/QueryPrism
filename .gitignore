@@ -1,5 +1,6 @@
 # Dependencies
 node_modules/
+.pnpm-store/
 
 # Build output
 dist/
@@ -18,6 +19,7 @@ tsconfig.build.tsbuildinfo
 
 # IDE
 .idea/
+.openidea/
 
 # OMC state / sessions
 .omc/state/
@@ -26,6 +28,9 @@ tsconfig.build.tsbuildinfo
 
 # ZCode agent state / sessions
 .zcode/
+
+# CodeSmith agent state / sessions
+.codesmith/
 
 # Coverage
 coverage/
