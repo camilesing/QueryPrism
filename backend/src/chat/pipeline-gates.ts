@@ -172,6 +172,21 @@ export const PIPELINE_GATES = {
     retryable: true,
     userMessageKeys: ['filterValueNotInDomain'],
   },
+  /** Join fan-out (`fanout_check.enabled`, default off; semantic-layer plan
+   *  M4): an aggregate SQL JOINs two columns that both show duplicate values
+   *  (chat/sql-join-fanout-verify.ts) — the join would inflate the row count
+   *  and the aggregate. Deterministic, on the RAW SQL right after the domain
+   *  check; fails open when a side's uniqueness cannot be judged. */
+  join_fanout: {
+    id: 'join_fanout',
+    stage: 'intent',
+    order: 2,
+    layer: 'intent',
+    blocking: true,
+    owner: 'chat',
+    retryable: true,
+    userMessageKeys: ['joinFanout'],
+  },
   /** Column permissions denied a referenced column — runs on the RAW
    *  generated SQL BEFORE the row-permission merge, so the injected
    *  filter columns are never misattributed to the user's query. */

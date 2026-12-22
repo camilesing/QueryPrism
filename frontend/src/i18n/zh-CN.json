@@ -151,6 +151,8 @@
     "analysis_rewrite_once_hint": "分析被回答一致性检查标记（某个数字不在查询结果中，或有数据却拒答）时，带着标记反馈再生成一次分析并保留重写结果。默认关闭；每次重写是一次额外的 LLM 调用并计入字数预算",
     "domain_check_enabled": "筛选值不在字段值域时重试",
     "domain_check_enabled_hint": "生成的 SQL 对某个维度字段（语义层缓存了完整取值列表）用 = / IN 过滤时，若取值不在其可能的值里，拒绝该 SQL 并把最接近的候选值反馈给 LLM 重新生成。纯确定性校验，不额外调用 LLM。默认关闭；语义层未缓存取值的字段不校验",
+    "fanout_check_enabled": "JOIN 放大行数时重试",
+    "fanout_check_enabled_hint": "聚合 SQL 用两列都有重复值的键做 JOIN（按主键、关系图与表样本判定）时拒绝该 SQL 并把修复方式反馈给 LLM——这样的 JOIN 会把每个 SUM / COUNT 虚高。纯确定性校验；仅在键无法判定时才取样。默认关闭",
     "relation_suggest_max_probes": "关系推荐探测上限",
     "relation_suggest_max_probes_hint": "一次关系推荐请求对数据源最多执行的探测查询数（每对候选外键/主键一条），超过 60 秒也会停止。超出后其余候选被跳过。"
   },
@@ -1190,6 +1192,7 @@
       "intent_llm": "意图交叉校验判定这条 SQL 没有回答问题",
       "intent_declared": "SQL 与模型声明的意图不一致（行数上限、时间范围或粒度）",
       "filter_value_domain": "筛选值不在该字段的取值范围内（需开启 domain_check.enabled）",
+      "join_fanout": "聚合查询用两列都有重复值的键 JOIN，会放大行数（需开启 fanout_check.enabled）",
       "column_permission": "SQL 引用了被列权限隐藏的字段",
       "row_filter_merge": "行权限过滤条件未能合并进 SQL",
       "row_filter_resafety": "合并后的 SQL 未通过安全复验",

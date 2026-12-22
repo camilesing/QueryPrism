@@ -77,7 +77,7 @@ import {
   intentCheckMessages,
   verifySqlIntent,
 } from './sql-intent-verify';
-import { domainGateCheck } from './filter-domain-gate';
+import { deterministicIntentGates } from './intent-gates';
 import {
   buildClarifyAnswer,
   commitClarifyPause,
@@ -1746,44 +1746,42 @@ export class ChatService {
         continue;
       }
 
-      // --- filter value domains (`domain_check.enabled`, default OFF) --------
-      // Deterministic, on the RAW SQL: an `=` / `IN` literal on a dimension
-      // field with a complete cached enum domain must be one of its values;
-      // the closest values go back to the LLM. Runs before the LLM intent
-      // cross-check so a doomed round never pays for that call; fails open
-      // (round passes) when there is no domain or nothing could be inspected.
-      // An unknown datasource type has no dialect to parse under: skip.
-      const domainEngine = cfg.domainCheckEnabled
-        ? engineFromDatasourceType(ds.type)
-        : null;
-      const domainHit = domainEngine
-        ? await domainGateCheck({
-            prisma: this.prisma,
-            logger: this.logger,
-            datasourceId,
-            tableNames: allowedTables,
-            engine: domainEngine,
-            sql,
-            userText: (v) =>
-              msgs.filterValueNotInDomain(v.literal, `${v.table}.${v.column}`),
-          })
-        : null;
-      if (domainHit) {
-        // A domain miss asks the user to pick the intended value AT ONCE (the
-        // table clarify's pause/resume contract) while a pause is allowed — the
-        // same switches as every other pause: fed back instead, the LLM may
-        // drop the filter and widen the result. Without a pause: retry as usual.
-        const domainGate = PIPELINE_GATES.filter_value_domain.id;
-        roundGate = { id: domainGate, error: domainHit.cause };
+      // --- deterministic intent gates (chat/intent-gates.ts) ---------------
+      // `domain_check.enabled` / `fanout_check.enabled`, both default OFF, on the
+      // RAW SQL before the LLM cross-check; each fails open when nothing could
+      // be inspected. A domain miss may pause for a value; a fan-out miss retries.
+      const sideText = (s: { table: string; column: string }) =>
+        `${s.table}.${s.column}`;
+      const intentHit = await deterministicIntentGates({
+        prisma: this.prisma,
+        logger: this.logger,
+        datasourceService: this.datasourceService,
+        datasourceId,
+        sampleRows: cfg.semanticProposalSampleRows,
+        tableNames: allowedTables,
+        dsType: ds.type,
+        sql,
+        domainEnabled: cfg.domainCheckEnabled,
+        fanoutEnabled: cfg.fanoutCheckEnabled,
+        relationEdges,
+        tables: dsTables.tables,
+        domainUserText: (v) =>
+          msgs.filterValueNotInDomain(v.literal, sideText(v)),
+        fanoutUserText: (v) =>
+          msgs.joinFanout(sideText(v.left), sideText(v.right)),
+      });
+      if (intentHit) {
+        roundGate = { id: intentHit.gate, error: intentHit.cause };
         await this.triggerLogError(sqlLogId, sqlOperate, roundDetail());
         if (
+          intentHit.gate === 'filter_value_domain' &&
           cfg.clarifyEnabled &&
           !opts?.skipClarify &&
           rounds < cfg.clarifyMaxRounds
         ) {
           yield* this.emitClarify(
             record.id,
-            valueClarifyPayload(content, domainHit.violations),
+            valueClarifyPayload(content, intentHit.violations),
           );
           return;
         }
@@ -1792,10 +1790,10 @@ export class ChatService {
           sqlRounds,
           cfg.retryMaxRounds,
           {
-            gate: domainGate,
+            gate: intentHit.gate,
             sql,
-            error: domainHit.error,
-            cause: domainHit.cause,
+            error: intentHit.error,
+            cause: intentHit.cause,
           },
           msgs,
         );

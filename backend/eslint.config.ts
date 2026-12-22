@@ -101,7 +101,9 @@ export default tseslint.config(
     // values pause no longer waits for a second domain rejection. 3248 → 3247
     // (semantic-layer plan M2): recallNarrowedSchema moved to schema-recall.ts,
     // which also owns the junction exclusion wired in at its call sites.
-    rules: { 'max-lines': ['error', { max: 3247 }] },
+    // 3247 → 3245 (semantic-layer plan M4): the two deterministic intent
+    // gates share one call (chat/intent-gates.ts).
+    rules: { 'max-lines': ['error', { max: 3245 }] },
   },
   {
     files: ['src/datasource/datasource.service.ts'],

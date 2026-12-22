@@ -138,6 +138,7 @@ describe('resolveEmbeddingConfig', () => {
       intentCheckGroupBy: false,
       analysisRewriteOnce: false,
       domainCheckEnabled: false,
+      fanoutCheckEnabled: false,
       llmTimezone: '',
       relationSuggestMaxProbes: 200,
       intentCheckTimeGrain: true,
@@ -223,8 +224,8 @@ describe('resolveEmbeddingConfig', () => {
     ).rejects.toThrow('clarify.max_rounds');
   });
 
-  it('exposes exactly the thirty-two persisted keys', () => {
-    expect(EMBEDDING_PARAMETER_KEYS).toHaveLength(32);
+  it('exposes exactly the thirty-three persisted keys', () => {
+    expect(EMBEDDING_PARAMETER_KEYS).toHaveLength(33);
     expect(
       EMBEDDING_PARAMETER_KEYS.filter((k) => k.startsWith('embedding.')),
     ).toHaveLength(4);
@@ -263,6 +264,22 @@ describe('resolveEmbeddingConfig', () => {
     expect(
       EMBEDDING_PARAMETER_KEYS.filter((k) => k.startsWith('relation.')),
     ).toHaveLength(1);
+  });
+
+  it('fanout_check.enabled is boolean, saved rows beat env (semantic-layer plan M4)', async () => {
+    process.env.FANOUT_CHECK_ENABLED = 'true';
+    const cfg = await resolveEmbeddingConfig(
+      makePrisma([{ name: 'fanout_check.enabled', value: 'false' }]) as never,
+    );
+    expect(cfg.fanoutCheckEnabled).toBe(false);
+    delete process.env.FANOUT_CHECK_ENABLED;
+    const env = await resolveEmbeddingConfig(makePrisma() as never);
+    expect(env.fanoutCheckEnabled).toBe(false);
+    await expect(
+      resolveEmbeddingConfig(
+        makePrisma([{ name: 'fanout_check.enabled', value: 'maybe' }]) as never,
+      ),
+    ).rejects.toThrow('fanout_check.enabled');
   });
 
   it('relation.suggest_max_probes is a positive integer, saved rows beat env', async () => {

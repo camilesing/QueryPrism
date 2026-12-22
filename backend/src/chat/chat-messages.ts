@@ -35,6 +35,9 @@ export interface ChatMessages {
   /** `filter_value_domain` gate: a filter literal is outside its field's
    *  cached value domain (`value`, `field` = `table.column`). */
   filterValueNotInDomain: (value: string, field: string) => string;
+  /** `join_fanout` gate: an aggregate JOIN on two columns that both hold
+   *  duplicates (`left`, `right` = `table.column`). */
+  joinFanout: (left: string, right: string) => string;
   filterSafetyFailed: string;
   sqlExecFailed: (detail: string) => string;
   /** SQL retry loop: a regeneration round is starting. `cause` is the
@@ -88,6 +91,8 @@ const ZH_CN: ChatMessages = {
   intentCheckFailed: '生成的 SQL 与问题意图不一致',
   filterValueNotInDomain: (value, field) =>
     `筛选值「${value}」不在 ${field} 的取值范围内`,
+  joinFanout: (left, right) =>
+    `JOIN ${left} = ${right} 两侧列都有重复值，连接会放大行数，使聚合虚高`,
   filterSafetyFailed: '行权限 SQL 安全校验失败',
   sqlExecFailed: (detail) => `SQL 执行失败: ${detail}`,
   sqlRetry: (round, max, cause) =>
@@ -145,6 +150,8 @@ const EN: ChatMessages = {
   intentCheckFailed: 'Generated SQL does not match the question intent',
   filterValueNotInDomain: (value, field) =>
     `Filter value '${value}' is not one of the possible values of ${field}`,
+  joinFanout: (left, right) =>
+    `JOIN ${left} = ${right} joins on columns with duplicate values on both sides — the join inflates the row count and the aggregate`,
   filterSafetyFailed: 'Row-permission SQL safety check failed',
   sqlExecFailed: (detail) => `SQL execution failed: ${detail}`,
   sqlRetry: (round, max, cause) =>

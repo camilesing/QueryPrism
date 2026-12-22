@@ -61,6 +61,7 @@ const state = reactive({
     'retry.max_rounds': 4,
     'analysis.rewrite_once': false,
     'domain_check.enabled': false,
+    'fanout_check.enabled': false,
     'relation.suggest_max_probes': 200,
     'llm.timezone': '',
     'login.initial_pwd_disabled': false,
@@ -92,6 +93,7 @@ const loadData = () => {
             item.pkey?.startsWith('retry') ||
             item.pkey?.startsWith('analysis') ||
             item.pkey?.startsWith('domain_check') ||
+            item.pkey?.startsWith('fanout_check') ||
             item.pkey?.startsWith('relation') ||
             item.pkey?.startsWith('llm')
           ) {
@@ -763,6 +765,23 @@ onMounted(() => {
             </div>
             <div class="value">
               <el-switch v-model="state.parameterForm['domain_check.enabled']" />
+            </div>
+          </div>
+          <div class="card-item">
+            <div class="label">
+              {{ t('parameter.fanout_check_enabled') }}
+              <el-tooltip
+                effect="dark"
+                :content="t('parameter.fanout_check_enabled_hint')"
+                placement="top"
+              >
+                <el-icon size="16">
+                  <icon_info_outlined_1></icon_info_outlined_1>
+                </el-icon>
+              </el-tooltip>
+            </div>
+            <div class="value">
+              <el-switch v-model="state.parameterForm['fanout_check.enabled']" />
             </div>
           </div>
           <div class="card-item">

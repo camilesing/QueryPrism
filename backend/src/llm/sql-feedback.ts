@@ -34,6 +34,7 @@ export type SqlGateId =
   | 'intent_llm'
   | 'intent_declared'
   | 'filter_value_domain'
+  | 'join_fanout'
   | 'column_permission'
   | 'row_filter_merge'
   | 'row_filter_resafety'

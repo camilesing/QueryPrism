@@ -126,6 +126,10 @@ export interface EmbeddingConfig {
    *  cached enum domain must be one of its values. Default off (measure the
    *  false-positive rate first). */
   domainCheckEnabled: boolean;
+  /** `fanout_check.enabled`: reject an aggregate SQL whose JOIN pairs two
+   *  columns that both hold duplicate values (chat/sql-join-fanout-verify.ts).
+   *  Default off (measure the false-positive rate first). */
+  fanoutCheckEnabled: boolean;
   /** IANA zone of the generate_sql "current time" line (`llm.timezone`);
    *  '' = the server's own zone. The only free-text parameter here. */
   llmTimezone: string;
@@ -167,6 +171,7 @@ const PARAMETER_KEYS: Record<keyof EmbeddingConfig, string> = {
   intentCheckGroupBy: 'intent.group_by',
   analysisRewriteOnce: 'analysis.rewrite_once',
   domainCheckEnabled: 'domain_check.enabled',
+  fanoutCheckEnabled: 'fanout_check.enabled',
   llmTimezone: 'llm.timezone',
   relationSuggestMaxProbes: 'relation.suggest_max_probes',
 };
@@ -200,6 +205,7 @@ const BOOLEAN_FIELDS = new Set<keyof EmbeddingConfig>([
   'intentCheckGroupBy',
   'analysisRewriteOnce',
   'domainCheckEnabled',
+  'fanoutCheckEnabled',
 ]);
 /** Free-text parameters, each validated by its own rule below. */
 const STRING_FIELDS = new Set<keyof EmbeddingConfig>(['llmTimezone']);
@@ -427,6 +433,7 @@ function envDefaults(): EmbeddingConfig {
     intentCheckGroupBy: envBool('INTENT_CHECK_GROUP_BY', false),
     analysisRewriteOnce: envBool('ANALYSIS_REWRITE_ONCE', false),
     domainCheckEnabled: envBool('DOMAIN_CHECK_ENABLED', false),
+    fanoutCheckEnabled: envBool('FANOUT_CHECK_ENABLED', false),
     llmTimezone: envTimeZone('LLM_TIMEZONE'),
     relationSuggestMaxProbes: Math.max(
       1,

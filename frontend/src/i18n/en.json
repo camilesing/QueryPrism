@@ -151,6 +151,8 @@
     "analysis_rewrite_once_hint": "When the answer-consistency check flags an analysis (a figure not in the result, or a refusal although rows exist), re-run the analysis ONCE with the flag as feedback and keep the rewrite. Off by default; a rewrite is one more LLM call charged to the character budget",
     "domain_check_enabled": "Retry when a filter value is outside its field's domain",
     "domain_check_enabled_hint": "When the generated SQL filters a dimension field (whose semantic layer caches a complete value list) with an = / IN value that is not one of its possible values, reject the SQL and feed the closest candidates back to the LLM. Deterministic, no extra LLM call. Off by default; a value the semantic layer has not cached is never checked",
+    "fanout_check_enabled": "Reject joins that fan out the row count",
+    "fanout_check_enabled_hint": "When an aggregate SQL joins two columns that both hold duplicate values (judged from primary keys, the relation graph and table samples), reject it and feed the fix back to the LLM — the join would inflate every SUM / COUNT. Deterministic; samples a table only when keys cannot decide. Off by default",
     "relation_suggest_max_probes": "Relation suggestion probe budget",
     "relation_suggest_max_probes_hint": "Max probe queries one relation-suggestion request may run against the data source (one per candidate foreign-key/primary-key pair). The request also stops after 60 seconds. Remaining candidates are skipped."
   },
@@ -1190,6 +1192,7 @@
       "intent_llm": "The intent cross-check judged the SQL as not answering the question",
       "intent_declared": "The SQL contradicts the intent the model declared (row cap, time range or grain)",
       "filter_value_domain": "A filter value is not one of its field's possible values (needs domain_check.enabled)",
+      "join_fanout": "An aggregate JOIN on two columns that both hold duplicates would inflate the row count (needs fanout_check.enabled)",
       "column_permission": "The SQL references a column hidden by column permissions",
       "row_filter_merge": "The row-permission filter could not be merged into the SQL",
       "row_filter_resafety": "The merged SQL failed the safety re-check",

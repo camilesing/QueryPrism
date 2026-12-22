@@ -62,13 +62,14 @@ const DEFAULT_MAX_CANDIDATES = 3;
 
 type Node = Record<string, unknown> | null | undefined;
 
-function isNode(v: unknown): v is Record<string, unknown> {
+export function isNode(v: unknown): v is Record<string, unknown> {
   return typeof v === 'object' && v !== null && !Array.isArray(v);
 }
 
 /** The first (outer) SELECT of a parsed statement — mysql returns one
- *  object, postgresql / sqlite an array; WITH / INSERT are skipped. */
-function outerSelect(ast: unknown): Node {
+ *  object, postgresql / sqlite an array; WITH / INSERT are skipped. The AST
+ *  helpers below are exported for the sibling sql-join-fanout-verify.ts. */
+export function outerSelect(ast: unknown): Node {
   const first: unknown = Array.isArray(ast) ? ast[0] : ast;
   if (!isNode(first) || first.type !== 'select') return null;
   return first;
@@ -76,7 +77,7 @@ function outerSelect(ast: unknown): Node {
 
 /** `table` / `column` identifiers: a plain string, or the `{ expr: { value } }`
  *  form postgresql (and quoted mysql identifiers) use. */
-function identifier(v: unknown): string | null {
+export function identifier(v: unknown): string | null {
   if (typeof v === 'string') return v;
   if (isNode(v) && isNode(v.expr) && typeof v.expr.value === 'string') {
     return v.expr.value;
@@ -87,7 +88,7 @@ function identifier(v: unknown): string | null {
 
 /** alias (lower-cased) → physical table, plus the physical tables, from
  *  FROM and JOIN of one SELECT. */
-function tableRefs(sel: Node): {
+export function tableRefs(sel: Node): {
   aliases: Map<string, string>;
   tables: Set<string>;
 } {
