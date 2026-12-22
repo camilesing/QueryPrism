@@ -32,6 +32,7 @@ import { CustomPromptModule } from './custom-prompt/custom-prompt.module';
 import { PermissionModule } from './permission/permission.module';
 import { RecommendedProblemModule } from './recommended-problem/recommended-problem.module';
 import { AppearanceModule } from './appearance/appearance.module';
+import { ReadinessModule } from './readiness/readiness.module';
 import { SkillModule } from './skill/skill.module';
 import { ImportExportModule } from './common/import-export/import-export.module';
 import { TransformInterceptor } from './common/interceptors/transform.interceptor';
@@ -121,6 +122,7 @@ import configuration from './common/config/configuration';
     // save/picture upload. Backed by SystemVariable (type='appearance') and a
     // local on-disk image store.
     AppearanceModule,
+    ReadinessModule,
   ],
   providers: [
     {

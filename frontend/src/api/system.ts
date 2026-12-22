@@ -1,5 +1,20 @@
 import { request } from '@/utils/request'
 
+/** Workspace readiness report (semantic-layer plan M6). */
+export interface ReadinessCheck {
+  key: 'datasource' | 'tables' | 'llm' | 'relations' | 'semantic' | 'vector' | 'budget'
+  status: 'ok' | 'warn' | 'fail'
+  detail: string
+}
+export interface ReadinessReport {
+  ready: boolean
+  checks: ReadinessCheck[]
+}
+export const readinessApi = {
+  /** Any member; scoped to the caller's workspace. */
+  check: () => request.post<ReadinessReport>('/system/readiness'),
+}
+
 export const modelApi = {
   queryAll: (keyword?: string) =>
     request.get('/system/aimodel', { params: keyword ? { keyword } : {} }),

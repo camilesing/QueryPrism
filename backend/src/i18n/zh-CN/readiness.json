@@ -1,0 +1,17 @@
+{
+  "no_context": "请求上下文中没有已登录用户",
+  "datasource_ok": "已绑定带连接配置的数据源",
+  "datasource_fail": "没有带连接配置的数据源——请先绑定",
+  "tables_ok": "至少勾选了一张表进入 schema",
+  "tables_fail": "还没有勾选任何表——同步数据源并勾选表",
+  "llm_ok": "已配置可用的 LLM 模型",
+  "llm_fail": "没有可用的 LLM 模型——请配置模型（及其 API Key）或环境默认模型",
+  "relations_ok": "关系图已有外键边",
+  "relations_warn": "关系图还没有外键边——多表 JOIN 只能靠猜；可在画布上使用「推荐关系」",
+  "semantic_ok": "语义层已有条目",
+  "semantic_warn": "语义层为空——表含义、别名与枚举能提升召回与提示词质量",
+  "vector_ok": "向量检索已启用",
+  "vector_warn": "向量检索不可用——表召回退化为关键词匹配（执行迁移 / 启用 pgvector）",
+  "budget_ok": "每日 LLM 字数预算不为 0",
+  "budget_warn": "工作空间默认每日 LLM 字数预算为 0——所有对话都会被拒绝"
+}

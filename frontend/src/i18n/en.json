@@ -528,6 +528,20 @@
     "ai_style": "AI style",
     "embed_links": "Embed links"
   },
+  "readiness": {
+    "ready": "Workspace ready",
+    "ready_with_warnings": "Ready — {0} suggestions",
+    "blocking": "{0} blocking issues",
+    "check": {
+      "datasource": "Datasource",
+      "tables": "Tables",
+      "llm": "LLM model",
+      "relations": "Relations",
+      "semantic": "Semantic layer",
+      "vector": "Vector search",
+      "budget": "Budget"
+    }
+  },
   "qa": {
     "retrieve_error": "No content available",
     "retrieve_again": "Retrieve Again",

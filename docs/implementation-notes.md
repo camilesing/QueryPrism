@@ -53,6 +53,7 @@ Per-route semantics. The route list itself is in `AGENTS.md`.
 - `/system/metadata-sync` — external metadata pull sources (HTTP API / MCP), manual run + run history, cron-scheduled
 - `/system/regression` — semantic regression suite (standard-question cases, runs, baseline diffs, promote)
 - `/system/quota` — per-subject daily LLM character budgets (prompt + output chars) + today usage
+- `POST /system/readiness` — workspace readiness report (semantic-layer plan M6; `readiness/readiness.service.ts`, pure verdict table `buildReadiness`): any member, scoped to the caller's oid, returns `{ready, checks: [{key, status: ok|warn|fail, detail}]}` with server-localized details. fail = no datasource with a connection configuration / no checked table / no usable LLM model (`LlmService.resolveModel`, the chat pipeline's own resolution — the client is constructed, no network call); warn = relation graph without an FK edge (M1 completes it) / empty semantic layer (the workspace's rows only) / vector search unavailable (`VectorService.available`, recall degrades to keyword-only) / the workspace `default` QueryBudget row at 0. Structural only — a down database, a wrong password or a rejected API key all read ok; a per-user 0 budget row is not seen. The datasource picker (`views/ds/DatasourceList.vue`) shows it as one chip (ready / N suggestions / N blocking) with the checks in a popover
 - `POST /meta/regression/run` — API-key regression trigger for external CI/tooling
 
 ## Data source connectors

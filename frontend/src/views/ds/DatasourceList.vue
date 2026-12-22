@@ -1,8 +1,10 @@
 <script lang="ts" setup>
-import { ref, shallowRef, computed } from 'vue'
+import { ref, shallowRef, computed, onMounted } from 'vue'
+import { useI18n } from 'vue-i18n'
 import icon_searchOutline_outlined from '@/assets/svg/icon_search-outline_outlined.svg'
 import EmptyBackground from '@/views/dashboard/common/EmptyBackground.vue'
 import { dsTypeWithImg } from './js/ds-type'
+import { readinessApi, type ReadinessReport } from '@/api/system'
 
 interface Datasource {
   name: string
@@ -23,11 +25,56 @@ const emits = defineEmits(['clickDatasource'])
 const handleModelClick = (item: any) => {
   emits('clickDatasource', item)
 }
+
+// Workspace readiness (semantic-layer plan M6): one chip under the title says
+// whether this workspace can answer at all; a click lists every check with the
+// server-localized detail. Advisory only — nothing here blocks picking a
+// datasource.
+const { t } = useI18n()
+const readiness = ref<ReadinessReport | null>(null)
+const fails = computed(() => readiness.value?.checks.filter((c) => c.status === 'fail').length ?? 0)
+const warns = computed(() => readiness.value?.checks.filter((c) => c.status === 'warn').length ?? 0)
+const readinessTagType = computed(() =>
+  fails.value > 0 ? 'danger' : warns.value > 0 ? 'warning' : 'success',
+)
+const readinessLabel = computed(() => {
+  if (!readiness.value) return ''
+  if (fails.value > 0) return t('readiness.blocking', [fails.value])
+  if (warns.value > 0) return t('readiness.ready_with_warnings', [warns.value])
+  return t('readiness.ready')
+})
+const statusType = (status: string) =>
+  status === 'fail' ? 'danger' : status === 'warn' ? 'warning' : 'success'
+onMounted(() => {
+  readinessApi
+    .check()
+    .then((res) => {
+      readiness.value = res
+    })
+    .catch(() => {
+      // the request layer already surfaced the failure; the chip simply stays hidden
+    })
+})
 </script>
 
 <template>
   <div class="datasouce-list">
     <div class="title">{{ $t('qa.select_datasource') }}</div>
+    <el-popover v-if="readiness" placement="bottom-start" :width="420" trigger="click">
+      <template #reference>
+        <el-tag :type="readinessTagType" effect="plain" class="readiness-chip" round>
+          {{ readinessLabel }}
+        </el-tag>
+      </template>
+      <div class="readiness-list">
+        <div v-for="c in readiness.checks" :key="c.key" class="readiness-item">
+          <el-tag size="small" :type="statusType(c.status)" effect="plain" class="readiness-key">
+            {{ $t(`readiness.check.${c.key}`) }}
+          </el-tag>
+          <span class="readiness-detail">{{ c.detail }}</span>
+        </div>
+      </div>
+    </el-popover>
     <el-input
       v-model="keywords"
       clearable
@@ -71,6 +118,31 @@ const handleModelClick = (item: any) => {
     font-size: 16px;
     line-height: 24px;
     margin-bottom: 16px;
+  }
+
+  .readiness-chip {
+    margin-bottom: 12px;
+    cursor: pointer;
+  }
+  .readiness-list {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+  .readiness-item {
+    display: flex;
+    align-items: flex-start;
+    gap: 8px;
+  }
+  .readiness-key {
+    flex: none;
+    width: 88px;
+    justify-content: center;
+  }
+  .readiness-detail {
+    font-size: 12px;
+    line-height: 20px;
+    color: var(--el-text-color-secondary);
   }
 
   .list-content {

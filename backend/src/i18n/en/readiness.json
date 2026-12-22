@@ -1,0 +1,17 @@
+{
+  "no_context": "No signed-in user in the request context",
+  "datasource_ok": "A datasource with a connection configuration is bound",
+  "datasource_fail": "No datasource with a connection configuration — bind one first",
+  "tables_ok": "At least one table is checked for the schema",
+  "tables_fail": "No table is checked yet — sync the datasource and choose tables",
+  "llm_ok": "A usable LLM model is configured",
+  "llm_fail": "No usable LLM model — configure a model (and its API key) or the env default",
+  "relations_ok": "The relation graph has foreign-key edges",
+  "relations_warn": "The relation graph has no foreign-key edge — multi-table joins will be guessed; use Suggest relations on the canvas",
+  "semantic_ok": "The semantic layer has entries",
+  "semantic_warn": "The semantic layer is empty — table meanings, aliases and enums improve recall and the prompt",
+  "vector_ok": "Vector search is active",
+  "vector_warn": "Vector search is unavailable — table recall degrades to keyword-only (run the migrations / enable pgvector)",
+  "budget_ok": "The daily LLM character budget is not zero",
+  "budget_warn": "The workspace's default daily LLM character budget is 0 — every chat will be refused"
+}

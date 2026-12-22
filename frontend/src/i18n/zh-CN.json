@@ -528,6 +528,20 @@
     "ai_style": "AI 样式",
     "embed_links": "嵌入链接"
   },
+  "readiness": {
+    "ready": "工作空间已就绪",
+    "ready_with_warnings": "已就绪——{0} 条建议",
+    "blocking": "{0} 项阻塞",
+    "check": {
+      "datasource": "数据源",
+      "tables": "数据表",
+      "llm": "LLM 模型",
+      "relations": "表关系",
+      "semantic": "语义层",
+      "vector": "向量检索",
+      "budget": "字数预算"
+    }
+  },
   "qa": {
     "retrieve_error": "暂无内容",
     "retrieve_again": "重新获取",
