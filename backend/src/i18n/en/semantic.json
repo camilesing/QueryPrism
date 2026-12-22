@@ -28,6 +28,7 @@
   "ossie_field_not_in_table": "Column {{field}} is not part of table {{table}}",
   "suggest_meaning_required": "Type a meaning for {{field}} before accepting it",
   "suggest_no_fields": "Table {{name}} has no field metadata yet — sync the datasource first",
+  "liked_no_dialect": "This datasource type has no SQL dialect — its answers cannot be read",
   "suggest_reason": {
     "time_values": "{{ratio}} of the sampled values are dates",
     "boolean_flags": "{{ratio}} of the sampled values are booleans",
@@ -36,7 +37,6 @@
     "numeric_average": "{{ratio}} numeric — {{aggregation}} is the safer aggregate",
     "unique_identifier": "{{ratio}} unique — looks like an identifier, not an analytical column",
     "all_null_table": "NULL in every sampled row and 0 rows in the whole table",
-    "liked_sql_aggregate": "{{aggregation}} over this column in {{count}} 👍 answer(s)",
-    "liked_no_dialect": "This datasource type has no SQL dialect — its answers cannot be read"
+    "liked_sql_aggregate": "{{aggregation}} over this column in {{count}} 👍 answer(s)"
   }
 }
