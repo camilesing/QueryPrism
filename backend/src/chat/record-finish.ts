@@ -1,0 +1,73 @@
+// Terminal state of a ChatRecord — shared by the chat pipeline
+// (ChatService.finishRecord) and the startup sweep for records stranded by a
+// process death (InterruptedRecordRecovery).
+import { Injectable, Logger, OnApplicationBootstrap } from '@nestjs/common';
+import { PrismaService } from '../database/prisma.service';
+import { tr } from '../common/i18n/translate';
+
+// Record-level crash (error ≠ null): bulk-mark every not-yet-finished
+// ChatLog row of this record errored + endedAt. The success path (null)
+// skips it — every step's endLog already fired; endedAt:null leaves the
+// triggerLogError'd rows untouched. ONE transaction for both writes: a
+// crash between them used to leave the logs errored while the record
+// still read finish:false.
+export async function finishRecordWrites(
+  prisma: PrismaService,
+  recordId: number,
+  error: string | null,
+): Promise<void> {
+  const finish = prisma.chatRecord.update({
+    where: { id: recordId },
+    data: { finish: true, error },
+  });
+  const writes =
+    error === null
+      ? [finish]
+      : [
+          prisma.chatLog.updateMany({
+            where: { chatRecordId: recordId, endedAt: null },
+            data: { error: true, endedAt: new Date() },
+          }),
+          finish,
+        ];
+  await prisma.$transaction(writes);
+}
+
+/**
+ * Startup recovery for records whose pipeline died with the process
+ * (crash / kill / dev-server restart): finishRecord never ran, so the row
+ * sits at finish:false with error:null forever and the frontend renders a
+ * card with no chart and no message. Mark them failed here through the same
+ * finishRecordWrites, so the open ChatLog rows are errored in the same
+ * transaction. A record waiting on the user (clarifyStatus = pending) is a
+ * normal pause, not an orphan — left untouched.
+ * Known limits: (1) the message is translated in DEFAULT_LANGUAGE — there
+ * is no request context at bootstrap; (2) single-instance only: a second
+ * instance starting up would mark the first instance's in-flight records.
+ */
+@Injectable()
+export class InterruptedRecordRecovery implements OnApplicationBootstrap {
+  private readonly logger = new Logger(InterruptedRecordRecovery.name);
+
+  constructor(private readonly prisma: PrismaService) {}
+
+  async onApplicationBootstrap(): Promise<void> {
+    const orphans = await this.prisma.chatRecord.findMany({
+      where: {
+        finish: false,
+        // clarifyStatus is nullable: `{ not: 'pending' }` alone skips NULLs,
+        // which are deaths BEFORE any clarify — match them explicitly.
+        OR: [{ clarifyStatus: null }, { clarifyStatus: { not: 'pending' } }],
+      },
+      select: { id: true },
+    });
+    if (orphans.length === 0) return;
+    const reason = tr('chat.record_interrupted');
+    for (const { id } of orphans) {
+      await finishRecordWrites(this.prisma, id, reason);
+    }
+    this.logger.warn(
+      `Marked ${orphans.length} interrupted chat record(s) as failed`,
+    );
+  }
+}

@@ -1145,6 +1145,7 @@
     "no_data": "No Data",
     "empty_result_tip": "No valid results found. The table may be empty.",
     "loading_data": "Loading ...",
+    "stream_interrupted": "The connection was interrupted before the answer finished. Please ask again.",
     "show_error_detail": "Show error info",
     "thousands_separator_setting": "Thousands Separator Setting",
     "thousands_separator_display": "Apply Thousands Separator Display",

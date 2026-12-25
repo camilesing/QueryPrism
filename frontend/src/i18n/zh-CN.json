@@ -1145,6 +1145,7 @@
     "no_data": "暂无数据",
     "empty_result_tip": "没有有效的结果，表里的数据可能为空",
     "loading_data": "加载中...",
+    "stream_interrupted": "连接在回答完成前被中断，请重新提问。",
     "show_error_detail": "查看具体信息",
     "thousands_separator_setting": "千分位符设置",
     "thousands_separator_display": "应用千分位符展示",

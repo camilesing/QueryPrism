@@ -35,6 +35,7 @@ import { DatasourceService } from '../datasource/datasource.service';
 import type { QueryResult } from '../datasource/db-connector/db-connector.interface';
 import { isNonRetryableSqlError } from '../datasource/sql-exec-error';
 import { NEWEST_RECORD, lastActivity } from './chat-activity';
+import { finishRecordWrites } from './record-finish';
 import { AiQuestionService } from '../llm/ai-question.service';
 import {
   GeneratorService,
@@ -3181,34 +3182,8 @@ export class ChatService {
     });
   }
 
-  private async finishRecord(
-    recordId: number,
-    error: string | null,
-  ): Promise<void> {
-    // Record-level crash (error ≠ null): bulk-mark every not-yet-finished
-    // ChatLog row of this record errored + endedAt. The success path skips
-    // it — every step's endLog already fired; endedAt:null leaves the
-    // triggerLogError'd rows untouched. ONE transaction for both writes: a
-    // crash between them used to leave the logs errored while the record
-    // still read finish:false.
-    const finish = this.prisma.chatRecord.update({
-      where: { id: recordId },
-      data: { finish: true, error },
-    });
-    const writes =
-      error === null
-        ? [finish]
-        : [this.unfinishedLogsErrored(recordId), finish];
-    await this.prisma.$transaction(writes);
-  }
-
-  /** Bulk-mark the record's not-yet-finished ChatLog rows errored + endedAt —
-   *  the crash safety net for logs that never got endLog/triggerLogError. */
-  private unfinishedLogsErrored(recordId: number) {
-    return this.prisma.chatLog.updateMany({
-      where: { chatRecordId: recordId, endedAt: null },
-      data: { error: true, endedAt: new Date() },
-    });
+  private finishRecord(recordId: number, error: string | null) {
+    return finishRecordWrites(this.prisma, recordId, error);
   }
 
   private async maintainChatLimit(oid: number, origin: number): Promise<void> {

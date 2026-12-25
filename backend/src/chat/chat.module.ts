@@ -15,6 +15,7 @@ import { ChatRecordStyleController } from './chat-record-style.controller';
 import { ChatRecordStyleService } from './chat-record-style.service';
 import { ChartStyleModule } from '../chart/chart-style.module';
 import { ChatService } from './chat.service';
+import { InterruptedRecordRecovery } from './record-finish';
 import { SqlSafetyService } from './sql-safety.service';
 import { DatabaseModule } from '../database/database.module';
 import { AuthModule } from '../auth/auth.module';
@@ -46,6 +47,7 @@ import { QuotaModule } from '../quota/quota.module';
   ],
   providers: [
     ChatService,
+    InterruptedRecordRecovery,
     ChatFeedbackService,
     ChatRecordStyleService,
     SqlSafetyService,

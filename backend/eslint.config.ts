@@ -102,8 +102,11 @@ export default tseslint.config(
     // (semantic-layer plan M2): recallNarrowedSchema moved to schema-recall.ts,
     // which also owns the junction exclusion wired in at its call sites.
     // 3247 → 3245 (semantic-layer plan M4): the two deterministic intent
-    // gates share one call (chat/intent-gates.ts).
-    rules: { 'max-lines': ['error', { max: 3245 }] },
+    // gates share one call (chat/intent-gates.ts). 3245 → 3220 (interrupted
+    // stream recovery): finishRecord's writes moved to record-finish.ts
+    // (finishRecordWrites), shared with the startup sweep
+    // InterruptedRecordRecovery; chat.service keeps a one-line delegate.
+    rules: { 'max-lines': ['error', { max: 3220 }] },
   },
   {
     files: ['src/datasource/datasource.service.ts'],

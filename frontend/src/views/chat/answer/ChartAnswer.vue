@@ -118,6 +118,10 @@ async function consumeChatStream(
   let chart_answer = ''
 
   let tempResult = ''
+  // Set by the `finish` frame — the only legitimate end of a stream (a
+  // pending-clarify record gets one too). EOF without it means the backend
+  // went away mid-answer.
+  let sawFinish = false
 
   while (true) {
     if (stopFlag.value) {
@@ -128,6 +132,14 @@ async function consumeChatStream(
     const { done, value } = await reader.read()
     if (done) {
       _loading.value = false
+      // EOF before a finish frame = the stream was cut (backend restart,
+      // network drop) mid-answer. The backend marks such a record failed on
+      // its next startup; without this the live card keeps its partial SQL,
+      // shows no chart and says nothing.
+      if (!sawFinish && !currentRecord.error) {
+        currentRecord.error = t('chat.stream_interrupted')
+        emits('error', currentRecord.id)
+      }
       break
     }
 
@@ -255,6 +267,7 @@ async function consumeChatStream(
               currentRecord.clarify_status = 'pending'
               break
             case 'finish':
+              sawFinish = true
               // A pending-clarify record is not "done" — emit stop (clears the
               // typing state without triggering recommend questions); the
               // answer resumes this record through answerClarify.
