@@ -106,7 +106,11 @@ export default tseslint.config(
     // stream recovery): finishRecord's writes moved to record-finish.ts
     // (finishRecordWrites), shared with the startup sweep
     // InterruptedRecordRecovery; chat.service keeps a one-line delegate.
-    rules: { 'max-lines': ['error', { max: 3220 }] },
+    // 3220 → 3245 (black-box round): the degraded clarify pool is ranked by
+    // keyword match (rankPoolByKeywords call) and a need_clarify that can no
+    // longer pause surfaces the model's reason; markInterruptedIfUnfinished
+    // lives in record-finish.ts, chat.service keeps a one-line delegate.
+    rules: { 'max-lines': ['error', { max: 3245 }] },
   },
   {
     files: ['src/datasource/datasource.service.ts'],
@@ -115,7 +119,10 @@ export default tseslint.config(
     // chat/schema-recall.ts. 1318 → 1322 (plan M7): getMSchema maps every
     // checked table once so buildMSchema can see the unstuffed prefix copies;
     // the family rule itself lives in datasource/table-families.ts.
-    rules: { 'max-lines': ['error', { max: 1322 }] },
+    // 1322 → 1333 (black-box round): create refuses a duplicate name within
+    // the workspace (count + 400) — the list and the chat picker render by
+    // name, so two rows with one name were indistinguishable.
+    rules: { 'max-lines': ['error', { max: 1333 }] },
   },
   {
     files: ['src/semantic/semantic.service.ts'],

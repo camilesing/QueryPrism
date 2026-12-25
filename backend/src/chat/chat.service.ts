@@ -35,7 +35,10 @@ import { DatasourceService } from '../datasource/datasource.service';
 import type { QueryResult } from '../datasource/db-connector/db-connector.interface';
 import { isNonRetryableSqlError } from '../datasource/sql-exec-error';
 import { NEWEST_RECORD, lastActivity } from './chat-activity';
-import { finishRecordWrites } from './record-finish';
+import {
+  finishRecordWrites,
+  markInterruptedIfUnfinished,
+} from './record-finish';
 import { AiQuestionService } from '../llm/ai-question.service';
 import {
   GeneratorService,
@@ -1610,13 +1613,11 @@ export class ChatService {
           opts?.skipClarify ||
           rounds >= cfg.clarifyMaxRounds
         ) {
-          // The model's own explanation ("表 X 不在当前 schema 中…") is the
-          // useful part for the user; the generic line alone read like a
-          // system fault. Bounded so a runaway answer cannot flood the card.
-          const reason =
-            typeof sqlResult.reason === 'string' && sqlResult.reason.trim()
-              ? sqlResult.reason.trim().slice(0, 300)
-              : null;
+          // The model's own explanation is the useful part for the user;
+          // bounded so a runaway answer cannot flood the card.
+          const reason = String(sqlResult.reason ?? '')
+            .trim()
+            .slice(0, 300);
           yield* this.fail(
             record.id,
             reason
@@ -3201,24 +3202,13 @@ export class ChatService {
     });
   }
 
-  private finishRecord(recordId: number, error: string | null) {
-    return finishRecordWrites(this.prisma, recordId, error);
+  /** Closes a record abandoned by its client (record-finish.ts). */
+  markInterruptedIfUnfinished(recordId: number) {
+    return markInterruptedIfUnfinished(this.prisma, recordId);
   }
 
-  /** Terminal state for a stream the client abandoned (stop button, closed
-   *  tab, dropped network): the SSE loop stops consuming the generator, the
-   *  pipeline's cleanup never reaches finishRecord, and the row used to sit
-   *  at finish:false forever (an empty card on reload). A record waiting on
-   *  the user (clarify pending) is a normal pause and is left alone. */
-  async markInterruptedIfUnfinished(recordId: number): Promise<void> {
-    const record = await this.prisma.chatRecord.findUnique({
-      where: { id: recordId },
-      select: { finish: true, clarifyStatus: true },
-    });
-    if (!record || record.finish || record.clarifyStatus === 'pending') {
-      return;
-    }
-    await this.finishRecord(recordId, tr('chat.record_stopped'));
+  private finishRecord(recordId: number, error: string | null) {
+    return finishRecordWrites(this.prisma, recordId, error);
   }
 
   private async maintainChatLimit(oid: number, origin: number): Promise<void> {

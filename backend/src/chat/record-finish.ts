@@ -113,3 +113,22 @@ export class InterruptedRecordRecovery implements OnApplicationBootstrap {
     );
   }
 }
+
+/** Terminal state for a stream the client abandoned (stop button, closed
+ *  tab, dropped network): the SSE loop stops consuming the generator, the
+ *  pipeline's cleanup never reaches finishRecord, and the row used to sit
+ *  at finish:false forever (an empty card on reload). A record waiting on
+ *  the user (clarify pending) is a normal pause and is left alone. */
+export async function markInterruptedIfUnfinished(
+  prisma: PrismaService,
+  recordId: number,
+): Promise<void> {
+  const record = await prisma.chatRecord.findUnique({
+    where: { id: recordId },
+    select: { finish: true, clarifyStatus: true },
+  });
+  if (!record || record.finish || record.clarifyStatus === 'pending') {
+    return;
+  }
+  await finishRecordWrites(prisma, recordId, tr('chat.record_stopped'));
+}
