@@ -120,8 +120,31 @@ export function stripOuterLimit(sql: string, engine = ''): string {
 
 /** Append `LIMIT n` to the outermost statement unless it already limits rows.
  *  `engine` is the datasource type (pg/mysql/sqlite) for the dialect parse. */
+/** The numeric argument of a statement's OUTERMOST `LIMIT n` (the AST
+ *  node — never an inner subquery's), or null when there is none or the
+ *  parser could not read it. */
+function topLevelLimitValue(sql: string, engine: string): number | null {
+  const node = topLevelLimit(sql, engine);
+  const value = node?.value;
+  if (!Array.isArray(value) || value.length === 0) return null;
+  const first = value[0] as { value?: unknown } | number;
+  const raw = typeof first === 'object' && first !== null ? first.value : first;
+  const n = typeof raw === 'string' ? Number(raw) : raw;
+  return typeof n === 'number' && Number.isFinite(n) ? n : null;
+}
+
 export function appendLimit(sql: string, limit: number, engine = ''): string {
   const stripped = stripTrailingSemicolon(sql);
-  if (hasTopLevelLimit(stripped, engine)) return stripped;
-  return `${stripped} LIMIT ${limit}`;
+  if (!hasTopLevelLimit(stripped, engine)) return `${stripped} LIMIT ${limit}`;
+  // An outer LIMIT is only honoured when it is at least as strict as the
+  // cap: the pipeline always appends its own `LIMIT 1000`, so a quota of 50
+  // used to be reported as `truncated` while 1000 rows were stored.
+  const outer = topLevelLimitValue(stripped, engine);
+  if (outer !== null && outer > limit && /\bLIMIT\s+\d+(\s+OFFSET\s+\d+)?\s*$/i.test(stripped)) {
+    return stripped.replace(
+      /\bLIMIT\s+\d+(\s+OFFSET\s+\d+)?\s*$/i,
+      (_m, offset: string | undefined) => `LIMIT ${limit}${offset ?? ''}`,
+    );
+  }
+  return stripped;
 }
