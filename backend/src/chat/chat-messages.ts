@@ -57,6 +57,8 @@ export interface ChatMessages {
   clarifyTablesInvalid: string;
   clarifyTooManyTables: (max: number) => string;
   sqlSchemaInsufficient: string;
+  /** The generic line with the model's own reason in front of it. */
+  sqlSchemaInsufficientReason: (reason: string) => string;
   quotaExceeded: (limit: number) => string;
   /** SQL-vs-declared-intent checks (chat/sql-intent-verify.ts). */
   intentTopN: (want: number, got: number | null) => string;
@@ -110,6 +112,8 @@ const ZH_CN: ChatMessages = {
   clarifyTablesInvalid: '所选表不在澄清候选列表中',
   clarifyTooManyTables: (max) => `最多只能选择 ${max} 张表`,
   sqlSchemaInsufficient: '当前选定的表不足以回答该问题，请调整所选表后重试',
+  sqlSchemaInsufficientReason: (reason) =>
+    `${reason}\n请调整所选表后重试。`,
   quotaExceeded: (limit) =>
     `今日 LLM 交互字数预算（${limit} 字）已用完，请明天再试或联系管理员调整`,
   intentTopN: (want, got) =>
@@ -173,6 +177,8 @@ const EN: ChatMessages = {
   clarifyTooManyTables: (max) => `Pick at most ${max} tables`,
   sqlSchemaInsufficient:
     'The selected tables cannot answer this question; adjust the selection and retry',
+  sqlSchemaInsufficientReason: (reason) =>
+    `${reason}\nAdjust the selected tables and retry.`,
   quotaExceeded: (limit) =>
     `Daily LLM interaction character budget (${limit}) exhausted — try again tomorrow or ask an admin to raise it`,
   intentTopN: (want, got) =>

@@ -1603,7 +1603,19 @@ export class ChatService {
           opts?.skipClarify ||
           rounds >= cfg.clarifyMaxRounds
         ) {
-          yield* this.fail(record.id, msgs.sqlSchemaInsufficient);
+          // The model's own explanation ("表 X 不在当前 schema 中…") is the
+          // useful part for the user; the generic line alone read like a
+          // system fault. Bounded so a runaway answer cannot flood the card.
+          const reason =
+            typeof sqlResult.reason === 'string' && sqlResult.reason.trim()
+              ? sqlResult.reason.trim().slice(0, 300)
+              : null;
+          yield* this.fail(
+            record.id,
+            reason
+              ? msgs.sqlSchemaInsufficientReason(reason)
+              : msgs.sqlSchemaInsufficient,
+          );
           return;
         }
         const answerOptions = await this.clarifyOptionsWithMeanings(

@@ -864,7 +864,7 @@ describe('ChatService runCore deep arms (sql result shapes / clarify budget / me
     );
 
     expect(events.find((e) => e.type === 'error')!.data.content).toBe(
-      '当前选定的表不足以回答该问题，请调整所选表后重试',
+      '还差订单表\n请调整所选表后重试。',
     );
     expect(types(events)).not.toContain('clarify');
     // The LLM call itself succeeded — endLog (clean), not triggerLogError.
