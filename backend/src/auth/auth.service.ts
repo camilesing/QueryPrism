@@ -61,9 +61,12 @@ export class AuthService {
     const user = await this.prisma.user.findUnique({
       where: { account: username },
     });
+    // One message for an unknown account, a disabled account and a wrong
+    // password: the login form is public, and naming the missing account
+    // let anyone enumerate valid usernames.
     if (!user || user.status !== 1) {
       // Phase 10: status is Int (1=active, 0=disabled).
-      throw new UnauthorizedException(tr('auth.account_missing_or_disabled'));
+      throw new UnauthorizedException(tr('auth.wrong_credentials'));
     }
     const ok = await bcrypt.compare(password, user.password);
     if (!ok) {

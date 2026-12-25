@@ -239,15 +239,16 @@ describe('AuthService login failures + remaining helpers', () => {
 
   it('rejects an unknown account', async () => {
     prisma.user.findUnique.mockResolvedValue(null);
+    // Same message as a wrong password: no account enumeration.
     await expect(service.login('ghost', 'x')).rejects.toThrow(
-      'auth.account_missing_or_disabled',
+      'auth.wrong_credentials',
     );
   });
 
   it('rejects a disabled user (status=0)', async () => {
     prisma.user.findUnique.mockResolvedValue({ ...baseUser, status: 0 });
     await expect(service.login('demo', 'Ir0nM@nPwd')).rejects.toThrow(
-      'auth.account_missing_or_disabled',
+      'auth.wrong_credentials',
     );
   });
 
