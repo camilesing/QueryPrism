@@ -112,8 +112,7 @@ const ZH_CN: ChatMessages = {
   clarifyTablesInvalid: '所选表不在澄清候选列表中',
   clarifyTooManyTables: (max) => `最多只能选择 ${max} 张表`,
   sqlSchemaInsufficient: '当前选定的表不足以回答该问题，请调整所选表后重试',
-  sqlSchemaInsufficientReason: (reason) =>
-    `${reason}\n请调整所选表后重试。`,
+  sqlSchemaInsufficientReason: (reason) => `${reason}\n请调整所选表后重试。`,
   quotaExceeded: (limit) =>
     `今日 LLM 交互字数预算（${limit} 字）已用完，请明天再试或联系管理员调整`,
   intentTopN: (want, got) =>

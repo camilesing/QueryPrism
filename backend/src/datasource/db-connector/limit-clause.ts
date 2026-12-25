@@ -146,7 +146,11 @@ export function appendLimit(sql: string, limit: number, engine = ''): string {
   // cap: the pipeline always appends its own `LIMIT 1000`, so a quota of 50
   // used to be reported as `truncated` while 1000 rows were stored.
   const outer = topLevelLimitValue(stripped, engine);
-  if (outer !== null && outer > limit && /\bLIMIT\s+\d+(\s+OFFSET\s+\d+)?\s*$/i.test(stripped)) {
+  if (
+    outer !== null &&
+    outer > limit &&
+    /\bLIMIT\s+\d+(\s+OFFSET\s+\d+)?\s*$/i.test(stripped)
+  ) {
     return stripped.replace(
       /\bLIMIT\s+\d+(\s+OFFSET\s+\d+)?\s*$/i,
       (_m, offset: string | undefined) => `LIMIT ${limit}${offset ?? ''}`,

@@ -1,8 +1,4 @@
-import {
-  CanActivate,
-  ExecutionContext,
-  Injectable,
-} from '@nestjs/common';
+import { CanActivate, ExecutionContext, Injectable } from '@nestjs/common';
 import type { Request } from 'express';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
 import { AssistantTokenGuard } from '../auth/assistant-token.guard';
@@ -24,7 +20,9 @@ export class ChatAuthGuard implements CanActivate {
   canActivate(context: ExecutionContext): Promise<boolean> | boolean {
     const req = context
       .switchToHttp()
-      .getRequest<Request & { headers?: Record<string, string | string[] | undefined> }>();
+      .getRequest<
+        Request & { headers?: Record<string, string | string[] | undefined> }
+      >();
     const header = req?.headers?.['x-queryprism-assistant-token'];
     const hasAssistantToken = Array.isArray(header)
       ? header.length > 0

@@ -376,7 +376,6 @@ describe('UserService.create', () => {
     ).toBe(true);
   });
 
-
   it('turns a duplicate account (P2002) into a 400', async () => {
     const { service, prisma } = makeUserService();
     prisma.workspace.count.mockResolvedValue(1);

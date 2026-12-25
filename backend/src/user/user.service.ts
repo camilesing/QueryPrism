@@ -213,38 +213,45 @@ export class UserService {
     // A password the admin did not type is the initial password (the form's
     // hint block and the forced-change flow both assume DEFAULT_PWD).
     const hashed = await bcrypt.hash(dto.password ?? DEFAULT_PWD, 10);
-    const created = await this.prisma.$transaction(async (tx) => {
-      const user = await tx.user.create({
-        data: {
-          account: dto.account,
-          password: hashed,
-          email: dto.email ?? null,
-          name: dto.name ?? dto.account,
-          oid: primaryOid,
-          status: dto.status ?? 1,
-          origin: 0,
-          language: dto.language ?? 'en',
-          ...(dto.system_variables !== undefined
-            ? { systemVariables: dto.system_variables as Prisma.InputJsonValue }
-            : {}),
-        },
-      });
-      const wsRows: Prisma.UserWsCreateManyInput[] = [...oidSet].map((oid) => ({
-        uid: user.id,
-        oid,
-      }));
-      await tx.userWs.createMany({ data: wsRows });
-      return user;
-    }).catch((e: unknown) => {
-      // Unique index on account: a duplicate is a client error, not the raw
-      // Prisma invocation dump that used to escape as a 500.
-      if ((e as { code?: string }).code === 'P2002') {
-        throw new BadRequestException(
-          tr('user.account_exists', { account: dto.account }),
+    const created = await this.prisma
+      .$transaction(async (tx) => {
+        const user = await tx.user.create({
+          data: {
+            account: dto.account,
+            password: hashed,
+            email: dto.email ?? null,
+            name: dto.name ?? dto.account,
+            oid: primaryOid,
+            status: dto.status ?? 1,
+            origin: 0,
+            language: dto.language ?? 'en',
+            ...(dto.system_variables !== undefined
+              ? {
+                  systemVariables:
+                    dto.system_variables as Prisma.InputJsonValue,
+                }
+              : {}),
+          },
+        });
+        const wsRows: Prisma.UserWsCreateManyInput[] = [...oidSet].map(
+          (oid) => ({
+            uid: user.id,
+            oid,
+          }),
         );
-      }
-      throw e;
-    });
+        await tx.userWs.createMany({ data: wsRows });
+        return user;
+      })
+      .catch((e: unknown) => {
+        // Unique index on account: a duplicate is a client error, not the raw
+        // Prisma invocation dump that used to escape as a 500.
+        if ((e as { code?: string }).code === 'P2002') {
+          throw new BadRequestException(
+            tr('user.account_exists', { account: dto.account }),
+          );
+        }
+        throw e;
+      });
     return this.findDetailed(created.id);
   }
 

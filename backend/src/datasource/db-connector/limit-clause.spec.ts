@@ -59,11 +59,19 @@ describe('limit-clause', () => {
         ['EXPLAIN SELECT a FROM t', 1000, 'EXPLAIN SELECT a FROM t'],
         // the pipeline appends LIMIT 1000; a quota of 50 clamps it
         ['SELECT a FROM t LIMIT 1000', 50, 'SELECT a FROM t LIMIT 50'],
-        ['SELECT a FROM t LIMIT 1000 OFFSET 5', 50, 'SELECT a FROM t LIMIT 50 OFFSET 5'],
+        [
+          'SELECT a FROM t LIMIT 1000 OFFSET 5',
+          50,
+          'SELECT a FROM t LIMIT 50 OFFSET 5',
+        ],
         // a stricter LIMIT is kept as is
         ['SELECT a FROM t LIMIT 10', 50, 'SELECT a FROM t LIMIT 10'],
         // an inner LIMIT is never clamped (only appended outside)
-        ['SELECT a FROM (SELECT a FROM t LIMIT 1000) x', 50, 'SELECT a FROM (SELECT a FROM t LIMIT 1000) x LIMIT 50'],
+        [
+          'SELECT a FROM (SELECT a FROM t LIMIT 1000) x',
+          50,
+          'SELECT a FROM (SELECT a FROM t LIMIT 1000) x LIMIT 50',
+        ],
         // an inner LIMIT does not suppress the outer append
         [
           'SELECT a FROM (SELECT a FROM t LIMIT 5) x',

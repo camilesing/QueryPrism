@@ -79,7 +79,7 @@ describe('SqliteConnector', () => {
       await expect(connector.close()).resolves.toBeUndefined();
     });
 
-it('reads the form-written `filename` key as the database path', async () => {
+    it('reads the form-written `filename` key as the database path', async () => {
       const file = `/tmp/qp-sqlite-filename-${process.pid}.db`;
       const seed = new Database(file);
       seed.exec('CREATE TABLE items (id INTEGER PRIMARY KEY)');
