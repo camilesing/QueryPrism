@@ -1173,11 +1173,11 @@ describe('UserService.importUsers', () => {
     );
   });
 
-  it('propagates the parser error for a corrupt buffer', async () => {
+  it('turns a corrupt buffer into a 400 instead of the parser error', async () => {
     const { service } = makeUserService();
-    await expect(service.importUsers(Buffer.from('not a zip'))).rejects.toThrow(
-      /central directory/i,
-    );
+    await expect(
+      service.importUsers(Buffer.from('not a zip')),
+    ).rejects.toBeInstanceOf(BadRequestException);
   });
 });
 

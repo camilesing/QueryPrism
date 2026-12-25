@@ -548,7 +548,14 @@ export class UserService {
   // (null when every row imported).
   async importUsers(file: Buffer): Promise<ImportResult> {
     const wb = new ExcelJS.Workbook();
-    await wb.xlsx.load(file as unknown as XlsxLoadInput);
+    try {
+      await wb.xlsx.load(file as unknown as XlsxLoadInput);
+    } catch {
+      // A truncated / zero-byte / non-zip upload: JSZIP's raw message
+      // ("End of data reached…", "Can't find end of central directory")
+      // used to escape as a 500.
+      throw new BadRequestException(tr('user.import_file_invalid'));
+    }
     const ws = wb.worksheets[0];
     if (!ws) {
       throw new BadRequestException(tr('user.no_worksheet'));
