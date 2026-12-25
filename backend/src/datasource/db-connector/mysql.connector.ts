@@ -12,6 +12,7 @@ import type {
   TableMeta,
 } from './db-connector.interface';
 import { appendLimit } from './limit-clause';
+import { connectTimeoutMs } from './connect-timeout';
 import { assertSingleStatement } from './single-statement';
 import { tr } from '../../common/i18n/translate';
 
@@ -33,6 +34,8 @@ export class MysqlConnector implements DbConnector {
       database: cfg.db,
       waitForConnections: true,
       connectionLimit: 10,
+      // ms — bound the TCP/handshake wait to the configured "连接超时(秒)".
+      connectTimeout: connectTimeoutMs(cfg),
       ...(cfg.ssl ? { ssl: {} } : {}),
     });
   }

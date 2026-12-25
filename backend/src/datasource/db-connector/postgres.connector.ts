@@ -11,6 +11,7 @@ import type {
   TableMeta,
 } from './db-connector.interface';
 import { appendLimit } from './limit-clause';
+import { connectTimeoutMs } from './connect-timeout';
 import { assertSingleStatement } from './single-statement';
 import { tr } from '../../common/i18n/translate';
 
@@ -40,6 +41,8 @@ export class PostgresConnector implements DbConnector {
       password: cfg.pwd,
       database: cfg.db,
       max: 10,
+      // Bound the TCP/handshake wait to the configured "连接超时(秒)".
+      connectionTimeoutMillis: connectTimeoutMs(cfg),
       // Tables are resolved through search_path for schema-scoped PG
       // datasources. Without this option an unqualified
       // `SELECT ... FROM table` ignored cfg.schema entirely.
