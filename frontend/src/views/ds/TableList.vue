@@ -314,6 +314,19 @@ const init = () => {
     fieldList.value = []
     datasourceApi.tableList(props.dsId).then((res) => {
       tableList.value = res
+      // The route carries a table name (/dsTable/:dsId/:dsName — the link
+      // from a chat answer's table chip): open that table instead of
+      // showing "no data, pick a table on the left".
+      const deepLinked = res.find(
+        (t: any) => t.table_name === decodeURIComponent(props.dsName),
+      )
+      if (
+        deepLinked &&
+        fieldList.value.length === 0 &&
+        !currentTable.value?.id
+      ) {
+        clickTable(deepLinked)
+      }
     })
   })
 }
