@@ -130,10 +130,12 @@ async function loadTables() {
   tableName.value = ''
   suggestions.value = []
   if (!selectedDs.value) return
+  // `tableList` returns the backend's snake_case shape (`toTableSnake`), not
+  // the camelCase `tableName` of the live `getTables` connector metadata.
   const list = (await datasourceApi.tableList(selectedDs.value)) as Array<{
-    tableName: string
+    table_name: string
   }>
-  tables.value = (list ?? []).map((table) => ({ table_name: table.tableName }))
+  tables.value = (list ?? []).map((table) => ({ table_name: table.table_name }))
 }
 
 onMounted(async () => {
