@@ -43,6 +43,7 @@ type ChatWithRels = Chat & {
 };
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
 import { AssistantTokenGuard } from '../auth/assistant-token.guard';
+import { ChatAuthGuard } from './chat-auth.guard';
 import { Public } from '../common/decorators/public.decorator';
 import { SystemLog } from '../audit/system-log.decorator';
 import { OperationModule, OperationType } from '../audit/operation.enum';
@@ -56,7 +57,9 @@ import {
 } from '../common/dtos';
 
 @Controller('chat')
-@UseGuards(JwtAuthGuard)
+// Assistant token (embedded page) OR user JWT — see ChatAuthGuard. Only
+// /chat/assistant/start is @Public() + explicitly AssistantTokenGuard'd.
+@UseGuards(ChatAuthGuard)
 export class ChatController {
   constructor(
     private readonly chatService: ChatService,
