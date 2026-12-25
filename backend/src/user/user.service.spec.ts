@@ -2,7 +2,7 @@
 // oid reset must never strand a user on workspace 0 (oid_list: [] without a
 // replacement oid previously wrote User.oid = 0 → JwtAuthGuard lockout).
 import { DEFAULT_PWD, UserService } from './user.service';
-import { NotFoundException } from '@nestjs/common';
+import { BadRequestException, NotFoundException } from '@nestjs/common';
 import { asPrisma, createPrismaMock } from '../testing/prisma-mock';
 import { ImportErrorFileService } from '../common/import-export/import-error-file.service';
 import * as bcrypt from 'bcryptjs';
@@ -374,6 +374,19 @@ describe('UserService.create', () => {
     expect(
       await bcrypt.compare(DEFAULT_PWD, createArgs.data.password as string),
     ).toBe(true);
+  });
+
+
+  it('turns a duplicate account (P2002) into a 400', async () => {
+    const { service, prisma } = makeUserService();
+    prisma.workspace.count.mockResolvedValue(1);
+    prisma.user.create.mockRejectedValueOnce(
+      Object.assign(new Error('Unique constraint failed'), { code: 'P2002' }),
+    );
+
+    await expect(
+      service.create({ account: 'zeus', password: 'Sup3r$ecret', oid: 1 }),
+    ).rejects.toBeInstanceOf(BadRequestException);
   });
 
   it('passes through every optional column when provided', async () => {

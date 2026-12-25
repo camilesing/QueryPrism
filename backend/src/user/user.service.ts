@@ -235,6 +235,15 @@ export class UserService {
       }));
       await tx.userWs.createMany({ data: wsRows });
       return user;
+    }).catch((e: unknown) => {
+      // Unique index on account: a duplicate is a client error, not the raw
+      // Prisma invocation dump that used to escape as a 500.
+      if ((e as { code?: string }).code === 'P2002') {
+        throw new BadRequestException(
+          tr('user.account_exists', { account: dto.account }),
+        );
+      }
+      throw e;
     });
     return this.findDetailed(created.id);
   }
