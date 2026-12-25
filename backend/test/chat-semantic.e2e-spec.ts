@@ -740,7 +740,10 @@ describe('Chat semantic rule 2 (e2e)', () => {
       expect(res.text).not.toContain('"type":"clarify"');
       const record = await prisma.chatRecord.findUnique({ where: { id: rid } });
       expect(record!.finish).toBe(true);
-      expect(record!.error).toContain('不足');
+      // The record carries the model's own reason plus the fixed hint —
+      // the generic line alone read like a system fault.
+      expect(record!.error).toContain('需要客户表 join');
+      expect(record!.error).toContain('请调整所选表后重试');
     } finally {
       await request(app.getHttpServer())
         .delete(`/api/v1/chat/${chatId}`)
