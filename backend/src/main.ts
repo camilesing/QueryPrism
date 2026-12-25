@@ -2,6 +2,8 @@ import { NestFactory } from '@nestjs/core';
 import { Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { NestExpressApplication } from '@nestjs/platform-express';
+import express from 'express';
+import type { NextFunction, Request, Response } from 'express';
 import { I18nService } from 'nestjs-i18n';
 import { AppModule } from './app.module';
 import { AssistantService } from './assistant/assistant.service';
@@ -48,6 +50,39 @@ async function bootstrap() {
 
   // Phase 9: frontend expects `/api/v1`.
   app.setGlobalPrefix('api/v1');
+
+  // JSON-RPC clients talk to `/api/v1/mcp`; a body that is not JSON must
+  // answer with the protocol's own parse error (-32700), not the body
+  // parser's text. This parser runs ahead of Nest's (registered at init),
+  // marks the body as read, and short-circuits the syntax error itself.
+  // Nest registers its global parsers at init only when no middleware named
+  // `jsonParser` is on the Express stack yet (isMiddlewareApplied): a bare
+  // express.json() here is called exactly that and silently disabled body
+  // parsing for every other route. The wrapper gives it another name.
+  const parseMcpJson = express.json({ limit: '1mb' });
+  const mcpJsonBody = (req: Request, res: Response, next: NextFunction) =>
+    parseMcpJson(req, res, next);
+  app.use(
+    '/api/v1/mcp',
+    mcpJsonBody,
+    // Error middleware (4 args): only reached when the parser above failed.
+    (
+      err: Error & { status?: number; type?: string },
+      _req: Request,
+      res: Response,
+      next: NextFunction,
+    ) => {
+      if (err.type === 'entity.parse.failed' || err.status === 400) {
+        res.status(400).json({
+          jsonrpc: '2.0',
+          id: null,
+          error: { code: -32700, message: 'Parse error' },
+        });
+        return;
+      }
+      next(err);
+    },
+  );
 
   // Note: ValidationPipe / TransformInterceptor / HttpExceptionFilter are
   // registered via APP_PIPE / APP_INTERCEPTOR / APP_FILTER in AppModule so
