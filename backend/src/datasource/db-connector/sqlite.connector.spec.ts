@@ -11,7 +11,7 @@ setI18n(null);
 // private `db` for the stmt.columns()===[] fallback, which a real SQLite
 // statement never produces (every SELECT/PRAGMA reports its columns).
 import Database from 'better-sqlite3';
-import { existsSync } from 'node:fs';
+import { existsSync, unlinkSync } from 'node:fs';
 import { SqliteConnector } from './sqlite.connector';
 import type { FieldMeta } from './db-connector.interface';
 
@@ -77,6 +77,22 @@ describe('SqliteConnector', () => {
       await expect(connector.getTables()).rejects.toThrow();
       // close() on a null db must not throw (optional-chaining arm)
       await expect(connector.close()).resolves.toBeUndefined();
+    });
+
+it('reads the form-written `filename` key as the database path', async () => {
+      const file = `/tmp/qp-sqlite-filename-${process.pid}.db`;
+      const seed = new Database(file);
+      seed.exec('CREATE TABLE items (id INTEGER PRIMARY KEY)');
+      seed.close();
+      const connector = new SqliteConnector({ filename: file });
+      openConnectors.push(connector);
+      await expect(connector.testConnection()).resolves.toMatchObject({
+        success: true,
+      });
+      await expect(connector.getTables()).resolves.toMatchObject([
+        { tableName: 'items' },
+      ]);
+      if (existsSync(file)) unlinkSync(file);
     });
 
     it('opens a file datasource read-only and never creates a missing file', async () => {

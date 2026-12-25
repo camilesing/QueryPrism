@@ -28,7 +28,14 @@ export class SqliteConnector implements DbConnector {
 
   constructor(cfg: ConnectionConfig) {
     try {
-      const path = cfg.db ?? ':memory:';
+      // `db` is the key the seed/demo configuration uses; the admin form
+      // (DatasourceForm.vue) writes `filename` for its single "file path"
+      // input. Reading only `db` opened :memory: for every form-created
+      // datasource — it "connected" fine and then had no tables at all.
+      // `filename` is typed as an open object on ConnectionConfig (the Excel
+      // sheet list shares the key); only a string names a file.
+      const filename = typeof cfg.filename === 'string' ? cfg.filename : '';
+      const path = cfg.db ?? (filename || ':memory:');
       // Every SQL path here is read-only, so open the file read-only and
       // refuse to create it: a workspace admin supplies the path, and a
       // read-write open used to create an empty DB (+ -wal/-shm) anywhere the

@@ -172,7 +172,9 @@ const initForm = (item: any, editTable: boolean = false) => {
       form.value.database = configuration.database
       form.value.extraJdbc = configuration.extraJdbc
       form.value.dbSchema = configuration.dbSchema
-      form.value.filename = configuration.filename
+      // The seed/demo row stores the path under `db`; the form writes
+      // `filename`. Read both so editing either keeps showing the path.
+      form.value.filename = configuration.filename ?? configuration.db
       form.value.sheets = configuration.sheets
       form.value.mode = configuration.mode
       form.value.timeout = configuration.timeout ? configuration.timeout : 30
