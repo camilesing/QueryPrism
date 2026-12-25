@@ -38,6 +38,8 @@ import { OperationModule, OperationType } from '../audit/operation.enum';
 import { CurrentUser } from '../common/decorators/current-user.decorator';
 import type { CurrentUserInfo } from '../common/context/request-context';
 import { SseWriter } from '../chat/sse-writer';
+import { parseStrictInt } from '../common/utils/parse-int';
+import { tr } from '../common/i18n/translate';
 import { AiModelService } from './ai-model.service';
 import {
   fromAiModelSnake,
@@ -194,9 +196,15 @@ export class AiModelController {
     @Body() body: StatusBody,
     @Res() res: Response,
   ): Promise<void> {
+    // A missing/non-numeric id used to reach Prisma as NaN and surface as a
+    // 500 with the invocation dump; it is a client error.
+    const id = parseStrictInt(body?.id);
+    if (id === null) {
+      throw new BadRequestException(tr('common.id_must_be_int'));
+    }
     let result: { success: boolean; message: string };
     try {
-      result = await this.aiModelService.testStatus(Number(body.id));
+      result = await this.aiModelService.testStatus(id);
     } catch (e) {
       const msg = e instanceof Error ? e.message : String(e);
       // The service's NotFoundException carries a localized message, so the
