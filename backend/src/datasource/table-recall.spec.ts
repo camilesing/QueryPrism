@@ -5,6 +5,7 @@ import {
   matchSuggestedTableIds,
   mentionSpans,
   needsClarify,
+  rankPoolByKeywords,
   rankTables,
   selectTables,
   type KeywordField,
@@ -509,5 +510,39 @@ describe('excludeUnlessMentioned (semantic-layer plan M2)', () => {
       },
     );
     expect(out2.map((t) => t.tableName)).toEqual(['orders']);
+  });
+});
+
+describe('rankPoolByKeywords', () => {
+  const pool = [
+    { tableName: 'dwd_114_lgst_cost', comment: '物流成本' },
+    {
+      tableName: 'dwd_holo_table_storage_top10_df',
+      comment: 'Hologres 热存储每日 Top10 快照',
+    },
+    { tableName: 'dwd_orders', comment: '订单' },
+  ];
+
+  it('puts the keyword-matching table first and keeps DB order for the rest', () => {
+    expect(
+      rankPoolByKeywords(pool, '热存储,Top10').map((t) => t.tableName),
+    ).toEqual([
+      'dwd_holo_table_storage_top10_df',
+      'dwd_114_lgst_cost',
+      'dwd_orders',
+    ]);
+  });
+
+  it('ignores one-character keywords and prefers the table matching more keywords', () => {
+    // 「表」 matches both comments; without the length filter they would tie.
+    expect(
+      rankPoolByKeywords(pool, '热存储,表').map((t) => t.tableName)[0],
+    ).toBe('dwd_holo_table_storage_top10_df');
+  });
+
+  it('returns a copy in input order without keywords', () => {
+    const out = rankPoolByKeywords(pool, '');
+    expect(out).toEqual(pool);
+    expect(out).not.toBe(pool);
   });
 });

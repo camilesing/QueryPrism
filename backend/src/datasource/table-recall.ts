@@ -211,6 +211,42 @@ export interface ClarifyGateOptions {
   maxRounds: number;
 }
 
+/** Order the clarify pool when recall degraded to "every checked table"
+ *  (no ranking survived): best keyword match first — table name/comment
+ *  against the extracted keywords — and DB order for everything the
+ *  keywords do not touch. A 43-table picker that starts with
+ *  `dwd_114_lgst_ch_cost_match_di` for a hot-storage question hid the one
+ *  table the user needed. Pure + stable (Array.prototype.sort is stable). */
+export function rankPoolByKeywords<
+  T extends { tableName: string; comment: string },
+>(pool: readonly T[], keywordsCsv: string): T[] {
+  // Single-character keywords (「表」, 「量」) sit in almost every comment and
+  // only produce ties; they carry no ranking signal.
+  const keywords = keywordsCsv
+    .split(',')
+    .map((k) => k.trim().toLowerCase())
+    .filter((k) => k.length >= 2);
+  if (keywords.length === 0) return [...pool];
+  // Sum of the per-keyword best match — NOT calcKeywordScore's
+  // best × coverage: a table matching two keywords must outrank one matching
+  // a single keyword, and the coverage factor made every 「…表」 comment tie
+  // with the real hit. Same weights as calcKeywordScore's table arm.
+  const score = (t: T) => {
+    const tn = t.tableName.toLowerCase();
+    const tc = (t.comment || '').toLowerCase();
+    const parts = new Set(tn.split(/[^a-z0-9\u4e00-\u9fff]+/).filter(Boolean));
+    let sum = 0;
+    for (const kw of keywords) {
+      if (kw === tn) sum += 1;
+      else if (tc && kw === tc) sum += 0.9;
+      else if (tc && tc.includes(kw)) sum += 0.7;
+      else if (parts.has(kw)) sum += 0.3;
+    }
+    return sum;
+  };
+  return [...pool].sort((a, b) => score(b) - score(a));
+}
+
 /** Should the pipeline pause and ask the user to narrow the tables? Rule 1 of
  *  the metadata-improvement plan: with no valid semantics (M1 has none, so
  *  this is always the branch) and >= tableThreshold candidate tables about to

@@ -149,6 +149,7 @@ import {
   explicitMentions,
   matchSuggestedTableIds,
   needsClarify,
+  rankPoolByKeywords,
 } from '../datasource/table-recall';
 import {
   normalizeTableRelation,
@@ -1135,16 +1136,22 @@ export class ChatService {
     /** The clarify-pool candidates in recall rank order (every checked table
      *  when recall degraded to "stuff everything"). */
     const clarifyPool = withoutUnmentionedJunctions(
-      (tableIds
-        ? tableIds
-            .map((id) => dsTables.tables.find((t) => t.id === id))
-            .filter((t): t is (typeof dsTables.tables)[number] => !!t)
-        : dsTables.tables.filter((t) => t.checked)
-      ).map((t) => ({
-        id: t.id,
-        tableName: t.tableName,
-        comment: t.customComment || t.tableComment || '',
-      })),
+      rankPoolByKeywords(
+        (tableIds
+          ? tableIds
+              .map((id) => dsTables.tables.find((t) => t.id === id))
+              .filter((t): t is (typeof dsTables.tables)[number] => !!t)
+          : dsTables.tables.filter((t) => t.checked)
+        ).map((t) => ({
+          id: t.id,
+          tableName: t.tableName,
+          comment: t.customComment || t.tableComment || '',
+        })),
+        // A ranked recall keeps its order (every candidate already matched);
+        // the degraded all-checked pool is re-ordered by keyword match so the
+        // picker leads with the table the question is about.
+        tableIds ? '' : (expandedKeywords ?? ''),
+      ),
       content,
       junctions,
     );
