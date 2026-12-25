@@ -326,10 +326,16 @@ const sendMessage = async () => {
     if (!currentRecord.error) {
       currentRecord.error = ''
     }
-    if (currentRecord.error.trim().length !== 0) {
-      currentRecord.error = currentRecord.error + '\n'
+    // A stop is the user's own action: say so instead of printing the
+    // fetch layer's AbortError as if the answer had failed.
+    if (stopFlag.value || (error as { name?: string })?.name === 'AbortError') {
+      currentRecord.error = t('chat.stopped_generation')
+    } else {
+      if (currentRecord.error.trim().length !== 0) {
+        currentRecord.error = currentRecord.error + '\n'
+      }
+      currentRecord.error = currentRecord.error + 'Error:' + error
     }
-    currentRecord.error = currentRecord.error + 'Error:' + error
     console.error('Error:', error)
     emits('error')
   } finally {

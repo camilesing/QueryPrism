@@ -424,7 +424,23 @@
             @keydown.ctrl.enter.exact.prevent="handleCtrlEnter"
           />
 
+          <!-- While an answer streams the same slot is a stop button: the
+               stream is aborted client-side and the backend marks the record
+               interrupted (it used to sit at finish:false forever). -->
           <el-button
+            v-if="isTyping"
+            circle
+            type="primary"
+            class="input-icon"
+            :title="t('chat.stop_generation')"
+            @click.stop="stop()"
+          >
+            <el-icon size="16">
+              <icon_close_outlined />
+            </el-icon>
+          </el-button>
+          <el-button
+            v-else
             circle
             type="primary"
             class="input-icon"
@@ -475,6 +491,7 @@ import icon_screen_outlined from '@/assets/svg/icon_screen_outlined.svg'
 import icon_start_outlined from '@/assets/svg/icon_start_outlined.svg'
 import logo_fold from '@/assets/svg/logo-custom_small.svg'
 import icon_send_filled from '@/assets/svg/icon_send_filled.svg'
+import icon_close_outlined from '@/assets/svg/icon_close_outlined.svg'
 import { useAssistantStore } from '@/stores/assistant'
 import { onClickOutside } from '@vueuse/core'
 import { useAppearanceStoreWithOut } from '@/stores/appearance'
