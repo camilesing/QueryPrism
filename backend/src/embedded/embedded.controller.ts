@@ -39,7 +39,10 @@ import { WsAdminGuard } from '../auth/ws-admin.guard';
 import { OperationModule, OperationType } from '../audit/operation.enum';
 import { SystemLog } from '../audit/system-log.decorator';
 import { AssistantService } from '../assistant/assistant.service';
-import type { EmbeddedMutateDto } from '../assistant/dto/assistant-mutate.dto';
+// A VALUE import (not `import type`): the DTO class must survive compilation
+// so the global ValidationPipe sees it as the handler's metatype — otherwise
+// the body is neither validated nor transformed and `name` is lost.
+import { EmbeddedMutateDto } from '../assistant/dto/assistant-mutate.dto';
 import { toEmbeddedSnake } from './embedded-snake-mapper';
 
 @Controller('system/embedded')

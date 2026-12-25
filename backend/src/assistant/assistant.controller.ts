@@ -54,7 +54,12 @@ import { OperationModule, OperationType } from '../audit/operation.enum';
 import { SystemLog } from '../audit/system-log.decorator';
 import { AssistantService } from './assistant.service';
 import { AssistantFileService } from './assistant-file.service';
-import type { AssistantMutateDto } from './dto/assistant-mutate.dto';
+// A VALUE import on purpose: `import type` erases the class at compile time,
+// the handler parameter's `design:type` degrades to Object and the global
+// ValidationPipe neither validates nor transforms the body — create then
+// reached Prisma with no `type` (500) and the stored name fell back to the
+// column default `anonymous`.
+import { AssistantMutateDto } from './dto/assistant-mutate.dto';
 import {
   toAdvancedApplicationSnake,
   toAssistantSnake,
