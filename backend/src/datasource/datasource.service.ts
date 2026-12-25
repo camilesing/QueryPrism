@@ -78,6 +78,17 @@ export class DatasourceService {
     if (normalizeDatasourceType(dto.type) === 'excel') {
       await this.assertExcelSheetsBindable(configuration);
     }
+    // One datasource per name within a workspace: the list and the chat
+    // datasource picker both render by name, so a second "reports" row made
+    // the two indistinguishable.
+    const duplicates = await this.prisma.datasource.count({
+      where: { oid: this.currentOid(), name: dto.name },
+    });
+    if (duplicates > 0) {
+      throw new BadRequestException(
+        tr('datasource.name_exists', { name: dto.name }),
+      );
+    }
     const row = await this.prisma.datasource.create({
       data: {
         oid: this.currentOid(),

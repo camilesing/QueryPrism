@@ -47,6 +47,21 @@ describe('DatasourceService — row lifecycle, configuration storage, connector 
 
   // ─── Phase 10 §95: configuration stored verbatim (frontend pre-encrypts) ──
   describe('create / update — configuration storage', () => {
+it('create refuses a duplicate name within the workspace (400)', async () => {
+      jest
+        .spyOn(prismaService.datasource, 'count')
+        .mockResolvedValue(1);
+      const createSpy = jest.spyOn(prismaService.datasource, 'create');
+      await expect(
+        service.create({
+          name: 'x',
+          description: null,
+          type: 'sqlite',
+          configuration: null,
+        }),
+      ).rejects.toBeInstanceOf(BadRequestException);
+      expect(createSpy).not.toHaveBeenCalled();
+    });
     it('create stores a STRING configuration as-is (frontend pre-encrypts)', async () => {
       const conf = encryptFrontendConfig({ db: '/tmp/any.db' });
       const createSpy = jest

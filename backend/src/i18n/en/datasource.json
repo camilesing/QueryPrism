@@ -53,5 +53,6 @@
     "suggest_reason_name_and_values": "The column name matches the table and the key holds its values",
     "suggest_reason_values_only": "The key holds the values, but the names do not match",
     "suggest_reason_self_reference": "Points at this table's own key"
-  }
+  },
+  "name_exists": "A datasource named \"{{name}}\" already exists"
 }
