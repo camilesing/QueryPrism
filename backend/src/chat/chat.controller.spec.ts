@@ -178,6 +178,7 @@ function mkService() {
     renameBrief: jest.fn(),
     remove: jest.fn(),
     runPipeline: jest.fn(),
+    markInterruptedIfUnfinished: jest.fn().mockResolvedValue(undefined),
     runRecommendQuestions: jest.fn(),
     runAnalysisByRid: jest.fn(),
     runPredictByRid: jest.fn(),
@@ -531,6 +532,9 @@ describe('ChatController', () => {
     expect(res.write).toHaveBeenCalledTimes(1);
     expect(res.write).toHaveBeenCalledWith('data:{"id":1,"type":"id"}\n\n');
     expect(res.end).toHaveBeenCalledTimes(1);
+    // the abandoned record is closed as interrupted
+    await new Promise((r) => setTimeout(r, 0));
+    expect(service.markInterruptedIfUnfinished).toHaveBeenCalledWith(1);
   });
 
   it('returns the abandoned generator on disconnect so its finally blocks run', async () => {

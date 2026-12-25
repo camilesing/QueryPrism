@@ -351,10 +351,17 @@ export class ChatController {
     // P2-3: heartbeat keeps idle proxies/load balancers from killing the
     // connection during long LLM calls; cleared exactly once in finally.
     const keepAlive = setInterval(() => sse.ping(), 15_000);
+    // The `id` frame names the record this stream writes; remembered so a
+    // client that goes away mid-stream can have it marked interrupted.
+    let recordId: number | null = null;
+    let completed = false;
     try {
       while (!next.done) {
         // Client disconnected — stop consuming the LLM stream.
         if (sse.isClosed) break;
+        if (next.value.type === 'id') {
+          recordId = (next.value.data as { id: number }).id;
+        }
         await sse.send(next.value.type, next.value.data);
         try {
           next = await gen.next();
@@ -362,9 +369,11 @@ export class ChatController {
           await sse.send('error', {
             content: e instanceof Error ? e.message : String(e),
           });
+          completed = true;
           break;
         }
       }
+      if (next.done) completed = true;
     } finally {
       clearInterval(keepAlive);
       sse.close();
@@ -376,6 +385,15 @@ export class ChatController {
         await gen.return?.(undefined);
       } catch {
         // its cleanup failed; the response is already closed
+      }
+      // A stream the client abandoned (stop button / closed tab) has no
+      // `finish` frame and no pipeline finishRecord: close the record as
+      // interrupted instead of leaving it finish:false forever. Fire and
+      // forget — the response is already closed.
+      if (!completed && recordId !== null && sse.isClosed) {
+        void this.chatService
+          .markInterruptedIfUnfinished(recordId)
+          .catch(() => undefined);
       }
     }
   }
