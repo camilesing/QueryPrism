@@ -63,7 +63,7 @@ Prefix `/api/v1`; semantics in `docs/implementation-notes.md` § API Design.
 
 ## Implementation Notes Index
 
-Per-feature detail: `docs/implementation-notes.md` (read before touching a feature) — SQL retry loop and pipeline gates · Table recall · Clarify gate · Prompt injection fencing · Prompt current time · Chart analysis consistency check · Semantic layer · Metric system + data standards · Retrieval strategy params · LLM provider routing · LLM character budgets + SQL result cache · Style themes · Chart style layer · Chart images · Agent Skills · Dashboard embed links · External metadata sync · Semantic regression suite · Join relation versions · Shared SystemVariable table · Chat streaming (SSE).
+Per-feature detail: `docs/implementation-notes.md` (read before touching a feature) — SQL retry loop and pipeline gates · Table recall · Clarify gate · Prompt injection fencing · Prompt current time · Chart analysis consistency check · Semantic layer · Metric system + data standards · Retrieval strategy params · LLM provider routing · LLM character budgets + SQL result cache · Style themes · Chart style layer · Chart images · Agent Skills · Dashboard embed links · External metadata sync · Semantic regression suite · Join relation versions · Shared SystemVariable table · Chat streaming (SSE) · Black-box hardening.
 
 ## Working Rules
 

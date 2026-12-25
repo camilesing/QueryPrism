@@ -173,3 +173,19 @@ Stored as JSON strings (query results, chart configs)
 ## g2-ssr
 
 Nest calls `G2_SSR_HOST` over HTTP; when unreachable the MCP `mcp_question` tool omits the image block and the backend keeps working
+
+
+## Black-box round hardening
+
+Observable behaviour changed by the 2026-12-25 black-box test round (227 cases), one commit per fix. Keys are the i18n keys returned to the client.
+
+- AI model: `DELETE /system/aimodel/:id` refuses the current default model (400 `ai_model.default_model_locked` — set another default first; deleting it used to leave the workspace with no usable LLM). `POST /system/aimodel/status` validates the id in the body (400 instead of a Prisma 500).
+- Assistant / embedded: the mutate DTOs are imported as values in `assistant.controller.ts` / `embedded.controller.ts` — an `import type` erased the class-validator metadata and every create answered 500 "Argument type is missing" (or stored the name `anonymous`).
+- Auth: `/login/access-token` answers one message (`auth.wrong_credentials`) for an unknown account, a disabled account and a wrong password, so the form no longer enumerates accounts. Every `/chat/*` route uses `ChatAuthGuard` (chat-auth.guard.ts): a request carrying `X-QUERYPRISM-ASSISTANT-TOKEN` goes through `AssistantTokenGuard`, anything else through `JwtAuthGuard` — an embedded assistant token can ask and read its records, not only start a chat (`/chat/assistant/start` stays JWT-only by design).
+- Users: the admin form may omit `password` (→ `DEFAULT_PWD`, the forced-change flow assumes it) and send `oid` 0 (→ the creator's first workspace); a duplicate account is 400 `user.account_exists`; an unreadable import workbook is 400 `user.import_file_invalid`.
+- Datasources: a duplicate name within the workspace is 400 `datasource.name_exists` (the list and the chat picker render by name). SQLite opens `configuration.db ?? configuration.filename` — the admin form writes `filename`. `appendLimit` (limit-clause.ts) clamps an outer `LIMIT n` above the row cap down to the cap, so `quota.max_rows` is honoured by the stored rows and not only by the `truncated` flag. The configured connect timeout is applied to the PG/MySQL pools (connect-timeout.ts) — an unreachable host used to hang a question for the OS TCP timeout. `execSql` keeps the auto-LIMIT off SHOW/EXPLAIN and answers 400 `datasource.sql_failed` on a rejected statement.
+- Chat records: `finishRecordWrites` (record-finish.ts) stores `duration` and the token totals — the UI renders the 执行详情 entry only when they are set. `markInterruptedIfUnfinished` (same file) closes a record the client abandoned — stop button, closed tab, dropped connection — as `stopped` (`chat.record_stopped`); it is called from the SSE loop's `finally` (chat.controller.ts `stream`) and by the startup sweep `InterruptedRecordRecovery` (`chat.record_interrupted`), and leaves a record waiting on a clarify alone. The input bar shows a stop button while an answer streams.
+- Clarify gate: a `need_clarify` that can no longer pause (`clarify.max_rounds` reached) shows the model's reason (`chat.sqlSchemaInsufficientReason`) instead of the generic line; the degraded all-checked candidate pool is ranked by keyword match (`rankPoolByKeywords`, table-recall.ts) so a table the question names leads the card.
+- Semantic: `POST /system/semantic/collect_enum/:datasource_id` requires a workspace admin (WsAdminGuard) — it scans the live connection.
+- MCP: a non-JSON body on `/api/v1/mcp` answers JSON-RPC `-32700` through the custom `mcpJsonBody` parser in main.ts. Keep that wrapper named distinctly from `jsonParser`: a body parser registered under Nest's own name makes Nest skip its global parsers for every route.
+- Frontend: the `/#/dsTable/:dsId/:dsName` deep link auto-opens the named table (TableList.vue) instead of showing 暂无数据.
