@@ -1,4 +1,5 @@
 {
   "not_found": "AI 模型 #{{id}} 不存在",
-  "name_exists": "已存在名为「{{name}}」的 AI 模型"
+  "name_exists": "已存在名为「{{name}}」的 AI 模型",
+  "default_model_locked": "不能删除当前默认模型，请先将其他模型设为默认"
 }

@@ -149,9 +149,15 @@ export class AiModelService {
     );
   }
 
-  /** 4. DELETE /system/aimodel/:id — delete (cascade drops mappings). */
+  /** 4. DELETE /system/aimodel/:id — delete (cascade drops mappings).
+   *  The current default model is refused: deleting it silently left the
+   *  workspace with no usable model (every later question failed with
+   *  "missing apiKey") — set another default first. */
   async remove(id: number): Promise<{ success: true }> {
-    await this.findOne(id);
+    const row = await this.findOne(id);
+    if (row.defaultModel) {
+      throw new BadRequestException(tr('ai-model.default_model_locked'));
+    }
     await this.prisma.aiModel.delete({ where: { id } });
     return { success: true };
   }

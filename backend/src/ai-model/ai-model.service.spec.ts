@@ -11,7 +11,7 @@
 //   - `supplier`/`modelType`/`protocol` are stored as String (Prisma columns)
 //     but the frontend sends NUMERIC enum ids. The service coerces
 //     `String(...)` on write so Prisma's strict String columns accept numbers.
-import { NotFoundException } from '@nestjs/common';
+import { BadRequestException, NotFoundException } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { Test } from '@nestjs/testing';
 import { encrypt } from '../common/utils/aes';
@@ -312,6 +312,16 @@ describe('AiModelService', () => {
       prisma.aiModel.delete.mockResolvedValue(mockRow());
       await service.remove(1);
       expect(prisma.aiModel.delete).toHaveBeenCalledWith({ where: { id: 1 } });
+    });
+
+    it('refuses to delete the current default model (400)', async () => {
+      prisma.aiModel.findUnique.mockResolvedValue(
+        mockRow({ defaultModel: true }),
+      );
+      await expect(service.remove(1)).rejects.toBeInstanceOf(
+        BadRequestException,
+      );
+      expect(prisma.aiModel.delete).not.toHaveBeenCalled();
     });
 
     it('throws 404 when not found', async () => {

@@ -1,4 +1,5 @@
 {
   "not_found": "AI model #{{id}} not found",
-  "name_exists": "An AI model named \"{{name}}\" already exists"
+  "name_exists": "An AI model named \"{{name}}\" already exists",
+  "default_model_locked": "The current default model cannot be deleted — set another model as default first"
 }
