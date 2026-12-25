@@ -220,6 +220,7 @@ function removeRows(target?: SemanticRow[]) {
 }
 
 const importInput = ref()
+const ossieInput = ref()
 
 function exportExcel() {
   request
@@ -245,6 +246,15 @@ function exportExcel() {
 
 function triggerImport() {
   importInput.value?.click()
+}
+
+/** Ossie YAML imports into the datasource filter — refuse before the picker opens. */
+function triggerOssieImport() {
+  if (!dsFilter.value) {
+    ElMessage.warning(t('semantic.import_ossie_need_ds'))
+    return
+  }
+  ossieInput.value?.click()
 }
 
 interface ImportOutcome {
@@ -472,7 +482,15 @@ function payloadSummary(row: SemanticChangeRequestRow): string {
         <input
           ref="importInput"
           type="file"
-          accept=".xlsx,.yaml,.yml"
+          accept=".xlsx"
+          style="display: none"
+          @change="onImportFile"
+        />
+        <el-button @click="triggerOssieImport">{{ t('semantic.import_ossie') }}</el-button>
+        <input
+          ref="ossieInput"
+          type="file"
+          accept=".yaml,.yml"
           style="display: none"
           @change="onImportFile"
         />
@@ -741,6 +759,8 @@ function payloadSummary(row: SemanticChangeRequestRow): string {
 
   .toolbar {
     display: flex;
+    // Two import buttons: wrap instead of squeezing the filters on a narrow window.
+    flex-wrap: wrap;
     flex: none;
     gap: 8px;
     margin-bottom: 12px;
