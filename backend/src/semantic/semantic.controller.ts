@@ -25,6 +25,7 @@ import {
 import { FileInterceptor } from '@nestjs/platform-express';
 import type { Response } from 'express';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
+import { WsAdminGuard } from '../auth/ws-admin.guard';
 import { SystemLog } from '../audit/system-log.decorator';
 import { OperationModule, OperationType } from '../audit/operation.enum';
 import {
@@ -215,7 +216,11 @@ export class SemanticController {
    *  enumValues on the rows the actor may edit directly. Rate-limited per
    *  datasource (semantic.enum_cooldown); the response reports per-field
    *  collected/skipped outcomes. */
+  /** Collecting enums scans table columns on the live connection — a
+   *  workspace-admin action like the rest of the write side. Without the
+   *  guard any member could trigger it (only the 60 s cooldown said no). */
   @Post('collect_enum/:datasource_id')
+  @UseGuards(WsAdminGuard)
   @HttpCode(200)
   @SystemLog({
     module: OperationModule.SEMANTIC,
