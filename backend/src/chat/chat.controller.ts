@@ -41,7 +41,6 @@ type ChatWithRels = Chat & {
   records?: ChatRecord[];
   datasource?: Datasource | null;
 };
-import { JwtAuthGuard } from '../auth/jwt-auth.guard';
 import { AssistantTokenGuard } from '../auth/assistant-token.guard';
 import { ChatAuthGuard } from './chat-auth.guard';
 import { Public } from '../common/decorators/public.decorator';
@@ -360,7 +359,7 @@ export class ChatController {
         // Client disconnected — stop consuming the LLM stream.
         if (sse.isClosed) break;
         if (next.value.type === 'id') {
-          recordId = (next.value.data as { id: number }).id;
+          recordId = next.value.data.id;
         }
         await sse.send(next.value.type, next.value.data);
         try {
