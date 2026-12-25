@@ -1112,6 +1112,8 @@
     "hide": "Hide"
   },
   "chat": {
+    "stop_generation": "Stop generating",
+    "stopped_generation": "Generation stopped",
     "type": "Chart Type",
     "chart_type": {
       "table": "Detail Table",

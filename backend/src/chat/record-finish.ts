@@ -16,9 +16,51 @@ export async function finishRecordWrites(
   recordId: number,
   error: string | null,
 ): Promise<void> {
+  // Summary columns for the answer's footer. The frontend gates its
+  // "执行详情" entry on `recordId && (duration || totalTokens)`, and both
+  // columns were never written, so the entry never rendered — the step
+  // list was only reachable through the raw log route. duration = wall
+  // clock since the record was created (seconds); totalTokens = the sum of
+  // every logged LLM call's totalTokens (local steps log none).
+  // Both reads are best-effort: a failure (or a test double without the
+  // method) must never keep the terminal state itself from being written.
+  let record: { createdAt?: Date | null } | null = null;
+  let logs: Array<{ tokenUsage: unknown }> = [];
+  try {
+    record = await prisma.chatRecord.findUnique({
+      where: { id: recordId },
+      select: { createdAt: true },
+    });
+  } catch {
+    record = null;
+  }
+  try {
+    logs = await prisma.chatLog.findMany({
+      where: { chatRecordId: recordId },
+      select: { tokenUsage: true },
+    });
+  } catch {
+    logs = [];
+  }
+  const totalTokens = logs.reduce((sum, row) => {
+    const usage = row?.tokenUsage as { totalTokens?: unknown } | null;
+    const n = typeof usage?.totalTokens === 'number' ? usage.totalTokens : 0;
+    return sum + (Number.isFinite(n) ? n : 0);
+  }, 0);
+  const summary = {
+    ...(record?.createdAt
+      ? {
+          duration: Math.max(
+            0,
+            Math.round((Date.now() - record.createdAt.getTime()) / 1000),
+          ),
+        }
+      : {}),
+    ...(totalTokens > 0 ? { totalTokens } : {}),
+  };
   const finish = prisma.chatRecord.update({
     where: { id: recordId },
-    data: { finish: true, error },
+    data: { finish: true, error, ...summary },
   });
   const writes =
     error === null

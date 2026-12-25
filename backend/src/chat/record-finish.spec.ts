@@ -6,9 +6,11 @@ import { InterruptedRecordRecovery } from './record-finish';
 
 function makeRecovery() {
   const prisma = createPrismaMock({
-    chatRecord: ['findMany', 'update'],
-    chatLog: ['updateMany'],
+    chatRecord: ['findMany', 'findUnique', 'update'],
+    chatLog: ['updateMany', 'findMany'],
   });
+  prisma.chatRecord.findUnique.mockResolvedValue(null);
+  prisma.chatLog.findMany.mockResolvedValue([]);
   return {
     prisma,
     recovery: new InterruptedRecordRecovery(asPrisma(prisma)),
@@ -66,5 +68,26 @@ describe('InterruptedRecordRecovery (onApplicationBootstrap)', () => {
         data: { error: true, endedAt: expect.any(Date) },
       });
     }
+  });
+
+  it('stores the wall-clock duration and the summed token usage on the record', async () => {
+    const { prisma, recovery } = makeRecovery();
+    prisma.chatRecord.findMany.mockResolvedValue([{ id: 4 }]);
+    prisma.chatRecord.findUnique.mockResolvedValue({
+      createdAt: new Date(Date.now() - 5000),
+    });
+    prisma.chatLog.findMany.mockResolvedValue([
+      { tokenUsage: { totalTokens: 300 } },
+      { tokenUsage: { totalTokens: 120 } },
+      { tokenUsage: null },
+    ]);
+
+    await recovery.onApplicationBootstrap();
+
+    const data = prisma.chatRecord.update.mock.calls[0][0].data;
+    expect(data.finish).toBe(true);
+    expect(data.totalTokens).toBe(420);
+    expect(data.duration).toBeGreaterThanOrEqual(4);
+    expect(data.duration).toBeLessThanOrEqual(6);
   });
 });
