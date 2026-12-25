@@ -16,6 +16,7 @@ import { PrismaService } from '../database/prisma.service';
 import { tr } from '../common/i18n/translate';
 import { ImportErrorFileService } from '../common/import-export/import-error-file.service';
 import { jsonValueToString } from '../common/utils/json-value';
+import { RequestContext } from '../common/context/request-context';
 import { PWD_REGEX, initialPwdDisabled } from '../auth/password-policy';
 import { ADMIN_UID } from '../auth/admin.guard';
 import { CreateUserDto } from './dto/create-user.dto';
@@ -182,18 +183,25 @@ export class UserService {
   // name column, oid_list drives multi-workspace UserWs rows. Returns the row
   // WITH userWorkspaces so the controller can map oid_list.
   async create(dto: CreateUserDto): Promise<UserWithWorkspaces> {
+    // Resolve the primary workspace: the admin form always sends oid 0 (its
+    // defaultForm), which used to 404 with "工作空间 #0 不存在" — fall back
+    // to the first picked oid_list entry, else the creator's own workspace.
+    const creatorOid = RequestContext.getUser()?.oid;
+    const picked = dto.oid_list?.find((oid) => oid > 0);
+    const primaryOid =
+      dto.oid && dto.oid > 0 ? dto.oid : (picked ?? creatorOid ?? 0);
     const workspace = await this.prisma.workspace.findFirst({
-      where: { id: dto.oid, archivedAt: null },
+      where: { id: primaryOid, archivedAt: null },
     });
     if (!workspace) {
       throw new NotFoundException(
-        tr('workspace.not_found_or_archived', { oid: dto.oid }),
+        tr('workspace.not_found_or_archived', { oid: primaryOid }),
       );
     }
     // Validate every oid_list entry resolves to a real ACTIVE workspace.
     const oids = dto.oid_list?.length ? dto.oid_list : [];
     const oidSet = new Set<number>(oids);
-    oidSet.add(dto.oid); // primary workspace always included
+    oidSet.add(primaryOid); // primary workspace always included
     if (oids.length) {
       const found = await this.prisma.workspace.count({
         where: { id: { in: oids }, archivedAt: null },
@@ -202,7 +210,9 @@ export class UserService {
         throw new NotFoundException(tr('user.some_ws_not_found_or_archived'));
       }
     }
-    const hashed = await bcrypt.hash(dto.password, 10);
+    // A password the admin did not type is the initial password (the form's
+    // hint block and the forced-change flow both assume DEFAULT_PWD).
+    const hashed = await bcrypt.hash(dto.password ?? DEFAULT_PWD, 10);
     const created = await this.prisma.$transaction(async (tx) => {
       const user = await tx.user.create({
         data: {
@@ -210,7 +220,7 @@ export class UserService {
           password: hashed,
           email: dto.email ?? null,
           name: dto.name ?? dto.account,
-          oid: dto.oid,
+          oid: primaryOid,
           status: dto.status ?? 1,
           origin: 0,
           language: dto.language ?? 'en',

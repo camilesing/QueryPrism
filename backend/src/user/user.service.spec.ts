@@ -1,7 +1,7 @@
 // UserService spec — the update() workspace-reconciliation path. Focus: the
 // oid reset must never strand a user on workspace 0 (oid_list: [] without a
 // replacement oid previously wrote User.oid = 0 → JwtAuthGuard lockout).
-import { UserService } from './user.service';
+import { DEFAULT_PWD, UserService } from './user.service';
 import { NotFoundException } from '@nestjs/common';
 import { asPrisma, createPrismaMock } from '../testing/prisma-mock';
 import { ImportErrorFileService } from '../common/import-export/import-error-file.service';
@@ -355,6 +355,25 @@ describe('UserService.create', () => {
         { uid: 7, oid: 3 },
       ]),
     );
+  });
+
+  it('creates without a password (initial password) and falls back from oid 0 to the picked workspace', async () => {
+    const { service, prisma } = makeUserService();
+    prisma.workspace.count.mockResolvedValue(1);
+    prisma.user.findUnique.mockResolvedValue({ id: 8, account: 'athena' });
+
+    await service.create({ account: 'athena', oid: 0, oid_list: [2] });
+
+    expect(prisma.workspace.findFirst).toHaveBeenCalledWith({
+      where: { id: 2, archivedAt: null },
+    });
+    const createArgs = prisma.user.create.mock.calls[0][0] as {
+      data: Record<string, unknown>;
+    };
+    expect(createArgs.data.oid).toBe(2);
+    expect(
+      await bcrypt.compare(DEFAULT_PWD, createArgs.data.password as string),
+    ).toBe(true);
   });
 
   it('passes through every optional column when provided', async () => {

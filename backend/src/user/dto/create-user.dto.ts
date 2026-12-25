@@ -4,13 +4,12 @@ import {
   IsIn,
   IsInt,
   IsNotEmpty,
-  IsNumber,
   IsOptional,
   IsString,
 } from 'class-validator';
 
-// The frontend (User.vue) sends {account, password, email, name, oid,
-// status, oid_list, system_variables}. status is Int (1/0 from el-switch);
+// The frontend (User.vue) sends {account, email, name, oid, status, oid_list,
+// system_variables} — no password (the initial password applies). status is Int (1/0 from el-switch);
 // origin is set by backend (0=local for self-created); name is the display
 // name (null → frontend fallback to account).
 export const USER_STATUS = [0, 1] as const;
@@ -20,9 +19,13 @@ export class CreateUserDto {
   @IsNotEmpty()
   account!: string;
 
+  // The admin form (User.vue addTerm) never sends a password — a new user
+  // starts from the default initial password (DEFAULT_PWD). Optional so that
+  // form creates the user instead of failing with 400.
+  @IsOptional()
   @IsString()
   @IsNotEmpty()
-  password!: string;
+  password?: string;
 
   @IsOptional()
   @IsEmail()
@@ -33,9 +36,12 @@ export class CreateUserDto {
   @IsNotEmpty()
   name?: string;
 
-  @IsNumber()
-  @IsNotEmpty()
-  oid!: number;
+  // The form sends 0 for "no workspace picked" (defaultForm.oid): the service
+  // then falls back to the first oid_list entry, else the creator's own
+  // workspace, so the user always lands in an existing one.
+  @IsOptional()
+  @IsInt()
+  oid?: number;
 
   @IsOptional()
   @IsArray()
