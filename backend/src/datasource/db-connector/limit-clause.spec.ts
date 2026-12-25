@@ -54,6 +54,9 @@ describe('limit-clause', () => {
         ['SELECT a FROM t ;\n', 500, 'SELECT a FROM t LIMIT 500'],
         // the outer query already limits: the SQL stays untouched
         ['SELECT a FROM t LIMIT 10', 500, 'SELECT a FROM t LIMIT 10'],
+        // metadata statements take no LIMIT (SHOW … LIMIT is a syntax error)
+        ['SHOW search_path', 1000, 'SHOW search_path'],
+        ['EXPLAIN SELECT a FROM t', 1000, 'EXPLAIN SELECT a FROM t'],
         // the pipeline appends LIMIT 1000; a quota of 50 clamps it
         ['SELECT a FROM t LIMIT 1000', 50, 'SELECT a FROM t LIMIT 50'],
         ['SELECT a FROM t LIMIT 1000 OFFSET 5', 50, 'SELECT a FROM t LIMIT 50 OFFSET 5'],

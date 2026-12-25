@@ -25,6 +25,7 @@
   "type_unsupported": "不支持的数据源类型: {{type}}",
   "database_url_invalid": "DATABASE_URL 配置无效",
   "query_only": "仅允许执行查询语句",
+  "sql_failed": "SQL 执行失败: {{msg}}",
   "col_table_name": "表名",
   "col_table_comment": "表备注",
   "col_field_name": "字段名",

@@ -133,8 +133,14 @@ function topLevelLimitValue(sql: string, engine: string): number | null {
   return typeof n === 'number' && Number.isFinite(n) ? n : null;
 }
 
+/** Statements that return a fixed metadata row set and take no LIMIT in
+ *  PostgreSQL/MySQL (SHOW search_path LIMIT 1000 is a syntax error). They
+ *  are read-only-allowed by the connectors, so they reach appendLimit. */
+const NO_LIMIT_STATEMENT_RE = /^\s*(SHOW|EXPLAIN|DESC|DESCRIBE|PRAGMA)\b/i;
+
 export function appendLimit(sql: string, limit: number, engine = ''): string {
   const stripped = stripTrailingSemicolon(sql);
+  if (NO_LIMIT_STATEMENT_RE.test(stripped)) return stripped;
   if (!hasTopLevelLimit(stripped, engine)) return `${stripped} LIMIT ${limit}`;
   // An outer LIMIT is only honoured when it is at least as strict as the
   // cap: the pipeline always appends its own `LIMIT 1000`, so a quota of 50

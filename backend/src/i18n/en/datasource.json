@@ -25,6 +25,7 @@
   "type_unsupported": "Unsupported datasource type: {{type}}",
   "database_url_invalid": "Invalid DATABASE_URL configuration",
   "query_only": "Only query statements are allowed",
+  "sql_failed": "SQL execution failed: {{msg}}",
   "col_table_name": "Table name",
   "col_table_comment": "Table comment",
   "col_field_name": "Field name",

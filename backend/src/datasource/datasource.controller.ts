@@ -18,6 +18,7 @@
 // metatypes only, so a plain interface body used to reach the services raw.
 import {
   BadRequestException,
+  HttpException,
   Body,
   Controller,
   Get,
@@ -315,8 +316,21 @@ export class DatasourceController {
   @Post('execSql/:id')
   @HttpCode(200)
   @UseGuards(WsAdminGuard)
-  execSql(@Param('id') id: string, @Body() dto: ExecSqlDto) {
-    return this.ds.execSql(+id, dto.sql, dto.limit);
+  async execSql(@Param('id') id: string, @Body() dto: ExecSqlDto) {
+    try {
+      return await this.ds.execSql(+id, dto.sql, dto.limit);
+    } catch (e) {
+      // A driver rejection (syntax error, unknown column, unreachable
+      // server) is the caller's SQL/config problem: a plain 400 carrying the
+      // driver message, not a 500 with the stack. HttpExceptions (safety
+      // gate, 404) keep their own status.
+      if (e instanceof HttpException) throw e;
+      throw new BadRequestException(
+        tr('datasource.sql_failed', {
+          msg: e instanceof Error ? e.message : String(e),
+        }),
+      );
+    }
   }
 
   // ─── Excel upload/parse/import (local file datasource) ───────────────
