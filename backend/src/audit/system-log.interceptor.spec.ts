@@ -135,19 +135,11 @@ describe('SystemLogInterceptor request capture', () => {
     return record.mock.calls[0][0] as Record<string, unknown>;
   }
 
-  it('takes the FIRST x-forwarded-for entry (trimmed)', async () => {
+  it('ignores a client-supplied x-forwarded-for: req.ip is the socket address (SECX-05)', async () => {
+    // Express resolves req.ip from the proxy chain only under `trust proxy`
+    // (TRUST_PROXY); a client forging the header must not choose the audit IP
     const entry = await recordedFields({
       headers: { 'x-forwarded-for': '1.1.1.1 , 2.2.2.2' },
-      method: 'GET',
-      url: '/x',
-      ip: '10.0.0.1',
-    });
-    expect(entry.ipAddress).toBe('1.1.1.1');
-  });
-
-  it('ignores a non-string x-forwarded-for and falls back to req.ip', async () => {
-    const entry = await recordedFields({
-      headers: { 'x-forwarded-for': ['1.1.1.1', '2.2.2.2'] },
       method: 'GET',
       url: '/x',
       ip: '10.0.0.1',

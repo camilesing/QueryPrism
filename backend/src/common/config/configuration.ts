@@ -66,6 +66,10 @@ export function configuration() {
   return {
     port: parseInt(process.env.PORT ?? '3000', 10),
     nodeEnv: process.env.NODE_ENV ?? 'development',
+    // Express `trust proxy` setting (a hop count, or a comma list of
+    // IPs / subnets / `loopback` …). Empty = off: req.ip is the socket
+    // address and X-Forwarded-For is never trusted (the audit IP, SECX-05).
+    trustProxy: process.env.TRUST_PROXY ?? '',
     // The Vite dev origin is a development default only: main.ts excludes it
     // from the credentialed CORS list in production, and defaulting to it
     // here silently re-added it when FRONTEND_URL was unset.

@@ -48,6 +48,17 @@ async function bootstrap() {
     }),
   );
 
+  // Behind a reverse proxy set TRUST_PROXY so req.ip is the client the proxy
+  // reported; without it the socket address is recorded and a forged
+  // X-Forwarded-For changes nothing (the audit IP, SECX-05).
+  const trustProxy = config.get<string>('trustProxy');
+  if (trustProxy) {
+    app.set(
+      'trust proxy',
+      /^\d+$/.test(trustProxy) ? Number(trustProxy) : trustProxy,
+    );
+  }
+
   // Phase 9: frontend expects `/api/v1`.
   app.setGlobalPrefix('api/v1');
 

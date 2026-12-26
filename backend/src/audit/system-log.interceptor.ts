@@ -47,13 +47,11 @@ function captureRequest(req: Request): {
   requestMethod: string;
   requestPath: string;
 } {
-  const forwarded = req.headers['x-forwarded-for'];
-  const ip =
-    (typeof forwarded === 'string'
-      ? forwarded.split(',')[0]?.trim()
-      : undefined) ||
-    req.ip ||
-    null;
+  // req.ip is the socket address, or — only when `trust proxy` is set
+  // (TRUST_PROXY, main.ts) — the client address a trusted proxy reported.
+  // Reading X-Forwarded-For directly let any client forge the audit IP
+  // (SECX-05).
+  const ip = req.ip || null;
   const userAgent =
     (typeof req.headers['user-agent'] === 'string' &&
       req.headers['user-agent']) ||

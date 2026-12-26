@@ -128,6 +128,7 @@ describe('configuration', () => {
       expect(configWith({ DATABASE_URL: PG_URL })).toEqual({
         port: 3000,
         nodeEnv: 'development',
+        trustProxy: '',
         frontendUrl: 'http://localhost:5173',
         aes: { key: 'queryprism-aes-key-change-me-32b' },
         jwt: {
@@ -219,6 +220,7 @@ describe('configuration', () => {
       expect(cfg).toEqual({
         port: 4000,
         nodeEnv: 'production',
+        trustProxy: '',
         frontendUrl: 'https://qp.example.com',
         aes: { key: 'k' },
         jwt: { secret: 's', expiresIn: '60m', tokenKey: 'X-OTHER-TOKEN' },
