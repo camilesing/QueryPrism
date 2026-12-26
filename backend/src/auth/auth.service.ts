@@ -2,6 +2,8 @@
 // bcryptjs for password verification against the User.password hash.
 import {
   BadRequestException,
+  HttpException,
+  HttpStatus,
   Injectable,
   UnauthorizedException,
 } from '@nestjs/common';
@@ -11,6 +13,7 @@ import * as bcrypt from 'bcryptjs';
 import { PrismaService } from '../database/prisma.service';
 import { tr } from '../common/i18n/translate';
 import { PWD_REGEX, initialPwdDisabled } from './password-policy';
+import { PasswordAttemptLimiter } from '../common/utils/password-attempt-limiter';
 import { DEFAULT_PWD } from '../user/user.service';
 
 export interface SafeUser {
@@ -40,8 +43,22 @@ function toSafeUser(u: {
   };
 }
 
+/** Login lockout (SECX-05): 5 wrong passwords for one account inside
+ *  15 minutes lock it for 15 minutes; a success clears the count. In-memory
+ *  per process (the limiter's known limitation). Keyed by account only, so a
+ *  bot rotating addresses still hits the lock — at the usual price that an
+ *  attacker who knows an account can keep it locked; the window is short and
+ *  the message says when to retry. */
+export const LOGIN_LOCK = {
+  maxAttempts: 5,
+  windowMs: 15 * 60_000,
+  lockMs: 15 * 60_000,
+};
+
 @Injectable()
 export class AuthService {
+  private readonly loginLimiter = new PasswordAttemptLimiter(LOGIN_LOCK);
+
   constructor(
     private readonly prisma: PrismaService,
     private readonly jwtService: JwtService,
@@ -55,6 +72,31 @@ export class AuthService {
   // this. Keeping the service shape stable decouples internal callers from the
   // frontend contract.
   async login(
+    username: string,
+    password: string,
+  ): Promise<{ token: string; user: SafeUser; needChangePwd: boolean }> {
+    const key = (username ?? '').trim().toLowerCase();
+    if (this.loginLimiter.isLocked(key)) {
+      throw new HttpException(
+        tr('auth.too_many_attempts', {
+          minutes: Math.ceil(LOGIN_LOCK.lockMs / 60_000),
+        }),
+        HttpStatus.TOO_MANY_REQUESTS,
+      );
+    }
+    try {
+      const out = await this.loginUnchecked(username, password);
+      this.loginLimiter.reset(key);
+      return out;
+    } catch (e) {
+      if (e instanceof UnauthorizedException) {
+        this.loginLimiter.recordFailure(key);
+      }
+      throw e;
+    }
+  }
+
+  private async loginUnchecked(
     username: string,
     password: string,
   ): Promise<{ token: string; user: SafeUser; needChangePwd: boolean }> {

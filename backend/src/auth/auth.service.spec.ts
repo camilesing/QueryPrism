@@ -20,12 +20,16 @@ jest.mock('bcryptjs', () => ({
 }));
 
 import { Test } from '@nestjs/testing';
-import { BadRequestException, UnauthorizedException } from '@nestjs/common';
+import {
+  BadRequestException,
+  HttpException,
+  UnauthorizedException,
+} from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
 import { ConfigService } from '@nestjs/config';
 import { PrismaService } from '../database/prisma.service';
 import { createPrismaMock } from '../testing/prisma-mock';
-import { AuthService } from './auth.service';
+import { AuthService, LOGIN_LOCK } from './auth.service';
 import { DEFAULT_PWD } from '../user/user.service';
 
 // A complete-enough User row for the paths under test.
@@ -257,6 +261,46 @@ describe('AuthService login failures + remaining helpers', () => {
     await expect(service.login('demo', 'nope')).rejects.toThrow(
       'auth.wrong_credentials',
     );
+  });
+
+  it('locks an account after 5 wrong passwords, even for the right one (SECX-05)', async () => {
+    prisma.user.findUnique.mockResolvedValue({ ...baseUser });
+    prisma.systemVariable.findFirst.mockResolvedValue(null);
+    for (let i = 1; i < LOGIN_LOCK.maxAttempts; i++) {
+      await expect(service.login('demo', 'nope')).rejects.toThrow(
+        'auth.wrong_credentials',
+      );
+    }
+    // the 5th failure locks: the 401 is still the credential message
+    await expect(service.login('Demo', 'nope')).rejects.toThrow(
+      'auth.wrong_credentials',
+    );
+    // …and the lock answers 429 before any credential is checked
+    const locked = (await service
+      .login('demo', 'Ir0nM@nPwd')
+      .catch((e: unknown) => e)) as HttpException;
+    expect(locked).toBeInstanceOf(HttpException);
+    expect(locked.getStatus()).toBe(429);
+    expect(locked.message).toBe('auth.too_many_attempts');
+  });
+
+  it('a successful login clears the failure count', async () => {
+    prisma.user.findUnique.mockResolvedValue({ ...baseUser });
+    prisma.systemVariable.findFirst.mockResolvedValue(null);
+    for (let i = 1; i < LOGIN_LOCK.maxAttempts; i++) {
+      await expect(service.login('demo', 'nope')).rejects.toThrow(
+        'auth.wrong_credentials',
+      );
+    }
+    await expect(service.login('demo', 'Ir0nM@nPwd')).resolves.toMatchObject({
+      needChangePwd: false,
+    });
+    // the count restarted: 4 more failures still answer the credential error
+    for (let i = 1; i < LOGIN_LOCK.maxAttempts; i++) {
+      await expect(service.login('demo', 'nope')).rejects.toThrow(
+        'auth.wrong_credentials',
+      );
+    }
   });
 
   it('rejects a non-admin user without a workspace membership', async () => {

@@ -10,9 +10,12 @@ import { App } from 'supertest/types';
 import {
   TOKEN_HEADER,
   bootstrapApp,
+  login,
   type ApiEnvelope,
 } from './helpers/e2e-app';
+import { createTestUser } from './helpers/factories';
 import { SEED } from './helpers/seed';
+import { PrismaService } from '../src/database/prisma.service';
 
 interface LoginData {
   access_token: string;
@@ -66,6 +69,31 @@ describe('Auth flow (e2e)', () => {
     expect(res.status).toBe(401);
     // Phase 9 (§60): error bodies are plain strings.
     expect(res.text.length).toBeGreaterThan(0); // batch7: was a tautological typeof check
+  });
+
+  it('locks an account after 5 wrong passwords: the 6th attempt is 429, right password included (SECX-05)', async () => {
+    // a throwaway account — the lock lives for the process, the seeded admin
+    // must stay usable for the rest of this spec
+    const token = await login(app);
+    const member = await createTestUser(app, token, { login: false });
+    const attempt = (password: string) =>
+      request(app.getHttpServer())
+        .post('/api/v1/login/access-token')
+        .type('form')
+        .send({ username: member.account, password });
+    try {
+      for (let i = 0; i < 5; i++) {
+        expect((await attempt('not-the-password')).status).toBe(401);
+      }
+      // the 5th failure locked the account: the right password is 429 too
+      expect((await attempt(member.password)).status).toBe(429);
+      // the admin, never failed, is untouched
+      expect((await login(app)).length).toBeGreaterThan(0);
+    } finally {
+      await app
+        .get(PrismaService)
+        .user.deleteMany({ where: { id: member.uid } });
+    }
   });
 
   it('rejects malformed login payloads (validation)', async () => {
