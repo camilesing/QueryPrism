@@ -64,6 +64,10 @@ describe('answer-consistency · number extraction', () => {
     expect(pickHeadline(extractNumbers(''))).toBeUndefined();
   });
 
+  it('a null text extracts nothing', () => {
+    expect(extractNumbers(null as never)).toEqual([]);
+  });
+
   it('picks the largest magnitude as headline, first on ties', () => {
     const h = pickHeadline(
       extractNumbers('共 3 家门店，总额 9876 元，占比 12%'),
@@ -110,6 +114,34 @@ describe('answer-consistency · comparable pool', () => {
     expect(pool.sums).toEqual([]);
     expect(pool.cells).toEqual([1200, 350]);
     expect(pool.truncated).toBe(true);
+  });
+
+  it('numericCell refuses non-finite numbers and digit runs beyond the range', () => {
+    expect(numericCell(NaN)).toBeNull();
+    expect(numericCell(Infinity)).toBeNull();
+    // matches the numeric pattern but overflows Number
+    expect(numericCell('9'.repeat(400))).toBeNull();
+    expect(numericCell(12n)).toBe(12);
+  });
+
+  it('collectComparables tolerates missing/empty samples and ragged rows', () => {
+    expect(collectComparables(null, false)).toEqual({
+      cells: [],
+      sums: [],
+      truncated: false,
+    });
+    expect(collectComparables([], true)).toEqual({
+      cells: [],
+      sums: [],
+      truncated: true,
+    });
+    // a non-array row and blank cells take no part in cells or sums
+    expect(
+      collectComparables(
+        [[1, '2'], 'not a row', [undefined, '']] as never,
+        false,
+      ),
+    ).toEqual({ cells: [1, 2], sums: [1, 2], truncated: false });
   });
 
   it('withinTolerance is relative to the larger magnitude, 0.1% by default', () => {

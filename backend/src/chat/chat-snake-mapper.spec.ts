@@ -495,3 +495,51 @@ describe('log mapper null-coalescing arms (coverage tail)', () => {
     expect(out.total_tokens).toBeNull();
   });
 });
+
+describe('log detail guards: rejected-SQL gate + consistency report (coverage tail)', () => {
+  it('a { gate_id, error } detail surfaces gate_id / gate_error', () => {
+    const out = toChatLogHistoryItemSnake(
+      makeLog({ detail: { gate_id: 'SQL_SAFETY', error: 'blocked' } }),
+    );
+    expect(out.gate_id).toBe('SQL_SAFETY');
+    expect(out.gate_error).toBe('blocked');
+    expect(out.consistency).toBeNull();
+  });
+
+  it('a non-string error degrades to an empty gate_error', () => {
+    const out = toChatLogHistoryItemSnake(
+      makeLog({ detail: { gate_id: 'SQL_SAFETY', error: 42 } }),
+    );
+    expect(out.gate_id).toBe('SQL_SAFETY');
+    expect(out.gate_error).toBe('');
+  });
+
+  it.each([
+    ['a string', 'x'],
+    ['a number', 42],
+    ['an array', [{ gate_id: 'g' }]],
+    ['an object without a string gate_id', { gate_id: 7 }],
+  ])('a %s detail yields null gate fields', (_label, detail) => {
+    const out = toChatLogHistoryItemSnake(makeLog({ detail }));
+    expect(out.gate_id).toBeNull();
+    expect(out.gate_error).toBeNull();
+    expect(out.consistency).toBeNull();
+  });
+
+  it('a version-1 consistency report is passed through next to the gate', () => {
+    const report = { version: 1, verdict: 'consistent', issues: [] };
+    const out = toChatLogHistoryItemSnake(
+      makeLog({ detail: { consistency: report } }),
+    );
+    expect(out.consistency).toEqual(report);
+  });
+
+  it.each([
+    ['a non-object consistency', { consistency: 'fine' }],
+    ['a non-version-1 report', { consistency: { version: 2, verdict: 'x' } }],
+    ['a null consistency', { consistency: null }],
+  ])('%s reads as no report', (_label, detail) => {
+    const out = toChatLogHistoryItemSnake(makeLog({ detail }));
+    expect(out.consistency).toBeNull();
+  });
+});

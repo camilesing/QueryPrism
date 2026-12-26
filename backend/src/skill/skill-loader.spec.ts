@@ -240,4 +240,114 @@ describe('buildSkillStyleBrief', () => {
     // The 80-line token file was cut well before its end.
     expect(brief).not.toContain('shade 79');
   });
+
+  it('orders token files (token-named, then size, then path), skips empty/tiny ones and fences embedded ```', () => {
+    makeSkill('tokens/skill', { tokens: true });
+    // A second-tier token file (not token-named) lands after every
+    // token-named one; same-rank same-size files fall back to path order.
+    file('tokens/skill/theme.json', '{"ink":"#000000001"}');
+    file('tokens/skill/palette-a.json', '{"ink":"#000000002"}');
+    file('tokens/skill/palette-b.json', '{"ink":"#000000003"}');
+    // An empty token file and one under the 20-char floor are skipped.
+    file('tokens/skill/tokens-empty.json', '');
+    file('tokens/skill/tokens-tiny.json', '{"a":1}');
+    // An embedded ``` in the sample wraps the fence in four ticks.
+    file(
+      'tokens/skill/tokens-fence.js',
+      'const sample = ```js\nconst token = "#1C1C1A"; // 20+ chars of sample\n```;',
+    );
+    const [skill] = scanSkillRoots([join(base, 'tokens')]).skills;
+    const brief = buildSkillStyleBrief(skill, skill.dir);
+    const at = (marker: string) => brief.indexOf(marker);
+    for (const marker of [
+      '### Design tokens: mono-tokens.js',
+      '### Design tokens: tokens-fence.js',
+      '### Design tokens: theme.json',
+      '### Design tokens: palette-a.json',
+      '### Design tokens: palette-b.json',
+    ]) {
+      expect(at(marker)).toBeGreaterThan(-1);
+    }
+    for (const named of ['mono-tokens.js', 'tokens-fence.js']) {
+      expect(at(`### Design tokens: ${named}`)).toBeLessThan(
+        at('### Design tokens: theme.json'),
+      );
+    }
+    expect(at('### Design tokens: palette-a.json')).toBeLessThan(
+      at('### Design tokens: palette-b.json'),
+    );
+    expect(brief).not.toContain('tokens-empty');
+    expect(brief).not.toContain('tokens-tiny');
+    expect(brief).toContain('````\nconst sample');
+  });
+
+  it('ranks style sections color → typography → general, skips a short one, and heads a skill without a description with the bare title', () => {
+    makeSkill('sections/skill', { plain: true });
+    file(
+      'sections/skill/SKILL.md',
+      [
+        '---',
+        'name: skill',
+        '---',
+        '',
+        '# Demo',
+        '',
+        '## Design principles',
+        '',
+        'Keep one visual idea per deliverable and let the data decide.',
+        '',
+        '## Motion',
+        '',
+        'Short.',
+        '',
+        '## Typography',
+        '',
+        'Set figures in a mono face with tabular numerals.',
+        '',
+        '## Color',
+        '',
+        'Luminance carries data; contrast 4.5:1.',
+      ].join('\n'),
+    );
+    const [skill] = scanSkillRoots([join(base, 'sections')]).skills;
+    const brief = buildSkillStyleBrief(skill, skill.dir);
+    const at = (marker: string) => brief.indexOf(marker);
+    expect(brief.startsWith('## Skill: skill\n\n### Color')).toBe(true);
+    expect(at('### Color')).toBeLessThan(at('### Typography'));
+    expect(at('### Typography')).toBeLessThan(at('### Design principles'));
+    expect(brief).not.toContain('Short.');
+  });
+
+  it('reference markdown: API/SDK docs and empty files are skipped; a tight budget stops the list', () => {
+    makeSkill('refs/skill', { tokens: true });
+    file(
+      'refs/skill/references/api/style-guide.md',
+      '# Style\n' + 'x'.repeat(100),
+    );
+    file('refs/skill/references/style-empty.md', '');
+    file(
+      'refs/skill/references/design-large.md',
+      '# Design\n' + 'lorem ipsum dolor sit amet '.repeat(120),
+    );
+    const [skill] = scanSkillRoots([join(base, 'refs')]).skills;
+    const brief = buildSkillStyleBrief(skill, skill.dir);
+    expect(brief).not.toContain('api/style-guide');
+    expect(brief).not.toContain('style-empty');
+    expect(brief).toContain('### Reference: references/design-large.md');
+    // The large reference is cut at the item cap (2000) and still does not
+    // fit a 1500-char brief → the reference loop stops at it.
+    const tight = buildSkillStyleBrief(skill, skill.dir, { maxChars: 1500 });
+    expect(tight).toContain('### Design tokens: mono-tokens.js');
+    expect(tight).toContain('### 六、颜色：一套色彩系统');
+    // the small data-driven reference still fits; the large one stops the loop
+    expect(tight).toContain('### Reference: references/data-driven-design.md');
+    expect(tight).not.toContain('### Reference: references/design-large.md');
+    // A non-finite or negative budget clamps every item to nothing: no
+    // token/section block survives the 20-char floor.
+    for (const maxChars of [NaN, -1]) {
+      const odd = buildSkillStyleBrief(skill, skill.dir, { maxChars });
+      expect(odd).not.toContain('### Design tokens');
+      expect(odd).not.toContain('### 六、颜色');
+    }
+  });
 });

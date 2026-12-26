@@ -508,6 +508,31 @@ describe('planRelationProbes', () => {
     expect(plan.map(pair)).toEqual(['orders.customer_id→customers.id']);
   });
 
+  it('a column of an unknown declared type reads its family off the sample', () => {
+    const five = (vals: unknown[]) => vals.map((v) => [v]);
+    const planWith = (fkValues: unknown[]) =>
+      planRelationProbes(
+        [customers, table('orders', [['customer_id', 'JSON']])],
+        [],
+        samplesOf([
+          ['customers', ['id'], five([1, 2, 3, 4, 5])],
+          ['orders', ['customer_id'], five(fkValues)],
+        ]),
+      );
+    // integer-looking values → integer family → pairs the integer key
+    expect(planWith([1, 2, 3, 4, 5]).map(pair)).toEqual([
+      'orders.customer_id→customers.id',
+    ]);
+    // boolean / date / free-text samples never hold an integer key
+    expect(planWith([true, false, true, false, true])).toEqual([]);
+    expect(
+      planWith(
+        [1, 2, 3, 4, 5].map((d) => new Date(`2026-01-0${d}T00:00:00.000Z`)),
+      ),
+    ).toEqual([]);
+    expect(planWith(['a', 'b', 'c', 'd', 'e'])).toEqual([]);
+  });
+
   it('fewer than 5 non-null sample values on a side leaves the pair to the probe', () => {
     const plan = planRelationProbes(
       [customers, orders],

@@ -6,7 +6,7 @@
 // xlsx blob through @Res. The service itself is covered by
 // datasource.service.spec — here it is a jest.fn() stub.
 import type { Response } from 'express';
-import { BadRequestException } from '@nestjs/common';
+import { BadRequestException, NotFoundException } from '@nestjs/common';
 import { DatasourceController } from './datasource.controller';
 import { DatasourceService } from './datasource.service';
 import { ExcelStoreService } from './excel-store.service';
@@ -383,6 +383,33 @@ describe('DatasourceController', () => {
     expect(ds.execSql).toHaveBeenCalledWith(7, 'SELECT 1', 10);
     await controller.execSql('7', { sql: 'SELECT 2' });
     expect(ds.execSql).toHaveBeenLastCalledWith(7, 'SELECT 2', undefined);
+  });
+
+  it('execSql rethrows an HttpException from the service untouched', async () => {
+    const notFound = new NotFoundException('no such datasource');
+    ds.execSql.mockRejectedValue(notFound);
+    await expect(controller.execSql('7', { sql: 'SELECT 1' })).rejects.toBe(
+      notFound,
+    );
+  });
+
+  it('execSql turns a driver rejection into a 400 carrying the message', async () => {
+    ds.execSql.mockRejectedValue(new Error('relation "t" does not exist'));
+    const err: unknown = await controller
+      .execSql('7', { sql: 'SELECT 1' })
+      .catch((e: unknown) => e);
+    expect(err).toBeInstanceOf(BadRequestException);
+    expect((err as BadRequestException).getStatus()).toBe(400);
+    expect((err as Error).message).toContain('relation "t" does not exist');
+  });
+
+  it('execSql stringifies a non-Error rejection', async () => {
+    ds.execSql.mockRejectedValue('connection refused');
+    const err: unknown = await controller
+      .execSql('7', { sql: 'SELECT 1' })
+      .catch((e: unknown) => e);
+    expect(err).toBeInstanceOf(BadRequestException);
+    expect((err as Error).message).toContain('connection refused');
   });
 
   // ─── Excel upload/parse/import ──────────────────────────────────────────

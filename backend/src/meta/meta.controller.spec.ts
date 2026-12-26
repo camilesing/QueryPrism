@@ -8,22 +8,26 @@ import { MetaController } from './meta.controller';
 import { SemanticImportService } from '../semantic/semantic-import.service';
 import { MetricImportService } from '../semantic/metric-import.service';
 import { RegressionService } from '../regression/regression.service';
+import { OssieImportService } from '../semantic/ossie-import.service';
 import { mockService, type ServiceMock } from '../testing/service-mock';
 
 describe('MetaController', () => {
   let importService: { importJson: jest.Mock };
   let metricImportService: ServiceMock<MetricImportService>;
   let regressionService: { startApiRun: jest.Mock };
+  let ossieImport: { importDocument: jest.Mock };
   let controller: MetaController;
 
   beforeEach(() => {
     importService = { importJson: jest.fn() };
     metricImportService = mockService(MetricImportService);
     regressionService = { startApiRun: jest.fn() };
+    ossieImport = { importDocument: jest.fn() };
     controller = new MetaController(
       importService as unknown as SemanticImportService,
       metricImportService,
       regressionService as unknown as RegressionService,
+      ossieImport as unknown as OssieImportService,
     );
   });
 
@@ -125,6 +129,108 @@ describe('MetaController', () => {
         controller.importStandards(new Array(5001).fill({}) as never),
       ).toThrow(BadRequestException);
       expect(metricImportService.importJsonStandards).not.toHaveBeenCalled();
+    });
+  });
+
+  // ─── Ossie bodies (semantic-layer plan M5) ──────────────────────────────
+
+  describe('Ossie bodies', () => {
+    const doc = { semantic_model: { tables: [{ name: 'orders' }] } };
+
+    it('format: ossie delegates to OssieImportService with the numeric datasource id and the part', async () => {
+      const out = { applied: 1, failed: [] };
+      ossieImport.importDocument.mockResolvedValue(out);
+      await expect(
+        controller.importSemantics({
+          format: 'ossie',
+          datasource_id: '5',
+          document: doc,
+        }),
+      ).resolves.toBe(out);
+      expect(ossieImport.importDocument).toHaveBeenCalledWith(
+        5,
+        doc,
+        'semantics',
+      );
+      expect(importService.importJson).not.toHaveBeenCalled();
+    });
+
+    it('importMetrics routes the same body with the metrics part', async () => {
+      ossieImport.importDocument.mockResolvedValue({});
+      await controller.importMetrics({
+        format: 'ossie',
+        datasource_id: 5,
+        document: doc,
+      });
+      expect(ossieImport.importDocument).toHaveBeenCalledWith(
+        5,
+        doc,
+        'metrics',
+      );
+      expect(metricImportService.importJsonMetrics).not.toHaveBeenCalled();
+    });
+
+    it('an Apache Ossie document is recognised by its semantic_model without format', async () => {
+      ossieImport.importDocument.mockResolvedValue({});
+      await controller.importSemantics({
+        datasource_id: 5,
+        document: doc,
+      });
+      expect(ossieImport.importDocument).toHaveBeenCalledWith(
+        5,
+        doc,
+        'semantics',
+      );
+    });
+
+    it('the document may be the body itself (no `document` key)', async () => {
+      ossieImport.importDocument.mockResolvedValue({});
+      const body = { ...doc, datasource_id: 5 };
+      await controller.importSemantics(body);
+      expect(ossieImport.importDocument).toHaveBeenCalledWith(
+        5,
+        body,
+        'semantics',
+      );
+    });
+
+    it('a non-object body is not an Ossie request and falls through to the 400', () => {
+      expect(() => controller.importSemantics('ossie')).toThrow(
+        BadRequestException,
+      );
+      expect(ossieImport.importDocument).not.toHaveBeenCalled();
+    });
+
+    it('a body that is neither format: ossie nor an Ossie document falls through', () => {
+      expect(() =>
+        controller.importSemantics({ datasource_id: 5, rows: [] }),
+      ).toThrow(BadRequestException);
+      expect(ossieImport.importDocument).not.toHaveBeenCalled();
+    });
+
+    it('format: ossie without a usable datasource_id is a 400', () => {
+      for (const body of [
+        { format: 'ossie' },
+        { format: 'ossie', datasource_id: 'abc' },
+        { format: 'ossie', datasource_id: 0 },
+        { format: 'ossie', datasource_id: -1 },
+      ]) {
+        expect(() => controller.importSemantics(body as never)).toThrow(
+          BadRequestException,
+        );
+      }
+      expect(ossieImport.importDocument).not.toHaveBeenCalled();
+    });
+
+    it('format: ossie with a non-document body is a 400', () => {
+      expect(() =>
+        controller.importSemantics({
+          format: 'ossie',
+          datasource_id: 5,
+          document: 'not a model',
+        }),
+      ).toThrow(BadRequestException);
+      expect(ossieImport.importDocument).not.toHaveBeenCalled();
     });
   });
 
