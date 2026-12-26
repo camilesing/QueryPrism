@@ -226,6 +226,10 @@ Tool schemas, the two-phase flow and every error message are documented in [`mcp
 DATABASE_URL="postgresql://queryprism:queryprism@localhost:5432/queryprism"
 FRONTEND_URL="http://localhost:5173"
 PORT=3000
+# Behind a reverse proxy: a hop count ("1") or a comma list of trusted proxies, so
+# req.ip (audit IP) is the client the proxy reported. Leave empty when reached
+# directly — X-Forwarded-For is then never trusted.
+TRUST_PROXY=""
 ```
 
 In production, `DATABASE_URL` is injected by the deployment platform. Before starting:

@@ -72,6 +72,7 @@ backend client degrades to `{ image: null }`.
 | `G2_SSR_PORT`     | `3001`                           | HTTP listen port.                        |
 | `G2_SSR_BASE_URL` | `http://localhost:${PORT}`       | Base used for the `url` field in /render.|
 | `G2_SSR_IMAGE_DIR`| `./images` (cwd-relative)        | Where rendered PNGs are written.         |
+| `G2_SSR_HOSTS`    | *(none)*                         | Extra Host headers to answer, comma-separated. `localhost`, `127.0.0.1` and `[::1]` are always allowed; any other Host (a DNS-rebinding page) gets 400. |
 
 The Nest backend reads `G2_SSR_HOST` (default `http://localhost:3001`) +
 `MCP_IMAGE_PATH` from its own config — keep `G2_SSR_HOST` pointed at this

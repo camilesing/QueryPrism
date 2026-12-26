@@ -222,6 +222,9 @@ QueryPrism 内置无状态的 MCP 服务（Streamable HTTP，仅 `POST`），外
 DATABASE_URL="postgresql://queryprism:queryprism@localhost:5432/queryprism"
 FRONTEND_URL="http://localhost:5173"
 PORT=3000
+# 经反向代理部署时填写：跳数（"1"）或受信代理列表，使 req.ip（审计 IP）为代理报告的客户端地址；
+# 直接访问时留空 —— 此时一律不信任 X-Forwarded-For。
+TRUST_PROXY=""
 ```
 
 生产环境通过部署平台注入 `DATABASE_URL`，并在启动前执行：
