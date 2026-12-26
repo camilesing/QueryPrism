@@ -8,5 +8,12 @@
   "chat_no_datasource": "该对话未绑定数据源",
   "record_no_export_data": "该记录暂无可导出的数据",
   "record_interrupted": "回答被中断：服务在生成该回答时重启了，请重新提问。",
-  "record_stopped": "回答已停止生成"
+  "record_stopped": "回答已停止生成",
+  "safety_read_only": "仅允许查询语句（SELECT/WITH/SHOW/EXPLAIN/DESCRIBE/PRAGMA）",
+  "safety_executable_comment": "仅允许查询语句，检测到可执行注释（/*! ... */）",
+  "safety_unparsable": "SQL 解析失败: {{error}}",
+  "safety_single_statement": "仅允许单条查询语句",
+  "safety_select_into": "仅允许查询语句，检测到 SELECT INTO",
+  "safety_mutating_statement": "仅允许查询语句，检测到 {{type}}",
+  "safety_table_not_allowed": "表 {{table}} 不在允许的白名单内"
 }

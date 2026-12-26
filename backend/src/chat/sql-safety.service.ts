@@ -25,6 +25,7 @@
 // (see .zcode/notes/implementation-decisions.md risks) — the whitelist + the
 // connector's read-only prefix cover the gap in practice.
 import { Injectable } from '@nestjs/common';
+import { tr } from '../common/i18n/translate';
 import { Parser } from 'node-sql-parser';
 import type { TableColumnAst } from 'node-sql-parser';
 import { normalizeDatasourceType } from '../datasource/datasource-type';
@@ -133,7 +134,7 @@ export class SqlSafetyService {
         ok: false,
         tables: [],
         gate: 'safety_read_only',
-        reason: '仅允许查询语句（SELECT/WITH/SHOW/EXPLAIN/DESCRIBE/PRAGMA）',
+        reason: tr('chat.safety_read_only'),
       };
     }
 
@@ -142,7 +143,7 @@ export class SqlSafetyService {
         ok: false,
         tables: [],
         gate: 'safety_forbidden_statement',
-        reason: '仅允许查询语句，检测到可执行注释（/*! ... */）',
+        reason: tr('chat.safety_executable_comment'),
       };
     }
 
@@ -154,7 +155,9 @@ export class SqlSafetyService {
         ok: false,
         tables: [],
         gate: 'safety_unparsable',
-        reason: `SQL 解析失败: ${e instanceof Error ? e.message : String(e)}`,
+        reason: tr('chat.safety_unparsable', {
+          error: e instanceof Error ? e.message : String(e),
+        }),
       };
     }
     // Exactly one statement. The read-only prefix above only looked at the
@@ -168,7 +171,7 @@ export class SqlSafetyService {
         ok: false,
         tables: [],
         gate: 'safety_single_statement',
-        reason: '仅允许单条查询语句',
+        reason: tr('chat.safety_single_statement'),
       };
     }
     const statement = statements[0] as { into?: { type?: string } } | null;
@@ -177,7 +180,7 @@ export class SqlSafetyService {
         ok: false,
         tables: [],
         gate: 'safety_forbidden_statement',
-        reason: '仅允许查询语句，检测到 SELECT INTO',
+        reason: tr('chat.safety_select_into'),
       };
     }
 
@@ -194,7 +197,9 @@ export class SqlSafetyService {
           ok: false,
           tables,
           gate: 'safety_read_only',
-          reason: `仅允许查询语句，检测到 ${type.toUpperCase()}`,
+          reason: tr('chat.safety_mutating_statement', {
+            type: type.toUpperCase(),
+          }),
         };
       }
       if (table && this.isVirtualCte(entry, ctes)) continue; // virtual CTE name
@@ -204,7 +209,7 @@ export class SqlSafetyService {
           ok: false,
           tables,
           gate: 'safety_table_whitelist',
-          reason: `表 ${table} 不在允许的白名单内`,
+          reason: tr('chat.safety_table_not_allowed', { table }),
         };
       }
     }

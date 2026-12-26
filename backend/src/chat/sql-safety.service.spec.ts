@@ -125,7 +125,8 @@ describe('SqlSafetyService', () => {
     it('rejects INSERT', () => {
       const r = svc.validate("INSERT INTO users (name) VALUES ('x')", allowed);
       expect(r.ok).toBe(false);
-      expect(r.reason).toMatch(/仅允许|查询/);
+      // the test dictionary is en (I18N: the gate text follows the caller)
+      expect(r.reason).toMatch(/Only query statements/);
     });
 
     it('rejects DELETE', () => {
