@@ -71,6 +71,8 @@ describe('DashboardEmbedPublicController', () => {
       .fn()
       .mockResolvedValue({ access_token: 'jwt', expires_at: 1 }),
     content: jest.fn().mockReturnValue({ id: 9 }),
+    query: jest.fn().mockReturnValue({ views: {}, params: {} }),
+    filterOptions: jest.fn().mockResolvedValue([]),
   };
   const ctl = new DashboardEmbedPublicController(
     embeds as unknown as DashboardEmbedService,
@@ -88,5 +90,11 @@ describe('DashboardEmbedPublicController', () => {
     await ctl.content(token, req as never);
     // the link comes from the guard (req.embed); the path token is checked against it
     expect(embeds.content).toHaveBeenCalledWith(link, token);
+    await ctl.query(token, req as never, { params: { region: 'east' } });
+    expect(embeds.query).toHaveBeenCalledWith(link, token, {
+      params: { region: 'east' },
+    });
+    await ctl.filterOptions(token, req as never, { name: 'region' });
+    expect(embeds.filterOptions).toHaveBeenCalledWith(link, token, 'region');
   });
 });

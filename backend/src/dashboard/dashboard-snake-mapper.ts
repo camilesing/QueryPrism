@@ -26,10 +26,13 @@
 // - status runtime-coerced 'active'→1 / else→0 (QueryPrism
 //   keeps String @default("active") — no migration, coerce on read)
 // - canvas fields emitted as JSON strings with safe defaults ('[]'/'{}' when
-//   null) so frontend JSON.parse never throws
+//   null) so frontend JSON.parse never throws; `filters` likewise ('[]')
+// - resolved_params (load_resource only) = the filter values the server used
+//   for this load, so the page's filter bar starts from what the charts show
 // - org_id always null (QueryPrism has no orgId column; the frontend
 //   doesn't read it)
 import type { CoreDashboard } from '@prisma/client';
+import type { ParamValues } from './dashboard-params';
 import type { DashboardNode } from './dashboard.service';
 
 /** Tree node shape for list_resource (DashboardBaseResponse). */
@@ -58,6 +61,10 @@ export interface DashboardResourceSnake {
   canvas_style_data: string;
   component_data: string;
   canvas_view_info: string;
+  /** JSON string of the dashboard's filter definitions (DashboardFilter[]). */
+  filters: string;
+  /** load_resource only: the filter values the server resolved for this load. */
+  resolved_params?: ParamValues;
   mobile_layout: unknown;
   status: number;
   version: number;
@@ -99,9 +106,13 @@ export function toDashboardNodeSnake(node: DashboardNode): DashboardNodeSnake {
  */
 export function toDashboardResourceSnake(
   row: CoreDashboard,
-  opts?: { createName?: string | null; updateName?: string | null },
+  opts?: {
+    createName?: string | null;
+    updateName?: string | null;
+    resolvedParams?: ParamValues;
+  },
 ): DashboardResourceSnake {
-  return {
+  const out: DashboardResourceSnake = {
     id: row.id,
     name: row.name,
     pid: row.pid,
@@ -113,6 +124,7 @@ export function toDashboardResourceSnake(
     canvas_style_data: JSON.stringify(row.canvasStyleData ?? {}),
     component_data: JSON.stringify(row.componentData ?? []),
     canvas_view_info: JSON.stringify(row.canvasViewInfo ?? {}),
+    filters: JSON.stringify(row.filters ?? []),
     mobile_layout: row.mobileLayout,
     status: row.status === 'active' ? 1 : 0,
     version: row.version,
@@ -124,4 +136,6 @@ export function toDashboardResourceSnake(
     create_name: opts?.createName ?? null,
     update_name: opts?.updateName ?? null,
   };
+  if (opts?.resolvedParams) out.resolved_params = opts.resolvedParams;
+  return out;
 }

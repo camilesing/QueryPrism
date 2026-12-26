@@ -150,6 +150,33 @@ export function stripEmbedViewInfo(
   return out;
 }
 
+/** The filter definitions of an embed content: what the page needs to draw
+ *  the controls (name / label / type / default / static options) and never the
+ *  `optionSql` — dynamic options are fetched through the link's own
+ *  filter_options route, so no stored SQL reaches the anonymous page. */
+export function stripEmbedFilters(filters: unknown): unknown[] {
+  if (!Array.isArray(filters)) return [];
+  const KEEP = [
+    'id',
+    'name',
+    'label',
+    'type',
+    'required',
+    'default',
+    'multiple',
+    'options',
+  ];
+  return filters
+    .filter((f) => f && typeof f === 'object' && !Array.isArray(f))
+    .map((f) =>
+      Object.fromEntries(
+        KEEP.filter((k) => (f as Record<string, unknown>)[k] !== undefined).map(
+          (k) => [k, (f as Record<string, unknown>)[k]],
+        ),
+      ),
+    );
+}
+
 export function isOriginAllowed(allowed: string[], origin: string): boolean {
   return allowed.includes(origin.trim().toLowerCase());
 }

@@ -12,6 +12,7 @@ An intelligent data-visualization chatbot — connect your databases, ask questi
 - 📝 **Chat history** — keeps the 20 most recent conversations
 - 🔄 **Chart regeneration** — regenerate a chart with a different chart type
 - 🖼️ **Dashboard embed links** — publish a dashboard into any page through an iframe URL with basic access control: optional password, expiry, revocation and a parent-origin allow-list
+- 🧮 **Dashboard SQL views + filters** — write or edit the SQL behind any dashboard view yourself, and add page-level filters (enum, multi-select, date range, number range, text) that the views reference as `{{name}}`; the filters work inside embedded dashboards too
 - 🎨 **AI chart styling** — restyle any chart or dashboard view in natural language (palette, data labels, radius, legend, …) or by hand from a whitelisted property panel, and save the look as a reusable workspace style
 - 🧭 **Semantic layer governance** — curated table/field meanings, metric calibers and data standards in 3 scopes with approval flow, external sync and API ingestion
 - 🩺 **Workspace readiness** — one call (`POST /system/readiness`) tells a new workspace why it cannot answer yet: blocking issues (no datasource, no checked table, no usable LLM model) and suggestions (no FK edges, empty semantic layer, vector search off, zero daily budget), shown as a chip on the datasource picker
@@ -188,6 +189,14 @@ The full resource list is in the [API design notes](AGENTS.md#api-design).
 - `GET /api/v1/embed/dashboard/:token` - public: `{ state, name, has_password }`
 - `POST /api/v1/embed/dashboard/:token/session` - public: `{ password? }` → `{ access_token, expires_at }`
 - `GET /api/v1/embed/dashboard/:token/content` - the dashboard, header `X-QUERYPRISM-EMBED-TOKEN`; the iframe page is `<frontend>/#/embed/dashboard/<token>`
+
+### Dashboard SQL views + filters (`/api/v1/dashboard`)
+
+- `POST /api/v1/dashboard/test_sql` - `{ datasource, sql, filters?, params? }` run a read-only statement (any workspace member; `{{name}}` substituted from the dashboard's filters) → `{ fields, data, sql }`
+- `POST /api/v1/dashboard/query_views` - `{ id, params?, component_ids? }` re-run a dashboard's stored view SQL with filter values (its creator) → `{ views, params }`
+- `POST /api/v1/dashboard/filter_options` - `{ id, name }` an enum filter's options (static list, or its option SQL executed server-side) → `[{ label, value }]`
+- `POST /api/v1/embed/dashboard/:token/query` · `POST /api/v1/embed/dashboard/:token/filter_options` - the public counterparts (embed session header; same per-link rate limit as content)
+- `POST /api/v1/dashboard/load_resource` takes `{ id, params? }` and returns `filters` + `resolved_params`; `create_canvas` / `update_canvas` accept `filters` (a JSON string of the filter definitions)
 
 ### MCP Server (`/api/v1/mcp`)
 

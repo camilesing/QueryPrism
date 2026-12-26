@@ -1253,6 +1253,11 @@ const styleView = (itemId: string) => {
   currentInstance.refs['shape_component_' + itemId]?.[0]?.openStylePanel?.()
 }
 
+/** Open the SQL editor of one view — the editor page owns the dialog. */
+const editSql = (itemId: string) => {
+  useEmitt().emitter.emit('editor-edit-sql', itemId)
+}
+
 /** The canvas background a saved theme set (canvasStyleData.background: a
  *  CSS color or transparent); nothing when the dashboard carries none. */
 const canvasThemeStyle = computed(() => {
@@ -1308,6 +1313,7 @@ defineExpose({
         :style="nowItemStyle(item)"
         @enlarge-view="() => enlargeView(item.id)"
         @style-view="() => styleView(item.id)"
+        @edit-sql="() => editSql(item.id)"
       >
         <component
           :is="findComponent(item.component)"

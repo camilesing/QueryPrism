@@ -41,6 +41,9 @@ interface Content {
   name: string;
   component_data: string;
   canvas_view_info: string;
+  /** filter definitions (never their option SQL) + the values the server used */
+  filters: string;
+  resolved_params: Record<string, unknown>;
   expires_at: number | null;
   allowed_origins: string[];
 }
@@ -290,10 +293,15 @@ describe('Dashboard embed links (e2e)', () => {
         'canvas_view_info',
         'component_data',
         'expires_at',
+        'filters',
         'id',
         'name',
+        'resolved_params',
       ].sort(),
     );
+    // no filters on this dashboard: an empty list, and nothing was resolved
+    expect(JSON.parse(data.filters)).toEqual([]);
+    expect(data.resolved_params).toEqual({});
 
     // no session → 401; a login JWT is not an embed session
     expect((await content(link.token, '')).status).toBe(401);

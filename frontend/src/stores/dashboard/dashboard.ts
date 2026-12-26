@@ -1,5 +1,6 @@
 import { defineStore } from 'pinia'
 import { store } from '@/stores'
+import type { DashboardFilter, ParamValues } from '@/utils/dashboard-filters'
 
 export const dashboardStore = defineStore('dashboard', {
   state: () => {
@@ -11,6 +12,10 @@ export const dashboardStore = defineStore('dashboard', {
       canvasStyleData: {},
       componentData: [],
       canvasViewInfo: {},
+      // dashboard-level filters (saved with the canvas) and the values the
+      // filter bar currently holds (transient: what the charts were loaded with)
+      filters: [] as DashboardFilter[],
+      filterValues: {} as ParamValues,
       fullscreenFlag: false,
       dataPrepareState: false,
       baseMatrixCount: {
@@ -76,6 +81,12 @@ export const dashboardStore = defineStore('dashboard', {
     setCanvasViewInfo(params: any) {
       this.canvasViewInfo = params
     },
+    setFilters(filters: DashboardFilter[]) {
+      this.filters = Array.isArray(filters) ? filters : []
+    },
+    setFilterValues(values: ParamValues) {
+      this.filterValues = values && typeof values === 'object' ? values : {}
+    },
     addCanvasViewInfo(params: any) {
       // @ts-expect-error eslint-disable-next-line @typescript-eslint/ban-ts-comment
       this.canvasViewInfo[params.id] = params
@@ -86,6 +97,8 @@ export const dashboardStore = defineStore('dashboard', {
       this.canvasStyleData = {}
       this.componentData = []
       this.canvasViewInfo = {}
+      this.filters = []
+      this.filterValues = {}
       this.dashboardInfo = {
         id: null,
         name: null,

@@ -27,6 +27,7 @@ const row = (over: Record<string, unknown> = {}) => ({
   componentData: [{ c: 1 }],
   canvasViewInfo: null,
   mobileLayout: null,
+  filters: null,
   status: 'active',
   version: 3,
   contentId: null,
@@ -52,6 +53,9 @@ describe('DashboardController', () => {
       validateName: jest.fn(),
       remove: jest.fn(),
       moveResource: jest.fn(),
+      queryViews: jest.fn(),
+      testSql: jest.fn(),
+      filterOptions: jest.fn(),
     };
     controller = new DashboardController(
       service as unknown as DashboardService,
@@ -114,10 +118,17 @@ describe('DashboardController', () => {
 
   it('loadResource parses the id, stringifies canvas JSON and surfaces user names', async () => {
     service.loadResource.mockResolvedValue(
-      row({ createName: 'Alice', updateName: 'Bob' }),
+      row({
+        createName: 'Alice',
+        updateName: 'Bob',
+        resolvedParams: { region: 'east' },
+      }),
     );
-    const out = await controller.loadResource({ id: '2' });
-    expect(service.loadResource).toHaveBeenCalledWith(2);
+    const out = await controller.loadResource({
+      id: '2',
+      params: { region: 'east' },
+    });
+    expect(service.loadResource).toHaveBeenCalledWith(2, { region: 'east' });
     expect(out).toEqual({
       id: 2,
       name: 'Sales Dashboard',
@@ -130,6 +141,8 @@ describe('DashboardController', () => {
       canvas_style_data: '{"style":1}',
       component_data: '[{"c":1}]',
       canvas_view_info: '{}',
+      filters: '[]',
+      resolved_params: { region: 'east' },
       mobile_layout: null,
       status: 1,
       version: 3,
@@ -141,6 +154,67 @@ describe('DashboardController', () => {
       create_name: 'Alice',
       update_name: 'Bob',
     });
+  });
+
+  it('loadResource without params or resolved values emits neither params nor resolved_params', async () => {
+    service.loadResource.mockResolvedValue(
+      row({ createName: null, updateName: null }),
+    );
+    const out = await controller.loadResource({ id: 2 });
+    expect(service.loadResource).toHaveBeenCalledWith(2, undefined);
+    expect(out).not.toHaveProperty('resolved_params');
+  });
+
+  // ─── SQL views + filters ───────────────────────────────────────────────
+
+  it('queryViews forwards id, params and component_ids', async () => {
+    service.queryViews.mockResolvedValue({ views: {}, params: {} });
+    await controller.queryViews({
+      id: 2,
+      params: { region: 'east' },
+      component_ids: ['a'],
+    });
+    expect(service.queryViews).toHaveBeenCalledWith(2, { region: 'east' }, [
+      'a',
+    ]);
+    await controller.queryViews({ id: 2 });
+    expect(service.queryViews).toHaveBeenLastCalledWith(2, {}, undefined);
+  });
+
+  it('testSql forwards the editor request and wraps a driver error into a translated 400', async () => {
+    service.testSql.mockResolvedValueOnce({ fields: ['v'], data: [] });
+    await controller.testSql({ datasource: 4, sql: 'SELECT 1', limit: 10 });
+    expect(service.testSql).toHaveBeenCalledWith(
+      4,
+      'SELECT 1',
+      undefined,
+      {},
+      10,
+    );
+    service.testSql.mockRejectedValueOnce(
+      new Error('relation "x" does not exist'),
+    );
+    await expect(
+      controller.testSql({ datasource: 4, sql: 'SELECT * FROM x' }),
+    ).rejects.toMatchObject({
+      status: 400,
+      message: expect.stringContaining('relation "x" does not exist'),
+    });
+    const badParam = new BadRequestException(
+      'Parameter region has no value yet',
+    );
+    service.testSql.mockRejectedValueOnce(badParam);
+    await expect(
+      controller.testSql({ datasource: 4, sql: 'SELECT {{region}}' }),
+    ).rejects.toBe(badParam);
+  });
+
+  it('filterOptions forwards the dashboard id and the filter name', async () => {
+    service.filterOptions.mockResolvedValue([{ label: 'E', value: 'east' }]);
+    await expect(
+      controller.filterOptions({ id: 2, name: 'region' }),
+    ).resolves.toEqual([{ label: 'E', value: 'east' }]);
+    expect(service.filterOptions).toHaveBeenCalledWith(2, 'region');
   });
 
   it('loadResource 400s (translated) on a non-integer id', async () => {

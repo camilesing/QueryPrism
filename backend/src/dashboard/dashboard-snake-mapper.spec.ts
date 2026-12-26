@@ -43,6 +43,7 @@ function row(
     componentData: null,
     canvasViewInfo: null,
     mobileLayout: null,
+    filters: null,
     status: 'active',
     version: 3,
     contentId: null,
@@ -162,6 +163,21 @@ describe('dashboard-snake-mapper', () => {
       expect(JSON.parse(snake.canvas_view_info)).toEqual({
         c1: { x: 10, y: 10 },
       });
+    });
+
+    it('emits filters as a JSON string ("[]" when null) and resolved_params only when given', () => {
+      const defs = [{ name: 'region', label: '区域', type: 'enum' }];
+      const withFilters = toDashboardResourceSnake(
+        row({ id: 1, name: 'n', filters: defs }),
+        {
+          resolvedParams: { region: 'east' },
+        },
+      );
+      expect(JSON.parse(withFilters.filters)).toEqual(defs);
+      expect(withFilters.resolved_params).toEqual({ region: 'east' });
+      const bare = toDashboardResourceSnake(row({ id: 1, name: 'n' }));
+      expect(bare.filters).toBe('[]');
+      expect(bare).not.toHaveProperty('resolved_params');
     });
 
     it('coerces status "disabled" → 0', () => {

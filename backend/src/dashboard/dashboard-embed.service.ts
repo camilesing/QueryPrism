@@ -9,7 +9,9 @@
 // is spelled out in dashboard-embed-policy.ts.
 //
 // Content is the dashboard in the load_resource wire shape with its chart data
-// refreshed, and nothing else: an embed session opens this one route.
+// refreshed, and nothing else: an embed session opens content, query (the
+// page's filter refresh) and filter_options — the last two re-run stored SQL
+// with caller-chosen values, so they share content's per-link rate limit.
 //
 // Known limitations: the run-as identity is fixed at creation (the link
 // reflects THAT user's data permissions, not the dashboard owner's); the
@@ -33,11 +35,13 @@ import { tr } from '../common/i18n/translate';
 import { PrismaService } from '../database/prisma.service';
 import type {
   CreateDashboardEmbedDto,
+  EmbedQueryDto,
   UpdateDashboardEmbedDto,
 } from '../common/dtos/dashboard-embed.dto';
 // a VALUE import on purpose: @Injectable() emits the constructor parameter
 // types as injection tokens, and `import type` emits undefined for them
-import { DashboardService } from './dashboard.service';
+import { DashboardService, type ViewQueryResult } from './dashboard.service';
+import type { DashboardEnumOption, ParamValues } from './dashboard-params';
 import {
   ContentRateLimiter,
   EMBED_ORIGINS_MAX,
@@ -49,6 +53,7 @@ import {
   normalizeOrigin,
   parseOrigins,
   sessionExpiry,
+  stripEmbedFilters,
   stripEmbedViewInfo,
   tokensMatch,
 } from './dashboard-embed-policy';
@@ -69,9 +74,19 @@ export interface EmbedContent {
   canvas_style_data: string;
   component_data: string;
   canvas_view_info: string;
+  /** JSON string of the filter definitions without their option SQL. */
+  filters: string;
+  /** The filter values the server resolved for this read (the defaults). */
+  resolved_params: ParamValues;
   expires_at: number | null;
   /** Parent-page origins allowed to embed the link; empty = any origin. */
   allowed_origins: string[];
+}
+
+/** The embed page's filter refresh (query): refreshed views + resolved values. */
+export interface EmbedQueryResult {
+  views: Record<string, ViewQueryResult>;
+  params: ParamValues;
 }
 
 @Injectable()
@@ -227,18 +242,7 @@ export class DashboardEmbedService {
     link: DashboardEmbed,
     pathToken: string,
   ): Promise<EmbedContent> {
-    if (!tokensMatch(link.token, pathToken)) {
-      throw new NotFoundException(tr('dashboard.embed_not_found'));
-    }
-    const state = embedState(link);
-    if (state !== 'active') {
-      throw state === 'expired'
-        ? new GoneException(tr('dashboard.embed_expired'))
-        : new NotFoundException(tr('dashboard.embed_not_found'));
-    }
-    if (!this.contentLimiter.allow(String(link.id))) {
-      throw new HttpException(tr('dashboard.embed_too_many_requests'), 429);
-    }
+    this.assertReadable(link, pathToken);
     const row = await this.dashboardService.loadEmbedded(
       link.dashboardId,
       link.oid,
@@ -254,12 +258,72 @@ export class DashboardEmbedService {
           tr('dashboard.embed_component_failed'),
         ),
       ),
+      filters: JSON.stringify(stripEmbedFilters(row.filters)),
+      resolved_params: row.resolvedParams,
       expires_at: link.expiresAt ? link.expiresAt.getTime() : null,
       allowed_origins: parseOrigins(link.domain),
     };
   }
 
+  /** The page's filter refresh: the link's dashboard re-queried with the
+   *  values (the stored SQL never leaves the server). A failed view reports
+   *  the generic message, like content. */
+  async query(
+    link: DashboardEmbed,
+    pathToken: string,
+    body: EmbedQueryDto,
+  ): Promise<EmbedQueryResult> {
+    this.assertReadable(link, pathToken);
+    const failedMessage = tr('dashboard.embed_component_failed');
+    const out = await this.dashboardService.queryEmbedded(
+      link.dashboardId,
+      link.oid,
+      body.params ?? {},
+      body.component_ids,
+    );
+    const views: Record<string, ViewQueryResult> = {};
+    for (const [id, view] of Object.entries(out.views)) {
+      views[id] = {
+        ...view,
+        message: view.status === 'failed' ? failedMessage : '',
+      };
+    }
+    return { views, params: out.params };
+  }
+
+  /** The options of one enum filter (static list, or its stored option SQL
+   *  executed server-side — the SQL itself is never returned). */
+  async filterOptions(
+    link: DashboardEmbed,
+    pathToken: string,
+    name: string,
+  ): Promise<DashboardEnumOption[]> {
+    this.assertReadable(link, pathToken);
+    return this.dashboardService.filterOptionsEmbedded(
+      link.dashboardId,
+      link.oid,
+      name,
+    );
+  }
+
   // --- helpers -------------------------------------------------------------
+
+  /** The gate every SQL-running public read passes: the session's link is the
+   *  one in the path, the link is live, and the link has rate budget left. */
+  private assertReadable(link: DashboardEmbed, pathToken: string): void {
+    if (!tokensMatch(link.token, pathToken)) {
+      throw new NotFoundException(tr('dashboard.embed_not_found'));
+    }
+    const state = embedState(link);
+    if (state !== 'active') {
+      throw state === 'expired'
+        ? new GoneException(tr('dashboard.embed_expired'))
+        : new NotFoundException(tr('dashboard.embed_not_found'));
+    }
+    if (!this.contentLimiter.allow(String(link.id))) {
+      throw new HttpException(tr('dashboard.embed_too_many_requests'), 429);
+    }
+  }
 
   private async byToken(token: string): Promise<DashboardEmbed | null> {
     return this.prisma.dashboardEmbed.findUnique({ where: { token } });

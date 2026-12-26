@@ -7,8 +7,9 @@ import { useI18n } from 'vue-i18n'
 import icon_more_outlined from '@/assets/svg/icon_more_outlined.svg'
 import icon_chart_preview from '@/assets/svg/icon_chart_preview.svg'
 import icon_ai from '@/assets/svg/icon_ai.svg'
+import icon_edit_outlined from '@/assets/svg/icon_edit_outlined.svg'
 const { t } = useI18n()
-const emits = defineEmits(['enlargeView', 'styleView'])
+const emits = defineEmits(['enlargeView', 'styleView', 'editSql'])
 
 const props = defineProps({
   active: {
@@ -60,6 +61,12 @@ const doDeleteComponent = (e: MouseEvent) => {
         </el-icon>
         <template #dropdown>
           <el-dropdown-menu>
+            <el-dropdown-item
+              v-if="configItem.component === 'SQView'"
+              :icon="icon_edit_outlined"
+              @click="emits('editSql')"
+              >{{ t('dashboard.edit_sql') }}</el-dropdown-item
+            >
             <el-dropdown-item
               v-if="configItem.component === 'SQView'"
               :icon="icon_ai"

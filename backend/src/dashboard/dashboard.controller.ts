@@ -6,6 +6,9 @@
 // interfaces (ValidationPipe passthrough, no DTO class). POST routes use
 // `@HttpCode(200)` (NestJS's default for @Post is 201; this wire contract
 // returns 200). snake-mapper applied in controller (protects service specs).
+// load_resource takes an optional `params` (filter values by name) and
+// returns `resolved_params`; query_views / test_sql / filter_options are the
+// SQL-view + filter feature (dashboard-params.ts) and use class-validator DTOs.
 //
 // 9 routes (reverse-engineered from frontend api/dashboard.ts + canvasUtils.ts +
 // ResourceTree.vue + ResourceGroupOpt.vue + AddViewDashboard.vue +
@@ -19,6 +22,9 @@
 //  7. POST /check_name               body {name, opt, id?}  → boolean (truthy=available)
 //  8. DELETE /delete_resource/:id/:name                  → {success:true} (403 if not owned)
 //  9. DELETE /move_resource/:id      body {pid, ...}       → {success:true}
+// 10. POST /query_views              DashboardQueryViewsDto → {views, params} (403 if not owned)
+// 11. POST /test_sql                 DashboardTestSqlDto    → {fields, data, sql} (any member)
+// 12. POST /filter_options           DashboardFilterOptionsDto → [{label, value}]
 //
 // @SystemLog on mutations (CREATE for create_resource/create_canvas, UPDATE for
 // update_resource/update_canvas, DELETE for delete_resource/move_resource).
@@ -29,6 +35,7 @@ import {
   Controller,
   Delete,
   HttpCode,
+  HttpException,
   Param,
   Post,
   UseGuards,
@@ -36,6 +43,11 @@ import {
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
 import { OperationModule, OperationType } from '../audit/operation.enum';
 import { SystemLog } from '../audit/system-log.decorator';
+import {
+  DashboardFilterOptionsDto,
+  DashboardQueryViewsDto,
+  DashboardTestSqlDto,
+} from '../common/dtos/dashboard.dto';
 import { DashboardService } from './dashboard.service';
 import {
   toDashboardNodeSnake,
@@ -75,12 +87,63 @@ export class DashboardController {
 
   @Post('load_resource')
   @HttpCode(200)
-  async loadResource(@Body() body: { id: string | number }) {
-    const row = await this.dashboardService.loadResource(this.parseId(body.id));
+  async loadResource(
+    @Body() body: { id: string | number; params?: Record<string, unknown> },
+  ) {
+    const row = await this.dashboardService.loadResource(
+      this.parseId(body.id),
+      body.params,
+    );
     return toDashboardResourceSnake(row, {
       createName: row.createName,
       updateName: row.updateName,
+      resolvedParams: row.resolvedParams,
     });
+  }
+
+  // --- SQL views + filters (dashboard-params.ts) -------------------------
+
+  /** The page's filter refresh: stored SQL re-run with the values. */
+  @Post('query_views')
+  @HttpCode(200)
+  async queryViews(@Body() body: DashboardQueryViewsDto) {
+    return this.dashboardService.queryViews(
+      body.id,
+      body.params ?? {},
+      body.component_ids,
+    );
+  }
+
+  /** The SQL editor's Run. A driver rejection (syntax error, unknown column)
+   *  is the author's SQL problem: a 400 carrying the driver message, like
+   *  POST /datasource/execSql. HttpExceptions (safety gate, bad parameter)
+   *  keep their own status. */
+  @Post('test_sql')
+  @HttpCode(200)
+  async testSql(@Body() body: DashboardTestSqlDto) {
+    try {
+      return await this.dashboardService.testSql(
+        body.datasource,
+        body.sql,
+        body.filters,
+        body.params ?? {},
+        body.limit,
+      );
+    } catch (e) {
+      if (e instanceof HttpException) throw e;
+      throw new BadRequestException(
+        tr('datasource.sql_failed', {
+          msg: e instanceof Error ? e.message : String(e),
+        }),
+      );
+    }
+  }
+
+  /** The options of one enum filter (static list or its option SQL). */
+  @Post('filter_options')
+  @HttpCode(200)
+  async filterOptions(@Body() body: DashboardFilterOptionsDto) {
+    return this.dashboardService.filterOptions(body.id, body.name);
   }
 
   // --- create (folder / leaf+canvas) -----------------------------------

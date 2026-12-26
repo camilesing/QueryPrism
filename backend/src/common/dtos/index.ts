@@ -25,3 +25,8 @@ export {
 } from './metric.dto';
 export { MetadataSyncUpsertDto } from './metadata-sync.dto';
 export { TableRelationCompareDto } from './table-relation.dto';
+export {
+  DashboardFilterOptionsDto,
+  DashboardQueryViewsDto,
+  DashboardTestSqlDto,
+} from './dashboard.dto';

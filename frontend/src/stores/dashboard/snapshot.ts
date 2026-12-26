@@ -4,13 +4,14 @@ import { dashboardStoreWithOut } from '@/stores/dashboard/dashboard.ts'
 import { store } from '@/stores'
 
 const dashboardStore = dashboardStoreWithOut()
-const { dashboardInfo, componentData, canvasStyleData, canvasViewInfo, dataPrepareState } =
+const { dashboardInfo, componentData, canvasStyleData, canvasViewInfo, filters, dataPrepareState } =
   storeToRefs(dashboardStore)
 
 let defaultCanvasInfo = {
   componentData: [],
   canvasStyleData: {},
   canvasViewInfo: {},
+  filters: [] as unknown[],
   cacheViewIdInfo: {
     snapshotCacheViewCalc: [],
     snapshotCacheViewRender: [],
@@ -91,6 +92,7 @@ export const snapshotStore = defineStore('snapshot', {
       dashboardStore.setComponentData(snapshotInfo.componentData)
       dashboardStore.setCanvasStyleData(snapshotInfo.canvasStyleData)
       dashboardStore.setCanvasViewInfo(snapshotInfo.canvasViewInfo)
+      dashboardStore.setFilters(snapshotInfo.filters ?? [])
     },
 
     resetStyleChangeTimes() {
@@ -115,6 +117,7 @@ export const snapshotStore = defineStore('snapshot', {
           componentData: _.cloneDeep(componentData.value),
           canvasStyleData: _.cloneDeep(canvasStyleData.value),
           canvasViewInfo: _.cloneDeep(canvasViewInfo.value),
+          filters: _.cloneDeep(filters.value),
           dashboardInfo: _.cloneDeep(dashboardInfo.value),
         }
         // During the undo process, when adding a new snapshot, the snapshots following it should be cleaned up

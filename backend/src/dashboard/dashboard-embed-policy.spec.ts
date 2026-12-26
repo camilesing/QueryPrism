@@ -11,9 +11,47 @@ import {
   normalizeOrigin,
   parseOrigins,
   sessionExpiry,
+  stripEmbedFilters,
   stripEmbedViewInfo,
   tokensMatch,
 } from './dashboard-embed-policy';
+
+describe('stripEmbedFilters', () => {
+  it('keeps what the page draws the controls from and drops optionSql', () => {
+    expect(
+      stripEmbedFilters([
+        {
+          id: 'f1',
+          name: 'region',
+          label: 'R',
+          type: 'enum',
+          required: true,
+          default: 'east',
+          optionSql: { datasource: 4, sql: 'SELECT 1' },
+        },
+        { name: 'd', label: 'D', type: 'date_range', default: 'last_7_days' },
+        'junk',
+        null,
+      ]),
+    ).toEqual([
+      {
+        id: 'f1',
+        name: 'region',
+        label: 'R',
+        type: 'enum',
+        required: true,
+        default: 'east',
+      },
+      { name: 'd', label: 'D', type: 'date_range', default: 'last_7_days' },
+    ]);
+    expect(
+      JSON.stringify(
+        stripEmbedFilters([{ name: 'x', optionSql: { sql: 'secret' } }]),
+      ),
+    ).not.toContain('secret');
+    expect(stripEmbedFilters(null)).toEqual([]);
+  });
+});
 
 describe('dashboard-embed-policy', () => {
   const now = new Date('2026-12-10T00:00:00Z');

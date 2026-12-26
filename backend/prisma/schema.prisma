@@ -400,8 +400,9 @@ model CoreDashboard {
   type            String? // 仪表盘子类型 (预留)
   canvasStyleData Json? // 画布样式 (背景/网格等)
   componentData   Json? // 组件实例数组 (sq-text/sq-view/...)
-  canvasViewInfo  Json? // 各组件位置/尺寸/样式元数据
+  canvasViewInfo  Json? // 各组件位置/尺寸/样式元数据 (每项 {id, sql, datasource, chart, data, status, message})
   mobileLayout    Json? // 移动端布局覆盖
+  filters         Json? // 仪表盘级筛选器定义数组 (dashboard-params.ts DashboardFilter); SQL 以 {{name}} 引用
   status          String   @default("active") // active | disabled
   version         Int      @default(1) // canvas 版本, saveCanvas 时自增
   contentId       Int? // 预留 (未来内容版本表)

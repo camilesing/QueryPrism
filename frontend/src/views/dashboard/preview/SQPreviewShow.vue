@@ -10,15 +10,27 @@ import EmptyBackground from '@/views/dashboard/common/EmptyBackground.vue'
 import EmptyBackgroundSvg from '@/views/dashboard/common/EmptyBackgroundSvg.vue'
 import { dashboardStoreWithOut } from '@/stores/dashboard/dashboard.ts'
 import { useI18n } from 'vue-i18n'
+import FilterBar from '@/views/dashboard/common/FilterBar.vue'
+import { dashboardApi } from '@/api/dashboard'
+import {
+  mergeViewResults,
+  type DashboardEnumOption,
+  type DashboardFilter,
+  type ParamValues,
+} from '@/utils/dashboard-filters'
 const { t } = useI18n()
 const dashboardStore = dashboardStoreWithOut()
 const slideShow = ref(true)
 const dataInitState = ref(true)
+const filterLoading = ref(false)
 const state = reactive({
   canvasDataPreview: [],
   canvasStylePreview: {},
   canvasViewInfoPreview: {},
-  dashboardInfo: {},
+  dashboardInfo: {} as { id?: number } & Record<string, unknown>,
+  // the dashboard's filter definitions + the values its charts were loaded with
+  filtersPreview: [] as DashboardFilter[],
+  filterValues: {} as ParamValues,
 })
 
 const props = defineProps({
@@ -53,19 +65,53 @@ const stateInit = () => {
   state.canvasStylePreview = {}
   state.canvasViewInfoPreview = {}
   state.dashboardInfo = {}
+  state.filtersPreview = []
+  state.filterValues = {}
 }
 const loadCanvasData = (params: any) => {
   dataInitState.value = false
   load_resource_prepare(
     { id: params.id },
-    function ({ dashboardInfo, canvasDataResult, canvasStyleResult, canvasViewInfoPreview }) {
+    function ({
+      dashboardInfo,
+      canvasDataResult,
+      canvasStyleResult,
+      canvasViewInfoPreview,
+      filters,
+      resolvedParams,
+    }) {
       state.canvasDataPreview = canvasDataResult
       state.canvasStylePreview = canvasStyleResult
       state.canvasViewInfoPreview = canvasViewInfoPreview
       state.dashboardInfo = dashboardInfo
+      state.filtersPreview = filters ?? []
+      state.filterValues = { ...(resolvedParams ?? {}) }
       dataInitState.value = true
     }
   )
+}
+
+/** A filter commit: re-query the dashboard's views with the values and
+ *  repaint them; the server's resolved values become the bar's model. */
+const applyFilters = async (values: ParamValues) => {
+  state.filterValues = values
+  const id = state.dashboardInfo?.id
+  if (!id) return
+  filterLoading.value = true
+  try {
+    const res = await dashboardApi.query_views({ id, params: values })
+    mergeViewResults(state.canvasViewInfoPreview as Record<string, unknown>, res.views)
+    state.filterValues = res.params
+  } catch {
+    // the request client already showed the server's message
+  } finally {
+    filterLoading.value = false
+  }
+}
+
+const loadFilterOptions = async (f: DashboardFilter): Promise<DashboardEnumOption[]> => {
+  const id = state.dashboardInfo?.id
+  return id ? dashboardApi.filter_options({ id, name: f.name }) : []
 }
 const getPreviewStateInfo = () => {
   return state
@@ -79,7 +125,6 @@ const resourceNodeClick = (prams: any) => {
   loadCanvasData(prams)
 }
 
-// @ts-expect-error eslint-disable-next-line @typescript-eslint/ban-ts-comment
 const previewShowFlag = computed(() => !!state.dashboardInfo?.name)
 
 onBeforeMount(() => {
@@ -116,6 +161,15 @@ defineExpose({
     >
       <template v-if="previewShowFlag">
         <SQPreviewHead :dashboard-info="state.dashboardInfo" @reload="reload" />
+        <FilterBar
+          v-if="state.filtersPreview.length"
+          :filters="state.filtersPreview"
+          :model-value="state.filterValues"
+          :loading="filterLoading"
+          :load-options="loadFilterOptions"
+          @update:model-value="(v: ParamValues) => (state.filterValues = v)"
+          @change="applyFilters"
+        />
         <div id="sq-preview-content" class="content">
           <SQPreview
             v-if="state.canvasStylePreview && dataInitState"
@@ -190,7 +244,9 @@ defineExpose({
       position: relative;
       display: flex;
       width: 100%;
-      height: 100%;
+      // the remaining height under the head (+ filter bar), not 100% of the area
+      flex: 1;
+      min-height: 0;
       overflow-x: hidden;
       overflow-y: auto;
       align-items: center;

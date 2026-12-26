@@ -128,6 +128,15 @@ onMounted(() => {
     props.viewInfo.chart['sourceType'] ?? props.viewInfo.chart.type
 })
 
+/** A view added through "SQL 视图" that was never given a datasource + SQL:
+ *  nothing to draw — say so instead of rendering an empty chart. */
+const isEmptyView = computed(
+  () =>
+    !props.viewInfo.datasource &&
+    (typeof props.viewInfo.sql !== 'string' || props.viewInfo.sql.trim() === '') &&
+    !(props.viewInfo.data?.data?.length > 0)
+)
+
 // --- chart style (chart-style layer) --------------------------------------
 const stylePanelVisible = ref(false)
 const styleableChart = computed<StyleableChart>(() =>
@@ -207,7 +216,10 @@ defineExpose({
       </div>
     </div>
     <div class="chart-show-area">
-      <div v-if="viewInfo.status === 'failed'" class="error-info">
+      <div v-if="isEmptyView" class="empty-info">
+        {{ t('dashboard.sql_view_empty') }}
+      </div>
+      <div v-else-if="viewInfo.status === 'failed'" class="error-info">
         {{ viewInfo.message }}
       </div>
       <ChartComponent
@@ -449,7 +461,8 @@ defineExpose({
   }
 }
 
-.error-info {
+.error-info,
+.empty-info {
   width: 100%;
   height: 100%;
   display: flex;

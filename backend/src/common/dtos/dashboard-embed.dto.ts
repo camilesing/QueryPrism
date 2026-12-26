@@ -1,8 +1,12 @@
 import {
+  ArrayMaxSize,
+  IsArray,
   IsBoolean,
   IsIn,
   IsInt,
   IsISO8601,
+  IsNotEmpty,
+  IsObject,
   IsOptional,
   IsString,
   Length,
@@ -87,4 +91,27 @@ export class EmbedSessionDto {
   @IsString()
   @MaxLength(64)
   password?: string;
+}
+
+/** Body of `POST /embed/dashboard/:token/query` — the embed page's filter
+ *  refresh: the link's dashboard is re-queried with these values (the stored
+ *  option SQL / view SQL never leaves the server). */
+export class EmbedQueryDto {
+  @IsOptional()
+  @IsObject()
+  params?: Record<string, unknown>;
+
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(500)
+  @IsString({ each: true })
+  component_ids?: string[];
+}
+
+/** Body of `POST /embed/dashboard/:token/filter_options`. */
+export class EmbedFilterOptionsDto {
+  @IsString()
+  @IsNotEmpty()
+  @MaxLength(64)
+  name!: string;
 }

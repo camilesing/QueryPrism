@@ -1,10 +1,11 @@
 import { dashboardApi } from '@/api/dashboard.ts'
 import { i18n } from '@/i18n'
 import { dashboardStoreWithOut } from '@/stores/dashboard/dashboard.ts'
+import { parseFilters, type ParamValues } from '@/utils/dashboard-filters'
 import { storeToRefs } from 'pinia'
 
 const dashboardStore = dashboardStoreWithOut()
-const { componentData, canvasStyleData, canvasViewInfo } = storeToRefs(dashboardStore)
+const { componentData, canvasStyleData, canvasViewInfo, filters } = storeToRefs(dashboardStore)
 
 const workspace_id = 'default' // temp
 export const load_resource_prepare = (params: any, callBack: (obj: any) => void) => {
@@ -27,7 +28,18 @@ export const load_resource_prepare = (params: any, callBack: (obj: any) => void)
       const canvasDataResult = JSON.parse(canvasInfo.component_data)
       const canvasStyleResult = JSON.parse(canvasInfo.canvas_style_data)
       const canvasViewInfoPreview = JSON.parse(canvasInfo.canvas_view_info || '{}')
-      callBack({ dashboardInfo, canvasDataResult, canvasStyleResult, canvasViewInfoPreview })
+      // the filter definitions + the values the server resolved for this load
+      // (defaults) — the filter bar starts from what the charts show
+      const filtersResult = parseFilters(canvasInfo.filters)
+      const resolvedParams: ParamValues = canvasInfo.resolved_params ?? {}
+      callBack({
+        dashboardInfo,
+        canvasDataResult,
+        canvasStyleResult,
+        canvasViewInfoPreview,
+        filters: filtersResult,
+        resolvedParams,
+      })
     })
     .catch((err) => {
       console.error('load_resource_prepare', err)
@@ -45,6 +57,8 @@ export const initCanvasData = (params: any, callBack: () => void) => {
     dashboardStore.setCanvasStyleData(result?.canvasStyleResult)
     dashboardStore.setComponentData(result?.canvasDataResult)
     dashboardStore.setCanvasViewInfo(result?.canvasViewInfoPreview)
+    dashboardStore.setFilters(result?.filters ?? [])
+    dashboardStore.setFilterValues(result?.resolvedParams ?? {})
     callBack()
   })
 }
@@ -66,6 +80,8 @@ export const findNextComponentIndex = async (params: any, callBack: Function) =>
       canvasDataResult,
       canvasStyleResult,
       canvasViewInfoPreview,
+      filters: result.filters,
+      resolvedParams: result.resolvedParams,
     })
   })
 }
@@ -76,6 +92,7 @@ export const saveDashboardResource = (params: any, callBack: Function) => {
     componentData: componentData.value,
     canvasStyleData: canvasStyleData.value,
     canvasViewInfo: canvasViewInfo.value,
+    filters: filters.value,
   }
   saveDashboardResourceTarget(params, commonParams, callBack)
 }
@@ -92,6 +109,7 @@ export const saveDashboardResourceTarget = (params: any, commonParams: any, call
           component_data: JSON.stringify(commonParams.componentData),
           canvas_style_data: JSON.stringify(commonParams.canvasStyleData),
           canvas_view_info: JSON.stringify(commonParams.canvasViewInfo),
+          filters: JSON.stringify(commonParams.filters ?? []),
         }
         dashboardApi.create_canvas(requestParams).then((res: any) => {
           dashboardStore.updateDashboardInfo({
@@ -116,6 +134,7 @@ export const saveDashboardResourceTarget = (params: any, commonParams: any, call
           component_data: JSON.stringify(commonParams.componentData),
           canvas_style_data: JSON.stringify(commonParams.canvasStyleData),
           canvas_view_info: JSON.stringify(commonParams.canvasViewInfo),
+          filters: JSON.stringify(commonParams.filters ?? []),
         }
         dashboardApi.update_canvas(requestParams).then((res: any) => {
           callBack(res)

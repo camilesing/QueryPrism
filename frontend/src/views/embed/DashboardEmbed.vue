@@ -11,6 +11,13 @@ import {
   type EmbedSession,
 } from '@/api/dashboard-embed'
 import { useUserStore } from '@/stores/user'
+import FilterBar from '@/views/dashboard/common/FilterBar.vue'
+import {
+  mergeViewResults,
+  parseFilters,
+  type DashboardEnumOption,
+  type DashboardFilter,
+} from '@/utils/dashboard-filters'
 import { verifyParentOrigin } from './parent-origin'
 
 /**
@@ -22,6 +29,11 @@ import { verifyParentOrigin } from './parent-origin'
  * fetch — never the admin JWT of request.ts). The session token lives in
  * sessionStorage: scoped to this tab / frame, so a reload inside the iframe
  * stays signed in while nothing is shared with the host page or other tabs.
+ *
+ * Filters: when the dashboard has filter definitions (content.filters — never
+ * their option SQL) a filter bar renders above the preview; a commit posts the
+ * values to /query and the returned rows are merged into the preview. Both
+ * /query and /filter_options share content's per-link rate limit.
  *
  * Known limitations: no auto-refresh; a failing component is reported on that
  * component by the preview (the rest of the dashboard still renders); the
@@ -52,7 +64,10 @@ const state = reactive({
   canvasStyleData: {} as Record<string, unknown>,
   canvasViewInfo: {} as Record<string, unknown>,
   dashboardInfo: {} as Record<string, unknown>,
+  filters: [] as DashboardFilter[],
+  filterValues: {} as Record<string, unknown>,
 })
+const filterLoading = ref(false)
 
 const sessionKey = (tk: string) => 'queryprism.embed.session.' + tk
 
@@ -114,6 +129,8 @@ async function load(retried = false): Promise<void> {
     state.canvasStyleData = JSON.parse(content.canvas_style_data)
     state.canvasViewInfo = JSON.parse(content.canvas_view_info)
     state.dashboardInfo = { id: content.id, name: content.name }
+    state.filters = parseFilters(content.filters)
+    state.filterValues = { ...(content.resolved_params ?? {}) }
     phase.value = 'ready'
   } catch (e) {
     if (e instanceof EmbedRequestError && e.status === 401 && !retried) {
@@ -156,6 +173,36 @@ async function unlock() {
   } finally {
     unlocking.value = false
   }
+}
+
+/** A filter commit: the link's dashboard is re-queried with the values; a dead
+ *  session (401) goes back through load() like a content read. */
+async function applyFilters(values: Record<string, unknown>): Promise<void> {
+  state.filterValues = values
+  const session = readSession(token.value)
+  if (!session) return
+  filterLoading.value = true
+  try {
+    const res = await embedPublicApi.query(token.value, session.access_token, { params: values })
+    mergeViewResults(state.canvasViewInfo, res.views)
+    state.filterValues = res.params
+  } catch (e) {
+    if (e instanceof EmbedRequestError && e.status === 401) {
+      clearSession(token.value)
+      void load()
+      return
+    }
+    // a failed refresh (rate limit, bad value) keeps the dashboard on screen
+    ElMessage.error(messageOf(e))
+  } finally {
+    filterLoading.value = false
+  }
+}
+
+async function loadFilterOptions(f: DashboardFilter): Promise<DashboardEnumOption[]> {
+  const session = readSession(token.value)
+  if (!session) return []
+  return embedPublicApi.filterOptions(token.value, session.access_token, f.name)
 }
 
 /** The whole flow for one link token: info → (password gate) → session → content. */
@@ -243,13 +290,25 @@ watch(
       :element-loading-text="t('dashboard_embed.loading')"
     />
 
-    <SQPreview
-      v-else
-      :dashboard-info="state.dashboardInfo"
-      :component-data="state.componentData"
-      :canvas-style-data="state.canvasStyleData"
-      :canvas-view-info="state.canvasViewInfo"
-    />
+    <template v-else>
+      <FilterBar
+        v-if="state.filters.length"
+        :filters="state.filters"
+        :model-value="state.filterValues"
+        :loading="filterLoading"
+        :load-options="loadFilterOptions"
+        @update:model-value="(v) => (state.filterValues = v)"
+        @change="applyFilters"
+      />
+      <div class="embed-canvas">
+        <SQPreview
+          :dashboard-info="state.dashboardInfo"
+          :component-data="state.componentData"
+          :canvas-style-data="state.canvasStyleData"
+          :canvas-view-info="state.canvasViewInfo"
+        />
+      </div>
+    </template>
   </div>
 </template>
 
@@ -259,6 +318,13 @@ watch(
   height: 100vh;
   overflow: hidden;
   background: #fff;
+  display: flex;
+  flex-direction: column;
+
+  .embed-canvas {
+    flex: 1;
+    min-height: 0;
+  }
 
   .gate {
     width: 100%;

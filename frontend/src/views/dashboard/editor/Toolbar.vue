@@ -5,7 +5,10 @@ import ComponentButtonLabel from '@/views/dashboard/components/button-label/Comp
 import dvTab from '@/assets/svg/dv-tab.svg'
 import dvText from '@/assets/svg/dv-text.svg'
 import dvView from '@/assets/svg/dv-view.svg'
+import icon_sql_outlined from '@/assets/svg/icon_sql_outlined.svg'
+import icon_filter_outlined from '@/assets/svg/icon-filter_outlined.svg'
 import ResourceGroupOpt from '@/views/dashboard/common/ResourceGroupOpt.vue'
+import FilterManageDialog from '@/views/dashboard/common/FilterManageDialog.vue'
 import { ref, nextTick } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { snapshotStoreWithOut } from '@/stores/dashboard/snapshot.ts'
@@ -74,14 +77,25 @@ const applyTheme = (row: StyleThemeRow) => {
 const fullScreeRef = ref(null)
 const { t } = useI18n()
 const dashboardStore = dashboardStoreWithOut()
-const { dashboardInfo, fullscreenFlag, componentData, canvasViewInfo, canvasStyleData } =
+const { dashboardInfo, fullscreenFlag, componentData, canvasViewInfo, canvasStyleData, filters } =
   storeToRefs(dashboardStore)
 
 const snapshotStore = snapshotStoreWithOut()
 const { snapshotIndex } = storeToRefs(snapshotStore)
-const emits = defineEmits(['addComponents'])
+const emits = defineEmits(['addComponents', 'addSqlView'])
 const resourceGroupOptRef = ref(null)
 const chatChartSelectionRef = ref(null)
+const filterDialogRef = ref<InstanceType<typeof FilterManageDialog> | null>(null)
+
+/** The management dialog hands the whole list back: it replaces the store's
+ *  filters (saved with the canvas) and is one undo step. */
+const onFiltersChange = () => {
+  snapshotStore.recordSnapshot()
+}
+
+const openFilterDialog = () => {
+  filterDialogRef.value?.open()
+}
 const openViewDialog = () => {
   // @ts-expect-error  @typescript-eslint/ban-ts-comment
   chatChartSelectionRef.value?.dialogInit()
@@ -258,8 +272,16 @@ const previewInner = () => {
         :title="t('dashboard.add_view')"
         themes="light"
         is-label
-        show-split-line
         @custom-click="openViewDialog"
+      ></component-button-label>
+      <component-button-label
+        :icon-name="icon_sql_outlined"
+        :title="t('dashboard.sql_view')"
+        :tips="t('dashboard.sql_view_tip')"
+        themes="light"
+        is-label
+        show-split-line
+        @custom-click="() => emits('addSqlView')"
       ></component-button-label>
       <component-button-label
         :icon-name="dvText"
@@ -278,6 +300,15 @@ const previewInner = () => {
       </component-button-label>
     </div>
     <div class="right-toolbar">
+      <el-button secondary class="filter-button" @click="openFilterDialog">
+        <template #icon>
+          <icon name="icon_filter_outlined">
+            <icon_filter_outlined class="svg-icon" />
+          </icon>
+        </template>
+        {{ t('dashboard.filter_manage') }}
+        <span v-if="filters.length" class="filter-count">{{ filters.length }}</span>
+      </el-button>
       <el-dropdown
         class="theme-dropdown"
         trigger="click"
@@ -335,6 +366,11 @@ const previewInner = () => {
       />
     </Teleport>
     <ResourceGroupOpt ref="resourceGroupOptRef" @finish="groupOptFinish"></ResourceGroupOpt>
+    <FilterManageDialog
+      ref="filterDialogRef"
+      v-model="filters"
+      @change="onFiltersChange"
+    ></FilterManageDialog>
     <ChatChartSelection
       ref="chatChartSelectionRef"
       @add-chat-chart="addChatChart"
@@ -418,6 +454,16 @@ const previewInner = () => {
       margin-right: 8px;
     }
   }
+}
+
+.filter-count {
+  margin-left: 4px;
+  padding: 0 6px;
+  border-radius: 8px;
+  font-size: 12px;
+  line-height: 18px;
+  background: var(--ed-color-primary-1a, rgba(28, 186, 144, 0.1));
+  color: var(--ed-color-primary, rgba(28, 186, 144, 1));
 }
 
 .theme-dropdown-popper {

@@ -47,6 +47,15 @@ const DASH = {
   componentData: [{ id: 'c1' }],
   canvasViewInfo: { c1: { x: 1, y: 1 } },
   mobileLayout: null,
+  filters: [
+    {
+      name: 'region',
+      label: 'R',
+      type: 'enum',
+      optionSql: { datasource: 4, sql: 'SELECT 1' },
+    },
+  ],
+  resolvedParams: { region: 'east' },
   status: 'active',
   version: 1,
   contentId: null,
@@ -81,7 +90,23 @@ function make(options: { stored?: ReturnType<typeof link> | null } = {}) {
     },
   };
   const jwt = new JwtService();
-  const dashboard = { loadEmbedded: jest.fn().mockResolvedValue(DASH) };
+  const dashboard = {
+    loadEmbedded: jest.fn().mockResolvedValue(DASH),
+    queryEmbedded: jest.fn().mockResolvedValue({
+      views: {
+        ok: { status: 'success', message: '', data: { data: [{ v: 1 }] } },
+        bad: {
+          status: 'failed',
+          message: 'relation "t" does not exist',
+          data: { data: [] },
+        },
+      },
+      params: { region: 'east' },
+    }),
+    filterOptionsEmbedded: jest
+      .fn()
+      .mockResolvedValue([{ label: 'E', value: 'east' }]),
+  };
   const service = new DashboardEmbedService(
     prisma as never,
     jwt,
@@ -331,9 +356,14 @@ describe('DashboardEmbedService (public link surface)', () => {
       name: 'sales',
       allowed_origins: ['https://a.com', 'https://b.com'],
       expires_at: null,
+      resolved_params: { region: 'east' },
     });
     expect(JSON.parse(out.component_data)).toEqual([{ id: 'c1' }]);
     expect(JSON.parse(out.canvas_view_info)).toEqual({ c1: { x: 1, y: 1 } });
+    // the filter definitions reach the page without their option SQL
+    expect(JSON.parse(out.filters)).toEqual([
+      { name: 'region', label: 'R', type: 'enum' },
+    ]);
     expect(Object.keys(out).sort()).toEqual(
       [
         'allowed_origins',
@@ -341,8 +371,10 @@ describe('DashboardEmbedService (public link surface)', () => {
         'canvas_view_info',
         'component_data',
         'expires_at',
+        'filters',
         'id',
         'name',
+        'resolved_params',
       ].sort(),
     );
 
@@ -359,6 +391,65 @@ describe('DashboardEmbedService (public link surface)', () => {
       dead.service.content(link({ status: 'disabled' }), TOKEN),
     ).rejects.toMatchObject({ status: 404 });
     expect(dead.dashboard.loadEmbedded).not.toHaveBeenCalled();
+  });
+
+  it('query re-queries the link dashboard with the values, hides a failed view reason, and shares the content budget', async () => {
+    spy = as();
+    const { service, dashboard } = make();
+    const out = await service.query(link(), TOKEN, {
+      params: { region: 'east' },
+      component_ids: ['ok', 'bad'],
+    });
+    expect(dashboard.queryEmbedded).toHaveBeenCalledWith(
+      9,
+      3,
+      { region: 'east' },
+      ['ok', 'bad'],
+    );
+    expect(out.views.ok).toEqual({
+      status: 'success',
+      message: '',
+      data: { data: [{ v: 1 }] },
+    });
+    expect(out.views.bad.status).toBe('failed');
+    expect(out.views.bad.message).not.toContain('relation');
+    expect(out.views.bad.message.length).toBeGreaterThan(0);
+    expect(out.params).toEqual({ region: 'east' });
+    // another link's session token in the path → 404, nothing queried
+    const other = make();
+    await expect(
+      other.service.query(link(), 'Z'.repeat(32), { params: {} }),
+    ).rejects.toMatchObject({ status: 404 });
+    expect(other.dashboard.queryEmbedded).not.toHaveBeenCalled();
+    // the budget is shared with content reads
+    const limited = make();
+    for (let i = 0; i < EMBED_CONTENT_MAX_REQUESTS; i++) {
+      await limited.service.content(link(), TOKEN);
+    }
+    await expect(
+      limited.service.query(link(), TOKEN, { params: {} }),
+    ).rejects.toMatchObject({ status: 429 });
+    expect(limited.dashboard.queryEmbedded).not.toHaveBeenCalled();
+  });
+
+  it('filterOptions resolves one enum filter of the link dashboard', async () => {
+    spy = as();
+    const { service, dashboard } = make();
+    expect(await service.filterOptions(link(), TOKEN, 'region')).toEqual([
+      { label: 'E', value: 'east' },
+    ]);
+    expect(dashboard.filterOptionsEmbedded).toHaveBeenCalledWith(
+      9,
+      3,
+      'region',
+    );
+    const other = make();
+    await expect(
+      other.service.filterOptions(link(), 'Z'.repeat(32), 'region'),
+    ).rejects.toMatchObject({
+      status: 404,
+    });
+    expect(other.dashboard.filterOptionsEmbedded).not.toHaveBeenCalled();
   });
 
   it('content is rate-limited per link: the budget a minute, then 429 without touching the dashboard', async () => {

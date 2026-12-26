@@ -61,9 +61,25 @@ export interface EmbedContent {
   canvas_style_data: string
   component_data: string
   canvas_view_info: string
+  /** JSON string of the filter definitions (never their option SQL). */
+  filters: string
+  /** The filter values the server resolved for this read. */
+  resolved_params: Record<string, unknown>
   expires_at: number | null
   /** Parent-page origins allowed to embed the link; empty = any origin. */
   allowed_origins: string[]
+}
+
+/** One refreshed view of the embed query (a failed one reports a generic message). */
+export interface EmbedViewResult {
+  status: 'success' | 'failed'
+  message: string
+  data: { data: Record<string, unknown>[] }
+}
+
+export interface EmbedQueryResult {
+  views: Record<string, EmbedViewResult>
+  params: Record<string, unknown>
 }
 
 /** An error of the public embed surface: the HTTP status plus the server's
@@ -118,4 +134,22 @@ export const embedPublicApi = {
     }),
   content: (token: string, accessToken: string) =>
     call<EmbedContent>(`/embed/dashboard/${token}/content`, { accessToken }),
+  // the filter refresh + dynamic enum options — same session header, same
+  // per-link rate limit as content (each re-runs stored SQL)
+  query: (
+    token: string,
+    accessToken: string,
+    body: { params?: Record<string, unknown>; component_ids?: string[] }
+  ) =>
+    call<EmbedQueryResult>(`/embed/dashboard/${token}/query`, {
+      method: 'POST',
+      body: JSON.stringify(body),
+      accessToken,
+    }),
+  filterOptions: (token: string, accessToken: string, name: string) =>
+    call<{ label: string; value: string }[]>(`/embed/dashboard/${token}/filter_options`, {
+      method: 'POST',
+      body: JSON.stringify({ name }),
+      accessToken,
+    }),
 }

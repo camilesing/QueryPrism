@@ -12,6 +12,7 @@
 - 📝 对话历史 - 保存最近20条对话记录
 - 🔄 图表重生成 - 支持重新生成不同类型的图表
 - 🖼️ 报表嵌入链接 - 通过 iframe URL 把仪表板发布到任意页面，带基础访问控制：可选密码、有效期、随时停用，以及嵌入来源白名单
+- 🧮 仪表板 SQL 视图 + 筛选器 - 自己编写或修改任一仪表板视图底层的 SQL，并为页面添加筛选器（枚举、多选、日期范围、数值范围、文本），视图中以 `{{参数名}}` 引用；嵌入的仪表板里同样可用
 - 🎨 AI 图表样式 - 用自然语言或白名单属性面板调整任意图表 / 仪表板视图的样式（配色、数据标签、圆角、图例等），并可保存为工作空间内复用的样式
 - 🧭 语义层治理 - 表/字段业务含义、指标口径与数据标准,三层级作用域 + 审批流,支持外部同步与 API 录入
 - 🩺 **工作空间就绪检查** — 一次调用（`POST /system/readiness`）告诉新工作空间为什么还答不出来：阻塞项（没有数据源、没有勾选表、没有可用 LLM 模型）与建议项（没有外键边、语义层为空、向量检索未启用、每日预算为 0），在数据源选择页以状态 chip 展示
@@ -184,6 +185,14 @@ npm run preview
 - `GET /api/v1/embed/dashboard/:token` - 公开：`{ state, name, has_password }`
 - `POST /api/v1/embed/dashboard/:token/session` - 公开：`{ password? }` → `{ access_token, expires_at }`
 - `GET /api/v1/embed/dashboard/:token/content` - 报表内容，请求头 `X-QUERYPRISM-EMBED-TOKEN`；iframe 页面为 `<frontend>/#/embed/dashboard/<token>`
+
+### 仪表板 SQL 视图 + 筛选器（`/api/v1/dashboard`）
+
+- `POST /api/v1/dashboard/test_sql` - `{ datasource, sql, filters?, params? }` 运行一条只读 SQL（空间内任意成员；`{{参数名}}` 按仪表板筛选器定义替换）→ `{ fields, data, sql }`
+- `POST /api/v1/dashboard/query_views` - `{ id, params?, component_ids? }` 用筛选值重跑仪表板已保存的视图 SQL（仅创建者）→ `{ views, params }`
+- `POST /api/v1/dashboard/filter_options` - `{ id, name }` 某枚举筛选器的选项（静态列表，或由服务端执行其选项 SQL）→ `[{ label, value }]`
+- `POST /api/v1/embed/dashboard/:token/query` · `POST /api/v1/embed/dashboard/:token/filter_options` - 嵌入链接的公开对应接口（嵌入会话请求头；与 content 共用每链接限流）
+- `POST /api/v1/dashboard/load_resource` 接受 `{ id, params? }` 并返回 `filters` + `resolved_params`；`create_canvas` / `update_canvas` 接受 `filters`（筛选器定义的 JSON 字串）
 
 ### MCP 服务（`/api/v1/mcp`）
 

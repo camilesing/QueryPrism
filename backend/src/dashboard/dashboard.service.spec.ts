@@ -70,6 +70,7 @@ function dash(
     componentData: null,
     canvasViewInfo: null,
     mobileLayout: null,
+    filters: null,
     status: 'active',
     version: 1,
     contentId: null,
@@ -807,6 +808,244 @@ describe('DashboardService', () => {
       expect(out.failError.message).toBe('db nine');
       expect(out.failRaw.status).toBe('failed');
       expect(out.failRaw.message).toBe('raw failure');
+    });
+  });
+
+  describe('SQL views + filters (dashboard-params)', () => {
+    const execSql = jest.fn();
+    const filtersOf = (over: Record<string, unknown> = {}) =>
+      JSON.stringify([
+        {
+          name: 'region',
+          label: '区域',
+          type: 'enum',
+          default: 'north',
+          options: [
+            { label: 'N', value: 'north' },
+            { label: 'E', value: 'east' },
+          ],
+          ...over,
+        },
+      ]);
+    const svcWith = (exec: jest.Mock) =>
+      new DashboardService(
+        prisma as unknown as never,
+        { execSql: exec } as never,
+      );
+    beforeEach(() => execSql.mockReset());
+
+    it('loadResource substitutes {{param}} with the resolved default and reports resolvedParams', async () => {
+      execSql.mockResolvedValue({ columns: ['v'], rows: [[1]] });
+      prisma.coreDashboard.findFirst.mockResolvedValue(
+        dash({
+          id: 50,
+          createBy: 1,
+          filters: [
+            { name: 'd', label: '日期', type: 'date_range', default: 'today' },
+          ],
+          canvasViewInfo: {
+            c1: { datasource: 1, sql: 'SELECT * FROM t WHERE d = {{d.start}}' },
+          },
+        }),
+      );
+      const row = await withUser(1, () => svcWith(execSql).loadResource(50));
+      const today = new Date();
+      const iso = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}-${String(today.getDate()).padStart(2, '0')}`;
+      expect(execSql).toHaveBeenCalledWith(
+        1,
+        `SELECT * FROM t WHERE d = '${iso}'`,
+      );
+      expect(row.resolvedParams).toEqual({ d: [iso, iso] });
+      expect(prisma.coreDashboard.update).not.toHaveBeenCalled();
+    });
+
+    it('loadResource with params uses them; a bad param fails only that view', async () => {
+      execSql.mockResolvedValue({ columns: ['v'], rows: [[1]] });
+      prisma.coreDashboard.findFirst.mockResolvedValue(
+        dash({
+          id: 51,
+          createBy: 1,
+          filters: JSON.parse(filtersOf()),
+          canvasViewInfo: {
+            ok: { datasource: 1, sql: 'SELECT {{region}}' },
+            bad: { datasource: 1, sql: 'SELECT {{nope}}' },
+          },
+        }),
+      );
+      const row = await withUser(1, () =>
+        svcWith(execSql).loadResource(51, { region: 'east' }),
+      );
+      expect(execSql).toHaveBeenCalledWith(1, "SELECT 'east'");
+      const out = row.canvasViewInfo as Record<string, Record<string, unknown>>;
+      expect(out.ok.status).toBe('success');
+      expect(out.bad.status).toBe('failed');
+      expect(out.bad.message).toContain('nope'); // localized: zh-CN in this spec
+      expect(row.resolvedParams).toEqual({ region: 'east' });
+    });
+
+    it('createCanvas validates the filters (JSON string) and stores them; invalid → 400, nothing created', async () => {
+      prisma.coreDashboard.findFirst.mockResolvedValue(null); // no parent
+      prisma.coreDashboard.create.mockResolvedValue(dash({ id: 52 }));
+      const svc = makeService(prisma);
+      await withUser(1, () =>
+        svc.createCanvas({ name: 'n', filters: filtersOf() }),
+      );
+      expect(prisma.coreDashboard.create.mock.calls[0][0].data.filters).toEqual(
+        JSON.parse(filtersOf()),
+      );
+      await expect(
+        withUser(1, () => svc.createCanvas({ name: 'n', filters: '{"a":1}' })),
+      ).rejects.toMatchObject({ status: 400 });
+      await expect(
+        withUser(1, () => svc.createCanvas({ name: 'n', filters: 'not json' })),
+      ).rejects.toMatchObject({ status: 400 });
+      expect(prisma.coreDashboard.create).toHaveBeenCalledTimes(1);
+    });
+
+    it('updateCanvas sets filters when sent and leaves them alone when absent', async () => {
+      prisma.coreDashboard.findFirst.mockResolvedValue(
+        dash({ id: 53, createBy: 1 }),
+      );
+      prisma.coreDashboard.update.mockResolvedValue(dash({ id: 53 }));
+      const svc = makeService(prisma);
+      await withUser(1, () =>
+        svc.updateCanvas(53, { name: 'n', filters: '[]' }),
+      );
+      expect(prisma.coreDashboard.update.mock.calls[0][0].data.filters).toEqual(
+        [],
+      );
+      await withUser(1, () => svc.updateCanvas(53, { name: 'n2' }));
+      expect(
+        prisma.coreDashboard.update.mock.calls[1][0].data,
+      ).not.toHaveProperty('filters');
+    });
+
+    it('queryViews is creator-only, runs only the asked components and persists nothing', async () => {
+      execSql.mockResolvedValue({ columns: ['v'], rows: [[7]] });
+      prisma.coreDashboard.findFirst.mockResolvedValue(
+        dash({
+          id: 54,
+          createBy: 1,
+          filters: JSON.parse(filtersOf()),
+          canvasViewInfo: {
+            a: { datasource: 1, sql: 'SELECT {{region}}', data: { old: 1 } },
+            b: { datasource: 1, sql: 'SELECT 2' },
+            c: { datasource: 1 },
+          },
+        }),
+      );
+      const svc = svcWith(execSql);
+      await expect(
+        withUser(1, () => svc.queryViews(54), 2),
+      ).rejects.toMatchObject({
+        status: 403,
+      });
+      expect(execSql).not.toHaveBeenCalled();
+      const out = await withUser(1, () =>
+        svc.queryViews(54, { region: 'east' }, ['a', 'c']),
+      );
+      expect(execSql).toHaveBeenCalledTimes(1);
+      expect(execSql).toHaveBeenCalledWith(1, "SELECT 'east'");
+      expect(out.views).toEqual({
+        a: { status: 'success', message: '', data: { data: [{ v: 7 }] } },
+      });
+      expect(out.params).toEqual({ region: 'east' });
+      expect(prisma.coreDashboard.update).not.toHaveBeenCalled();
+    });
+
+    it('queryEmbedded needs no ownership; a failed view reports the reason', async () => {
+      execSql.mockRejectedValue(new Error('boom'));
+      prisma.coreDashboard.findFirst.mockResolvedValue(
+        dash({
+          id: 55,
+          createBy: 9,
+          canvasViewInfo: { a: { datasource: 1, sql: 'SELECT 1' } },
+        }),
+      );
+      const out = await withUser(1, () =>
+        svcWith(execSql).queryEmbedded(55, 1),
+      );
+      expect(out.views.a).toEqual({
+        status: 'failed',
+        message: 'boom',
+        data: { data: [] },
+      });
+      expect(out.params).toEqual({});
+    });
+
+    it('testSql substitutes then executes; a bad parameter is a 400 before any query', async () => {
+      execSql.mockResolvedValue({ columns: ['v'], rows: [[1]] });
+      const svc = svcWith(execSql);
+      const out = await withUser(1, () =>
+        svc.testSql(
+          4,
+          'SELECT {{region}}',
+          JSON.parse(filtersOf()),
+          { region: 'east' },
+          10,
+        ),
+      );
+      expect(execSql).toHaveBeenCalledWith(4, "SELECT 'east'", 10);
+      expect(out.fields).toEqual(['v']);
+      expect(out.sql).toBe("SELECT 'east'");
+      await expect(
+        withUser(1, () =>
+          svc.testSql(4, 'SELECT {{region}}', JSON.parse(filtersOf()), {
+            region: 'west',
+          }),
+        ),
+      ).rejects.toMatchObject({ status: 400 });
+      expect(execSql).toHaveBeenCalledTimes(1);
+    });
+
+    it('filterOptions: static list as stored, dynamic from the option SQL (value = 1st column), 400 unknown, 403 foreign', async () => {
+      const exec = jest.fn().mockResolvedValue({
+        columns: ['code', 'name'],
+        rows: [
+          ['a', 'Alpha'],
+          ['b', null],
+          ['a', 'dup'],
+          ['', 'blank'],
+          [3, 'Three'],
+        ],
+      });
+      prisma.coreDashboard.findFirst.mockResolvedValue(
+        dash({
+          id: 56,
+          createBy: 1,
+          filters: [
+            ...JSON.parse(filtersOf()),
+            {
+              name: 'dyn',
+              label: 'D',
+              type: 'enum',
+              optionSql: { datasource: 4, sql: 'SELECT code, name FROM c' },
+            },
+          ],
+        }),
+      );
+      const svc = svcWith(exec);
+      expect(await withUser(1, () => svc.filterOptions(56, 'region'))).toEqual([
+        { label: 'N', value: 'north' },
+        { label: 'E', value: 'east' },
+      ]);
+      expect(exec).not.toHaveBeenCalled();
+      expect(await withUser(1, () => svc.filterOptions(56, 'dyn'))).toEqual([
+        { value: 'a', label: 'Alpha' },
+        { value: 'b', label: 'b' },
+        { value: '3', label: 'Three' },
+      ]);
+      expect(exec).toHaveBeenCalledWith(4, 'SELECT code, name FROM c');
+      await expect(
+        withUser(1, () => svc.filterOptions(56, 'nope')),
+      ).rejects.toMatchObject({
+        status: 400,
+      });
+      await expect(
+        withUser(1, () => svc.filterOptions(56, 'region'), 2),
+      ).rejects.toMatchObject({
+        status: 403,
+      });
     });
   });
 

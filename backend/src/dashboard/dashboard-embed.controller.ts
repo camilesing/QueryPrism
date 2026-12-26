@@ -16,6 +16,10 @@
 //   7. GET  /:token/content [EmbedTokenGuard] → the dashboard in the
 //      load_resource shape with its data refreshed; 404 unless the session
 //      belongs to the link in the path.
+//   8. POST /:token/query [EmbedTokenGuard] body EmbedQueryDto → the views
+//      refreshed with filter values (+ resolved_params)
+//   9. POST /:token/filter_options [EmbedTokenGuard] body { name } → the
+//      options of one enum filter
 import {
   BadRequestException,
   Body,
@@ -37,6 +41,8 @@ import { parseStrictInt } from '../common/utils/parse-int';
 import { tr } from '../common/i18n/translate';
 import {
   CreateDashboardEmbedDto,
+  EmbedFilterOptionsDto,
+  EmbedQueryDto,
   EmbedSessionDto,
   ListDashboardEmbedDto,
   UpdateDashboardEmbedDto,
@@ -135,6 +141,36 @@ export class DashboardEmbedPublicController {
     return this.embeds.content(
       req.embed as NonNullable<EmbedRequest['embed']>,
       token,
+    );
+  }
+
+  @Post(':token/query')
+  @HttpCode(200)
+  @UseGuards(EmbedTokenGuard)
+  query(
+    @Param('token') token: string,
+    @Req() req: EmbedRequest,
+    @Body() body: EmbedQueryDto,
+  ) {
+    return this.embeds.query(
+      req.embed as NonNullable<EmbedRequest['embed']>,
+      token,
+      body,
+    );
+  }
+
+  @Post(':token/filter_options')
+  @HttpCode(200)
+  @UseGuards(EmbedTokenGuard)
+  filterOptions(
+    @Param('token') token: string,
+    @Req() req: EmbedRequest,
+    @Body() body: EmbedFilterOptionsDto,
+  ) {
+    return this.embeds.filterOptions(
+      req.embed as NonNullable<EmbedRequest['embed']>,
+      token,
+      body.name,
     );
   }
 }

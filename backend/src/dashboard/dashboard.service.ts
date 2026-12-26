@@ -26,6 +26,15 @@
 // - canvas_view_info is refreshed on load: each chart component's stored
 //   datasource + SQL is re-executed; failures are recorded on the component
 //   instead of failing the whole dashboard.
+// - filters (dashboard-params.ts) travel as a JSON string like the canvas
+//   fields, are validated on write and drive the `{{param}}` substitution of
+//   every view SQL — on load (resolved defaults) and on query_views (the
+//   page's filter values). load_resource / query_views also return the
+//   resolved_params the server actually used, so the page shows them.
+// - test_sql is the SQL editor's Run: client-written SQL, same funnel. Any
+//   signed-in member of the workspace may use it (product decision): the
+//   statement still passes the read-only + checked-tables validator and runs
+//   only against datasources of the caller's workspace.
 import {
   BadRequestException,
   Injectable,
@@ -41,15 +50,39 @@ import { parseStrictInt } from '../common/utils/parse-int';
 import { RequestContext } from '../common/context/request-context';
 import { ADMIN_UID } from '../auth/admin.guard';
 import { tr } from '../common/i18n/translate';
+import {
+  coerceFilters,
+  normalizeFilters,
+  resolveParamValues,
+  substituteParams,
+  type DashboardEnumOption,
+  type DashboardFilter,
+  type ParamValues,
+} from './dashboard-params';
 
 /** A dashboard node with its nested children (for the resource tree view). */
 export type DashboardNode = CoreDashboard & { children: DashboardNode[] };
 
-/** Full row + create_name/update_name (for load_resource). */
+/** Full row + create_name/update_name (for load_resource) + the filter
+ *  values the server resolved for this load (defaults when no params came). */
 export type DashboardResourceRow = CoreDashboard & {
   createName: string | null;
   updateName: string | null;
+  resolvedParams: ParamValues;
 };
+
+/** One refreshed view of query_views: what the page merges into its view info. */
+export interface ViewQueryResult {
+  status: 'success' | 'failed';
+  message: string;
+  data: { data: Record<string, unknown>[] };
+}
+
+/** query_views: the refreshed views by component id + the resolved values. */
+export interface DashboardQueryResult {
+  views: Record<string, ViewQueryResult>;
+  params: ParamValues;
+}
 
 // --- Plain typed body interfaces (§101 — ValidationPipe passthrough) ---
 
@@ -65,6 +98,7 @@ export interface DashboardMutateBody {
   component_data?: string; // JSON string (frontend JSON.stringify)
   canvas_style_data?: string;
   canvas_view_info?: string;
+  filters?: unknown; // JSON string (or array) of DashboardFilter; absent = keep
   workspace_id?: string | number;
   org_id?: string | number;
 }
@@ -87,6 +121,21 @@ export interface DashboardMoveBody {
 }
 
 // --- Helpers ---
+
+/** The filters a save sends (JSON string or array) validated, or undefined
+ *  when absent so an update leaves the stored ones alone. */
+function parseFilters(value: unknown): Prisma.InputJsonValue | undefined {
+  if (value == null || value === '') return undefined;
+  let raw: unknown = value;
+  if (typeof value === 'string') {
+    try {
+      raw = JSON.parse(value);
+    } catch {
+      throw new BadRequestException(tr('dashboard.filters_invalid'));
+    }
+  }
+  return normalizeFilters(raw) as unknown as Prisma.InputJsonValue;
+}
 
 /** Map frontend pid ('root'/'0'/number/null) to QueryPrism Int? (null=root). */
 function normalizePid(pid: unknown): number | null {
@@ -150,7 +199,10 @@ export class DashboardService {
 
   /** load_resource: full row + create_name/update_name via User lookup.
    *  403 when createBy !== current user id (ownership check). */
-  async loadResource(id: number): Promise<DashboardResourceRow> {
+  async loadResource(
+    id: number,
+    params: ParamValues = {},
+  ): Promise<DashboardResourceRow> {
     const { oid, uid } = this.currentUser();
     const row = await this.prisma.coreDashboard.findFirst({
       where: { id, oid },
@@ -174,12 +226,19 @@ export class DashboardService {
           })
         : Promise.resolve(null),
     ]);
-    const canvasViewInfo = await this.injectCanvasData(row.canvasViewInfo);
+    const filters = coerceFilters(row.filters);
+    const resolvedParams = resolveParamValues(filters, params);
+    const canvasViewInfo = await this.injectCanvasData(
+      row.canvasViewInfo,
+      filters,
+      resolvedParams,
+    );
     return {
       ...row,
       canvasViewInfo,
       createName: creator?.name ?? creator?.account ?? null,
       updateName: updater?.name ?? updater?.account ?? null,
+      resolvedParams,
     };
   }
 
@@ -188,6 +247,8 @@ export class DashboardService {
    *  component (status/message) instead of failing the whole dashboard load. */
   private async injectCanvasData(
     viewInfo: Prisma.JsonValue,
+    filters: DashboardFilter[] = [],
+    params: ParamValues = {},
   ): Promise<Prisma.JsonValue> {
     if (
       viewInfo == null ||
@@ -217,9 +278,12 @@ export class DashboardService {
           return;
         }
         try {
+          // a bad / missing parameter is a per-component failure like a bad
+          // statement: the other views still load
+          const finalSql = substituteParams(sql, filters, params);
           const result = await this.datasourceService.execSql(
             datasourceId,
-            sql,
+            finalSql,
           );
           const data =
             chart.data != null &&
@@ -245,17 +309,194 @@ export class DashboardService {
    *  context carries the link's run-as identity, under which
    *  injectCanvasData re-runs the stored SQL. Creator names are not looked
    *  up: the embed page shows the dashboard, not its owner. */
-  async loadEmbedded(id: number, oid: number): Promise<CoreDashboard> {
+  async loadEmbedded(
+    id: number,
+    oid: number,
+    params: ParamValues = {},
+  ): Promise<CoreDashboard & { resolvedParams: ParamValues }> {
+    const row = await this.embeddedRow(id, oid);
+    const filters = coerceFilters(row.filters);
+    const resolvedParams = resolveParamValues(filters, params);
+    return {
+      ...row,
+      canvasViewInfo: await this.injectCanvasData(
+        row.canvasViewInfo,
+        filters,
+        resolvedParams,
+      ),
+      resolvedParams,
+    };
+  }
+
+  // --- query_views / test_sql / filter_options ----------------------------
+
+  /** query_views (the page's filter refresh): re-run the stored SQL of the
+   *  selected views with the filter values. Creator-only (403), like
+   *  load_resource; nothing is persisted. */
+  async queryViews(
+    id: number,
+    params: ParamValues = {},
+    componentIds?: string[],
+  ): Promise<DashboardQueryResult> {
+    const { oid, uid } = this.currentUser();
+    const row = await this.findOneOrFail(id, oid);
+    this.assertOwned(row, uid);
+    return this.runViews(row, params, componentIds);
+  }
+
+  /** Embed read (DashboardEmbedService.query): the caller authorized a link
+   *  of this oid, so no ownership check — same shape as queryViews. */
+  async queryEmbedded(
+    id: number,
+    oid: number,
+    params: ParamValues = {},
+    componentIds?: string[],
+  ): Promise<DashboardQueryResult> {
+    const row = await this.embeddedRow(id, oid);
+    return this.runViews(row, params, componentIds);
+  }
+
+  /** test_sql (the SQL editor's Run): substitute, validate, execute against
+   *  a datasource of the caller's workspace. Returns the frontend data shape
+   *  plus the final SQL; a bad parameter is a 400 (the editor shows it). */
+  async testSql(
+    datasource: number,
+    sql: string,
+    filtersRaw?: unknown,
+    params: ParamValues = {},
+    limit?: number,
+  ) {
+    const finalSql = substituteParams(sql, coerceFilters(filtersRaw), params);
+    const result = await this.datasourceService.execSql(
+      datasource,
+      finalSql,
+      limit,
+    );
+    return toQueryPrismDataShape(result, finalSql);
+  }
+
+  /** filter_options: the options of one enum filter of a dashboard the caller
+   *  owns (static list, or the stored option SQL executed). */
+  async filterOptions(
+    id: number,
+    name: string,
+  ): Promise<DashboardEnumOption[]> {
+    const { oid, uid } = this.currentUser();
+    const row = await this.findOneOrFail(id, oid);
+    this.assertOwned(row, uid);
+    return this.optionsOf(this.findFilter(row, name));
+  }
+
+  /** Embed read of the same options (DashboardEmbedService.filterOptions). */
+  async filterOptionsEmbedded(
+    id: number,
+    oid: number,
+    name: string,
+  ): Promise<DashboardEnumOption[]> {
+    const row = await this.embeddedRow(id, oid);
+    return this.optionsOf(this.findFilter(row, name));
+  }
+
+  private async runViews(
+    row: CoreDashboard,
+    params: ParamValues,
+    componentIds?: string[],
+  ): Promise<DashboardQueryResult> {
+    const filters = coerceFilters(row.filters);
+    const resolvedParams = resolveParamValues(filters, params);
+    const picked: Record<string, unknown> = {};
+    const source = row.canvasViewInfo;
+    if (source && typeof source === 'object' && !Array.isArray(source)) {
+      for (const [key, value] of Object.entries(source)) {
+        if (componentIds && !componentIds.includes(key)) continue;
+        if (value && typeof value === 'object' && !Array.isArray(value)) {
+          // a deep copy: the stored canvas is never mutated in place
+          picked[key] = JSON.parse(JSON.stringify(value));
+        }
+      }
+    }
+    const refreshed = (await this.injectCanvasData(
+      picked as unknown as Prisma.JsonValue,
+      filters,
+      resolvedParams,
+    )) as Record<string, Record<string, unknown>>;
+    const views: Record<string, ViewQueryResult> = {};
+    for (const [key, value] of Object.entries(refreshed)) {
+      const hasSql =
+        typeof value.sql === 'string' &&
+        value.sql.trim() !== '' &&
+        Number.isInteger(Number(value.datasource));
+      if (!hasSql) continue;
+      const data = (value.data as { data?: unknown } | undefined)?.data;
+      views[key] = {
+        status: value.status === 'failed' ? 'failed' : 'success',
+        message: typeof value.message === 'string' ? value.message : '',
+        data: {
+          data: Array.isArray(data) ? (data as Record<string, unknown>[]) : [],
+        },
+      };
+    }
+    return { views, params: resolvedParams };
+  }
+
+  private findFilter(row: CoreDashboard, name: string): DashboardFilter {
+    const filter = coerceFilters(row.filters).find((f) => f.name === name);
+    if (!filter) {
+      throw new BadRequestException(tr('dashboard.filter_not_found', { name }));
+    }
+    return filter;
+  }
+
+  /** Static options as stored; dynamic ones from the stored option SQL — the
+   *  first column is the value, the second (if any) the label; blank and
+   *  duplicate values are dropped. */
+  private async optionsOf(
+    filter: DashboardFilter,
+  ): Promise<DashboardEnumOption[]> {
+    if (filter.type !== 'enum') return [];
+    if (filter.options && filter.options.length > 0) return filter.options;
+    if (!filter.optionSql) return [];
+    const result = await this.datasourceService.execSql(
+      filter.optionSql.datasource,
+      filter.optionSql.sql,
+    );
+    const { data } = toQueryPrismDataShape(result);
+    // a cell becomes text only when it is a primitive (an object cell would
+    // stringify to "[object Object]" and make a nonsense option)
+    const toText = (v: unknown): string | null => {
+      if (typeof v === 'string') return v;
+      if (
+        typeof v === 'number' ||
+        typeof v === 'bigint' ||
+        typeof v === 'boolean'
+      ) {
+        return String(v);
+      }
+      return null;
+    };
+    const out: DashboardEnumOption[] = [];
+    const seen = new Set<string>();
+    for (const record of data) {
+      const keys = Object.keys(record);
+      if (keys.length === 0) continue;
+      const value = toText(record[keys[0]]);
+      if (value == null || value === '') continue;
+      if (seen.has(value)) continue;
+      seen.add(value);
+      const label = keys.length > 1 ? toText(record[keys[1]]) : null;
+      out.push({ value, label: label ?? value });
+    }
+    return out;
+  }
+
+  private async embeddedRow(id: number, oid: number): Promise<CoreDashboard> {
     const row = await this.prisma.coreDashboard.findFirst({
       where: { id, oid },
     });
     if (!row) {
       throw new NotFoundException(tr('dashboard.dashboard_not_found', { id }));
     }
-    return {
-      ...row,
-      canvasViewInfo: await this.injectCanvasData(row.canvasViewInfo),
-    };
+    return row;
   }
 
   // --- create (create_resource + create_canvas) --------------------------
@@ -299,6 +540,8 @@ export class DashboardService {
     if (canvasStyleData !== undefined) data.canvasStyleData = canvasStyleData;
     const canvasViewInfo = parseCanvasJson(dto.canvas_view_info);
     if (canvasViewInfo !== undefined) data.canvasViewInfo = canvasViewInfo;
+    const filters = parseFilters(dto.filters);
+    if (filters !== undefined) data.filters = filters;
     return this.prisma.coreDashboard.create({ data });
   }
 
@@ -341,6 +584,8 @@ export class DashboardService {
     if (canvasStyleData !== undefined) data.canvasStyleData = canvasStyleData;
     const canvasViewInfo = parseCanvasJson(dto.canvas_view_info);
     if (canvasViewInfo !== undefined) data.canvasViewInfo = canvasViewInfo;
+    const filters = parseFilters(dto.filters);
+    if (filters !== undefined) data.filters = filters;
     return this.prisma.coreDashboard.update({ where: { id }, data });
   }
 
