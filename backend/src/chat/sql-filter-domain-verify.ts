@@ -15,10 +15,17 @@
  *  dialect, an unparsable statement, a predicate under OR / NOT (not a hard
  *  filter), a non-plain literal (function, CAST, parameter, subquery) and a
  *  column without a resolvable domain all pass untouched.
- *  Known limitations: the outer SELECT's WHERE only (subqueries and
- *  JOIN ... ON are not inspected; a WITH clause's main SELECT is inspected
- *  but its CTEs are opaque, so a filter on a CTE column is never checked);
- *  the comparison is exact after trim (numbers compare numerically), so a
+ *  Every SELECT of the statement is inspected on its own FROM / JOIN — the
+ *  outer one, each CTE body, derived tables and subqueries (GATE-DOMAIN: a
+ *  rejected literal used to slip through on the retry by moving into a CTE).
+ *  A round that still compares a PREVIOUSLY rejected column to the same
+ *  literal — in any shape the parser does not read, e.g. under OR or a
+ *  function — is rejected again (`repeatViolations`).
+ *  Known limitations: JOIN ... ON predicates are not inspected; a column read
+ *  through a CTE or derived-table alias resolves to no domain and passes; an
+ *  OR / NOT-wrapped or function-wrapped predicate is not a hard filter and
+ *  passes unless the same column/literal pair was rejected in an earlier round
+ *  of the run; the comparison is exact after trim (numbers compare numerically), so a
  *  case-only difference is a violation even on a case-insensitive collation;
  *  aliases resolve from the FROM / JOIN clauses of the same SELECT only; a
  *  domain stays complete only while the table does — a value inserted after
@@ -263,40 +270,83 @@ export function verifyFilterValues(
   opts: DomainVerifyOptions = {},
 ): DomainVerification {
   if (domains.length === 0) return { ok: true, violations: [], checked: 0 };
-  let sel: Node;
+  let selects: Node[];
   try {
-    sel = outerSelect(
-      new Parser().astify(sql, { database: dialectOf(engine) }),
-    );
+    const ast = new Parser().astify(sql, { database: dialectOf(engine) });
+    const outer = outerSelect(ast);
+    if (!outer) {
+      return { ok: true, violations: [], checked: 0, skipped: 'unparsable' };
+    }
+    selects = collectSelects(ast);
   } catch {
     return { ok: true, violations: [], checked: 0, skipped: 'unparsable' };
   }
-  if (!sel)
-    return { ok: true, violations: [], checked: 0, skipped: 'unparsable' };
-  const refs = tableRefs(sel);
   const max = opts.maxCandidates ?? DEFAULT_MAX_CANDIDATES;
   const violations: DomainViolation[] = [];
   let checked = 0;
-  for (const lit of filterLiterals(sel)) {
-    const candidates = domainsFor(lit, domains, refs);
-    if (candidates.length === 0) continue;
-    checked += 1;
-    // in the domain of ANY candidate table → fine; the violation names the
-    // first table (an unqualified column shared by two FROM / JOIN tables)
-    if (
-      candidates.some((d) => d.values.some((v) => sameValue(lit.literal, v)))
-    ) {
-      continue;
+  // outer SELECT first (its verdict reads best in the feedback), then every
+  // nested one — each against its own FROM / JOIN, so a CTE body's
+  // `status = 'x'` resolves to the physical table it reads
+  for (const sel of selects) {
+    const refs = tableRefs(sel);
+    for (const lit of filterLiterals(sel)) {
+      const candidates = domainsFor(lit, domains, refs);
+      if (candidates.length === 0) continue;
+      checked += 1;
+      // in the domain of ANY candidate table → fine; the violation names the
+      // first table (an unqualified column shared by two FROM / JOIN tables)
+      if (
+        candidates.some((d) => d.values.some((v) => sameValue(lit.literal, v)))
+      ) {
+        continue;
+      }
+      const d = candidates[0];
+      violations.push({
+        table: d.tableName,
+        column: d.fieldName,
+        literal: lit.literal,
+        candidates: closestValues(lit.literal, d.values, max),
+      });
     }
-    const d = candidates[0];
-    violations.push({
-      table: d.tableName,
-      column: d.fieldName,
-      literal: lit.literal,
-      candidates: closestValues(lit.literal, d.values, max),
-    });
   }
   return { ok: violations.length === 0, violations, checked };
+}
+
+/** Every SELECT node of a parsed statement — the outer one, CTE bodies,
+ *  derived tables, subqueries — in document order. A plain deep walk keyed on
+ *  `type === 'select'`: node-sql-parser nests them differently per dialect
+ *  (`with[].stmt[.ast]`, `from[].expr.ast`, `where` subqueries), and the
+ *  string `tableList` / `columnList` entries carry no nodes to confuse it. */
+export function collectSelects(node: unknown, out: Node[] = []): Node[] {
+  if (Array.isArray(node)) {
+    for (const item of node) collectSelects(item, out);
+    return out;
+  }
+  if (!isNode(node)) return out;
+  if (node.type === 'select') out.push(node);
+  for (const value of Object.values(node)) collectSelects(value, out);
+  return out;
+}
+
+const escapeRe = (s: string): string =>
+  s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
+/** The violations of an EARLIER round whose comparison is still in `sql`:
+ *  `column = 'literal'` / `IN (… 'literal' …)` / `LIKE`, whatever the parser
+ *  could not read (OR / NOT / function shape, a CTE alias). Textual on
+ *  purpose — it backs up the AST pass on the retry rounds (GATE-DOMAIN). */
+export function repeatViolations(
+  sql: string,
+  previous: readonly DomainViolation[],
+): DomainViolation[] {
+  return previous.filter((v) => {
+    const re = new RegExp(
+      // `col = 'x'` · `col <> 'x'` · `col LIKE 'x'` · `col IN (…, 'x', …)`
+      `\\b${escapeRe(v.column)}\\b\\s*(?:=|<>|!=|<=|>=|<|>|\\b(?:i?like|in)\\b[^)]*)\\s*'${escapeRe(v.literal.replace(/'/g, "''"))}'`,
+      'i',
+    );
+    return re.test(sql);
+  });
 }
 
 /** The LLM feedback for a rejected round (`{sql_feedback}`): names the field

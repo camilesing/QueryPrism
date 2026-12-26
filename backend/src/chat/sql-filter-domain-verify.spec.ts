@@ -1,8 +1,10 @@
 import type { EngineType } from '../llm/ai-question';
 import {
   closestValues,
+  repeatViolations,
   renderDomainFeedback,
   verifyFilterValues,
+  type DomainViolation,
   type EnumDomain,
 } from './sql-filter-domain-verify';
 
@@ -19,6 +21,78 @@ const ENGINES: EngineType[] = ['MySQL', 'PostgreSQL', 'SQLite'];
 const FROM = 'FROM orders o JOIN customers c ON o.cid = c.id';
 const run = (where: string, engine: EngineType, domains = DOMAINS) =>
   verifyFilterValues(`SELECT o.id ${FROM} WHERE ${where}`, engine, domains);
+
+describe('nested SELECTs (GATE-DOMAIN: a rejected literal moved into a CTE)', () => {
+  const NESTED = [
+    // CTE body
+    `WITH t AS (SELECT id, status FROM orders WHERE status = 'bad') SELECT x.id FROM t x`,
+    // derived table
+    `SELECT s.id FROM (SELECT id, status FROM orders WHERE status = 'bad') s`,
+    // subquery in WHERE
+    `SELECT id FROM customers WHERE id IN (SELECT cid FROM orders WHERE status = 'bad')`,
+  ];
+  for (const engine of ENGINES) {
+    it.each(NESTED)('%s flags the nested literal: %s', (sql) => {
+      const r = verifyFilterValues(sql, engine, DOMAINS);
+      expect(r.violations.map((v) => v.literal)).toEqual(['bad']);
+    });
+    it(`${engine}: keeps the outer verdict first and resolves each scope on its own`, () => {
+      const r = verifyFilterValues(
+        `WITH t AS (SELECT id, status FROM orders WHERE status = 'bad') ` +
+          `SELECT x.id FROM t x JOIN customers c ON c.id = x.id WHERE c.region = 'west' AND x.status = 'odd'`,
+        engine,
+        DOMAINS,
+      );
+      // x.status reads the CTE alias → no domain; the CTE body's orders.status
+      // and the outer customers.region are both checked
+      expect(r.violations.map((v) => v.column)).toEqual(['region', 'status']);
+      expect(r.checked).toBe(2);
+    });
+  }
+});
+
+describe('repeatViolations (GATE-DOMAIN: the retry still compares the same pair)', () => {
+  const prev: DomainViolation[] = [
+    {
+      table: 'orders',
+      column: 'status',
+      literal: '正常',
+      candidates: ['active'],
+    },
+  ];
+  it('finds the pair again under OR, NOT or a CTE alias', () => {
+    for (const sql of [
+      `SELECT 1 FROM orders WHERE status = '正常' OR status = 'active'`,
+      `SELECT 1 FROM orders WHERE NOT (status <> '正常')`,
+      `WITH t AS (SELECT status FROM orders) SELECT 1 FROM t WHERE status = '正常'`,
+      `SELECT 1 FROM orders WHERE status IN ('active', '正常')`,
+      `SELECT 1 FROM orders WHERE STATUS LIKE '正常'`,
+    ]) {
+      expect(repeatViolations(sql, prev)).toEqual(prev);
+    }
+  });
+  it('is quiet once the filter is dropped or uses a domain value', () => {
+    for (const sql of [
+      `SELECT 1 FROM orders WHERE status = 'active'`,
+      `SELECT 1 FROM orders`,
+      // the word elsewhere (a CASE label) is not the rejected comparison
+      `SELECT CASE WHEN status = 'active' THEN '正常' END FROM orders`,
+      // another column with the same literal
+      `SELECT 1 FROM orders WHERE remark = '正常'`,
+    ]) {
+      expect(repeatViolations(sql, prev)).toEqual([]);
+    }
+  });
+  it('escapes regex metacharacters in the column and the literal', () => {
+    const odd: DomainViolation[] = [
+      { table: 't', column: 'a.b', literal: "x') OR (1=1 --", candidates: [] },
+    ];
+    expect(() => repeatViolations('SELECT 1', odd)).not.toThrow();
+    expect(
+      repeatViolations(`SELECT 1 FROM t WHERE a.b = 'x'') OR (1=1 --'`, odd),
+    ).toEqual(odd);
+  });
+});
 
 describe.each(ENGINES)('sql-filter-domain-verify · %s', (engine) => {
   it('flags an equality literal outside the domain and resolves the alias', () => {
@@ -112,13 +186,15 @@ describe.each(ENGINES)('sql-filter-domain-verify · %s', (engine) => {
     }
   });
 
-  it('does not inspect subqueries, JOIN ... ON or CTE columns (fail open)', () => {
+  it('does not inspect JOIN ... ON or a column read through a CTE / derived alias (fail open)', () => {
+    // a subquery's WHERE is inspected on its own FROM (GATE-DOMAIN)
     const sub = verifyFilterValues(
       `SELECT id FROM customers WHERE id IN (SELECT cid FROM orders WHERE status = 'nope')`,
       engine,
       DOMAINS,
     );
-    expect(sub.checked).toBe(0);
+    expect(sub.checked).toBe(1);
+    expect(sub.violations.map((v) => v.literal)).toEqual(['nope']);
     const joinOn = verifyFilterValues(
       `SELECT c.id FROM customers c JOIN orders o ON o.status = 'nope'`,
       engine,

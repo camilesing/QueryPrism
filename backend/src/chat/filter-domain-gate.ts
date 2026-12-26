@@ -11,6 +11,7 @@ import type { EngineType } from '../llm/ai-question';
 import { loadEnumDomains } from '../semantic/enum-domains';
 import {
   renderDomainFeedback,
+  repeatViolations,
   verifyFilterValues,
   type DomainViolation,
 } from './sql-filter-domain-verify';
@@ -24,6 +25,10 @@ export interface DomainGateHit {
   violations: DomainViolation[];
 }
 
+/** `previous`: the domain violations an earlier round of the SAME run was
+ *  rejected for. A retry that still compares the same column to the same
+ *  literal in a shape the parser does not read (OR / NOT, an alias) is
+ *  rejected again with the same candidates (GATE-DOMAIN). */
 export async function domainGateCheck(o: {
   prisma: PrismaService;
   logger: Logger;
@@ -31,6 +36,7 @@ export async function domainGateCheck(o: {
   tableNames: string[];
   engine: EngineType;
   sql: string;
+  previous?: readonly DomainViolation[];
   userText: (v: DomainViolation) => string;
 }): Promise<DomainGateHit | null> {
   const domains = await loadEnumDomains(
@@ -41,6 +47,16 @@ export async function domainGateCheck(o: {
   );
   if (domains.length === 0) return null;
   const verdict = verifyFilterValues(o.sql, o.engine, domains);
+  if (verdict.ok && o.previous?.length) {
+    const repeats = repeatViolations(o.sql, o.previous);
+    if (repeats.length) {
+      return {
+        cause: repeats.map((v) => o.userText(v)).join('；'),
+        error: renderDomainFeedback(repeats),
+        violations: repeats,
+      };
+    }
+  }
   if (verdict.ok) return null;
   return {
     cause: verdict.violations.map((v) => o.userText(v)).join('；'),

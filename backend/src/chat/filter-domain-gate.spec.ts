@@ -41,6 +41,40 @@ describe('filter-domain-gate · domainGateCheck', () => {
     expect(hit?.error).toMatch(/paid(?!d)/);
   });
 
+  it('rejects a retry that still compares the previously rejected pair (GATE-DOMAIN)', async () => {
+    load.mockResolvedValue([
+      {
+        tableName: 'orders',
+        fieldName: 'status',
+        values: ['active', 'disabled'],
+      },
+    ]);
+    const previous = [
+      {
+        table: 'orders',
+        column: 'status',
+        literal: '正常',
+        candidates: ['active'],
+      },
+    ];
+    // under OR the parser sees no hard filter — the textual repeat check does
+    const underOr = await domainGateCheck({
+      ...base,
+      sql: "SELECT id FROM orders WHERE status = '正常' OR status = 'active'",
+      previous,
+    });
+    expect(underOr?.cause).toBe('status=正常');
+    expect(underOr?.violations).toEqual(previous);
+    // the filter dropped → nothing repeats → the round passes
+    expect(
+      await domainGateCheck({
+        ...base,
+        sql: "SELECT id FROM orders WHERE status = 'active'",
+        previous,
+      }),
+    ).toBeNull();
+  });
+
   it('passes when every literal is in its domain', async () => {
     load.mockResolvedValue([
       { tableName: 'orders', fieldName: 'status', values: ['paid', 'shipped'] },

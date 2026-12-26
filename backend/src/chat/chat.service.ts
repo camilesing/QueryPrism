@@ -81,7 +81,7 @@ import {
   intentCheckMessages,
   verifySqlIntent,
 } from './sql-intent-verify';
-import { deterministicIntentGates } from './intent-gates';
+import { runIntentGates, type DomainViolation } from './intent-gates';
 import {
   buildClarifyAnswer,
   commitClarifyPause,
@@ -1517,6 +1517,9 @@ export class ChatService {
     /** Rejected attempts of this run, oldest first — the retry prompt's
      *  feedback and the source of the `sql-retry` frames. */
     const sqlFailures: SqlAttemptFailure[] = [];
+    // an earlier round's domain violations — a retry still comparing that
+    // column to that literal is rejected again (sql-filter-domain-verify)
+    let domainPrevious: DomainViolation[] = [];
     // The gate that rejected the CURRENT round; roundDetail() stamps it on the
     // round's log row. Reset at the top of every round.
     let roundGate: RejectedGate | undefined;
@@ -1771,27 +1774,24 @@ export class ChatService {
       // `domain_check.enabled` / `fanout_check.enabled`, both default OFF, on the
       // RAW SQL before the LLM cross-check; each fails open when nothing could
       // be inspected. A domain miss may pause for a value; a fan-out miss retries.
-      const sideText = (s: { table: string; column: string }) =>
-        `${s.table}.${s.column}`;
-      const intentHit = await deterministicIntentGates({
+      const intentHit = await runIntentGates({
         prisma: this.prisma,
         logger: this.logger,
         datasourceService: this.datasourceService,
         datasourceId,
-        sampleRows: cfg.semanticProposalSampleRows,
-        tableNames: allowedTables,
-        dsType: ds.type,
-        sql,
-        domainEnabled: cfg.domainCheckEnabled,
-        fanoutEnabled: cfg.fanoutCheckEnabled,
-        relationEdges,
+        ds,
         tables: dsTables.tables,
-        domainUserText: (v) =>
-          msgs.filterValueNotInDomain(v.literal, sideText(v)),
-        fanoutUserText: (v) =>
-          msgs.joinFanout(sideText(v.left), sideText(v.right)),
+        relationEdges,
+        allowedTables,
+        sql,
+        domainPrevious,
+        cfg,
+        msgs,
       });
       if (intentHit) {
+        if (intentHit.gate === 'filter_value_domain') {
+          domainPrevious = intentHit.violations;
+        }
         roundGate = { id: intentHit.gate, error: intentHit.cause };
         await this.triggerLogError(sqlLogId, sqlOperate, roundDetail());
         if (
