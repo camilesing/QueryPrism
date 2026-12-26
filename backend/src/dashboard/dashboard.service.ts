@@ -625,7 +625,10 @@ export class DashboardService {
   }
 
   /** update_canvas: update name + canvas fields + updateBy. No version bump
-   *  (distinct from saveCanvas, which bumps version). Creator-only (403). */
+   *  (distinct from saveCanvas, which bumps version). Creator-only (403); a
+   *  rename must stay unique for the creator, self excluded — the same rule
+   *  as update_resource (DASHX-04b: this path used to bypass it, so a direct
+   *  update_canvas onto a taken name was a 200). */
   async updateCanvas(
     id: number,
     dto: DashboardMutateBody,
@@ -633,6 +636,9 @@ export class DashboardService {
     const { oid, uid } = this.currentUser();
     const existing = await this.findOneOrFail(id, oid);
     this.assertOwned(existing, uid);
+    if (dto.name !== existing.name) {
+      await this.assertNameAvailable(oid, uid, dto.name, id);
+    }
     const data: Prisma.CoreDashboardUpdateInput = {
       name: dto.name,
       updateBy: uid,

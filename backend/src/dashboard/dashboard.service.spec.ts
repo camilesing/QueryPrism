@@ -454,9 +454,10 @@ describe('DashboardService', () => {
 
   describe('updateCanvas (name + canvas, no version bump)', () => {
     it('updates name + canvas fields + updateBy, no version bump', async () => {
-      prisma.coreDashboard.findFirst.mockResolvedValue(
-        dash({ id: 8, name: 'old', createBy: 1, version: 3 }),
-      );
+      // findFirst: the row, then the name-uniquity check of the rename (free)
+      prisma.coreDashboard.findFirst
+        .mockResolvedValueOnce(dash({ id: 8, name: 'old', createBy: 1, version: 3 }))
+        .mockResolvedValueOnce(null);
       prisma.coreDashboard.update.mockResolvedValue(
         dash({ id: 8, name: 'new', version: 3 }), // version unchanged
       );
@@ -491,6 +492,24 @@ describe('DashboardService', () => {
       await expect(
         withUser(1, () => svc.updateCanvas(8, { name: 'x' })),
       ).rejects.toMatchObject({ status: 403 });
+      expect(prisma.coreDashboard.update).not.toHaveBeenCalled();
+    });
+
+    it('refuses a rename onto a name the creator already used (DASHX-04b)', async () => {
+      // findFirst: the row, then the uniqueness lookup (a clash)
+      prisma.coreDashboard.findFirst
+        .mockResolvedValueOnce(dash({ id: 8, name: 'old', createBy: 1 }))
+        .mockResolvedValueOnce(dash({ id: 9, name: 'taken', createBy: 1 }));
+      const svc = makeService(prisma);
+      await expect(
+        withUser(1, () => svc.updateCanvas(8, { name: 'taken' })),
+      ).rejects.toThrow(/taken/);
+      // self excluded from the lookup
+      expect(prisma.coreDashboard.findFirst).toHaveBeenLastCalledWith(
+        expect.objectContaining({
+          where: { oid: 1, createBy: 1, name: 'taken', id: { not: 8 } },
+        }),
+      );
       expect(prisma.coreDashboard.update).not.toHaveBeenCalled();
     });
   });
@@ -776,9 +795,10 @@ describe('DashboardService', () => {
     });
 
     it('updateCanvas with name only leaves canvas fields untouched', async () => {
-      prisma.coreDashboard.findFirst.mockResolvedValue(
-        dash({ id: 23, createBy: 1 }),
-      );
+      // findFirst: the row, then the rename's uniqueness check (free)
+      prisma.coreDashboard.findFirst
+        .mockResolvedValueOnce(dash({ id: 23, name: 'old', createBy: 1 }))
+        .mockResolvedValueOnce(null);
       prisma.coreDashboard.update.mockResolvedValue(dash({ id: 23 }));
       const svc = makeService(prisma);
       await withUser(1, () => svc.updateCanvas(23, { name: 'renamed' }));
@@ -988,9 +1008,12 @@ describe('DashboardService', () => {
     });
 
     it('updateCanvas sets filters when sent and leaves them alone when absent', async () => {
-      prisma.coreDashboard.findFirst.mockResolvedValue(
-        dash({ id: 53, createBy: 1 }),
-      );
+      // findFirst: the first save's row (same name → no lookup), then the
+      // second save's row and its uniqueness check for the new name (free)
+      prisma.coreDashboard.findFirst
+        .mockResolvedValueOnce(dash({ id: 53, name: 'n', createBy: 1 }))
+        .mockResolvedValueOnce(dash({ id: 53, name: 'n', createBy: 1 }))
+        .mockResolvedValueOnce(null);
       prisma.coreDashboard.update.mockResolvedValue(dash({ id: 53 }));
       const svc = makeService(prisma);
       await withUser(1, () =>
