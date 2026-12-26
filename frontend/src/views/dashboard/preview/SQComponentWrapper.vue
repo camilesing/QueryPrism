@@ -29,6 +29,11 @@ const { configItem, showPosition } = toRefs(props)
 const component = ref(null)
 const wrapperId = 'wrapper-outer-id-' + configItem.value.id
 const viewDemoInnerId = computed(() => 'enlarge-inner-content-' + configItem.value.id)
+// A component without a canvas_view_info entry (an API-built canvas or
+// damaged data — the editor always writes one) handed sq-view `undefined`,
+// and its `viewInfo.chart` crashed the whole preview / embed page
+// (BUG-PREVIEW-NOVIEW). It renders as an empty view instead.
+const viewInfo = computed(() => props.canvasViewInfo[props.configItem.id] ?? { chart: {} })
 </script>
 
 <template>
@@ -40,7 +45,7 @@ const viewDemoInnerId = computed(() => 'enlarge-inner-content-' + configItem.val
           ref="component"
           class="component"
           :canvas-view-info="canvasViewInfo"
-          :view-info="canvasViewInfo[configItem.id]"
+          :view-info="viewInfo"
           :config-item="configItem"
           :show-position="showPosition"
           :disabled="true"

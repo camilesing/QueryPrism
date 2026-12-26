@@ -1315,13 +1315,15 @@ defineExpose({
         @style-view="() => styleView(item.id)"
         @edit-sql="() => editSql(item.id)"
       >
+        <!-- a component without a view-info entry renders empty instead of
+             crashing sq-view on viewInfo.chart (BUG-PREVIEW-NOVIEW) -->
         <component
           :is="findComponent(item.component)"
           :ref="'shape_component_' + item.id"
           class="sq-component slot-component"
           :class="{ 'sq-component-hidden': item.component !== 'SQTab' }"
           :config-item="item"
-          :view-info="canvasViewInfo[item.id]"
+          :view-info="canvasViewInfo[item.id] ?? { chart: {} }"
           :canvas-view-info="canvasViewInfo"
           :show-position="'canvas'"
           :disabled="fullscreenFlag"
