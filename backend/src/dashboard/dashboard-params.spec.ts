@@ -248,6 +248,33 @@ describe('resolveParamValues', () => {
     ).toEqual({ t: ['east'] });
   });
 
+  it('rejects a range shape with a side missing instead of falling back (DASHF-21)', () => {
+    const filters = [dateFilter(), numFilter()];
+    const sql =
+      'SELECT 1 WHERE d BETWEEN {{d.start}} AND {{d.end}} AND n BETWEEN {{n.min}} AND {{n.max}}';
+    // number range: one element, one side of the object, an explicit null
+    expect(() => substituteParams(sql, filters, { n: [10] })).toThrow(
+      /two numbers/i,
+    );
+    expect(() => substituteParams(sql, filters, { n: { min: 1 } })).toThrow(
+      /two numbers/i,
+    );
+    expect(() => substituteParams(sql, filters, { n: [10, null] })).toThrow(
+      /two numbers/i,
+    );
+    // date range: the same shapes are a 400 too now, not NULL
+    expect(() => substituteParams(sql, filters, { d: ['2026-12-01'] })).toThrow(
+      /YYYY-MM-DD/,
+    );
+    expect(() =>
+      substituteParams(sql, filters, { d: ['2026-12-01', null] }),
+    ).toThrow(/YYYY-MM-DD/);
+    // a scalar stays "treated as missing": the default (or NULL) applies
+    expect(substituteParams(sql, filters, { n: 'oops', d: 'oops' })).toBe(
+      'SELECT 1 WHERE d BETWEEN NULL AND NULL AND n BETWEEN NULL AND NULL',
+    );
+  });
+
   it('accepts {start, end} objects for ranges', () => {
     expect(
       resolveParamValues([dateFilter()], {

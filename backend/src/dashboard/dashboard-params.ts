@@ -261,8 +261,23 @@ function shapeValue(filter: DashboardFilter, v: unknown): unknown {
       return Array.isArray(v) ? String(v[0]) : String(v);
     case 'date_range':
     case 'number_range': {
-      const r = toRange(v);
-      return r ? [r[0], r[1]] : undefined;
+      // A range SHAPE with a side missing (`[10]`, `{min: 1}`, `[10, null]`)
+      // is malformed, not absent: DASHF-21 — it used to fall back to the
+      // default (or NULL) for one type and 400 for the other. A scalar stays
+      // "treated as missing".
+      if (Array.isArray(v) || isObj(v)) {
+        const r = toRange(v);
+        if (!r || isMissing(r[0]) || isMissing(r[1])) {
+          fail(
+            filter.type === 'number_range'
+              ? 'param_number_invalid'
+              : 'param_date_invalid',
+            { name: filter.name },
+          );
+        }
+        return [r[0], r[1]];
+      }
+      return undefined;
     }
     default:
       return String(v);
