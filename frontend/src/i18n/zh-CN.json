@@ -570,10 +570,12 @@
     "filter_name_placeholder": "字母 / 数字 / 下划线，如 region",
     "filter_label": "显示名称",
     "filter_type": "类型",
-    "filter_type.enum": "枚举（单选）",
-    "filter_type.date_range": "日期范围",
-    "filter_type.number_range": "数值范围",
-    "filter_type.text": "文本",
+    "filter_types": {
+      "enum": "枚举（单选）",
+      "date_range": "日期范围",
+      "number_range": "数值范围",
+      "text": "文本"
+    },
     "filter_required": "必填",
     "filter_default": "默认值",
     "filter_default_optional": "可留空",
@@ -604,14 +606,16 @@
     "param_end": "止",
     "param_min": "最小",
     "param_max": "最大",
-    "date_preset.today": "今天",
-    "date_preset.yesterday": "昨天",
-    "date_preset.last_7_days": "最近 7 天",
-    "date_preset.last_30_days": "最近 30 天",
-    "date_preset.this_week": "本周至今",
-    "date_preset.this_month": "本月至今",
-    "date_preset.this_year": "今年至今",
-    "date_preset.custom": "自定义日期"
+    "date_preset": {
+      "today": "今天",
+      "yesterday": "昨天",
+      "last_7_days": "最近 7 天",
+      "last_30_days": "最近 30 天",
+      "this_week": "本周至今",
+      "this_month": "本月至今",
+      "this_year": "今年至今",
+      "custom": "自定义日期"
+    }
   },
   "readiness": {
     "ready": "工作空间已就绪",

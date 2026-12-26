@@ -570,10 +570,12 @@
     "filter_name_placeholder": "letters / digits / underscores, e.g. region",
     "filter_label": "Label",
     "filter_type": "Type",
-    "filter_type.enum": "Enum (single)",
-    "filter_type.date_range": "Date range",
-    "filter_type.number_range": "Number range",
-    "filter_type.text": "Text",
+    "filter_types": {
+      "enum": "Enum (single)",
+      "date_range": "Date range",
+      "number_range": "Number range",
+      "text": "Text"
+    },
     "filter_required": "Required",
     "filter_default": "Default",
     "filter_default_optional": "optional",
@@ -604,14 +606,16 @@
     "param_end": "to",
     "param_min": "min",
     "param_max": "max",
-    "date_preset.today": "Today",
-    "date_preset.yesterday": "Yesterday",
-    "date_preset.last_7_days": "Last 7 days",
-    "date_preset.last_30_days": "Last 30 days",
-    "date_preset.this_week": "This week to date",
-    "date_preset.this_month": "This month to date",
-    "date_preset.this_year": "This year to date",
-    "date_preset.custom": "Custom dates"
+    "date_preset": {
+      "today": "Today",
+      "yesterday": "Yesterday",
+      "last_7_days": "Last 7 days",
+      "last_30_days": "Last 30 days",
+      "this_week": "This week to date",
+      "this_month": "This month to date",
+      "this_year": "This year to date",
+      "custom": "Custom dates"
+    }
   },
   "readiness": {
     "ready": "Workspace ready",

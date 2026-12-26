@@ -104,8 +104,10 @@ export function parseFilters(raw: unknown): DashboardFilter[] {
   )
 }
 
-/** The i18n key of a filter type's label. */
-export const filterTypeKey = (type: DashboardFilterType): string => 'dashboard.filter_type.' + type
+/** The i18n key of a filter type's label — the nested `filter_types`
+ *  object (vue-i18n walks path segments, so a flat `"filter_type.enum"` key
+ *  next to the `"filter_type"` label was unreachable). */
+export const filterTypeKey = (type: DashboardFilterType): string => 'dashboard.filter_types.' + type
 
 /** One refreshed view as query_views (authenticated) or the embed query returns it. */
 export interface ViewResultLike {
