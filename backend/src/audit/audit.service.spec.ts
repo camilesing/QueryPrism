@@ -348,12 +348,25 @@ describe('AuditService.page (read side)', () => {
 });
 
 describe('AuditService.getOptions', () => {
-  it('derives the operation-type options from the enum (lowercase id, capitalized name)', () => {
+  it('derives the operation-type options from the enum (lowercase id, English name)', () => {
     const { svc } = makeService();
     const options = svc.getOptions();
     expect(options).toHaveLength(Object.values(OperationType).length);
     expect(options[0]).toEqual({ id: 'login', name: 'Login' });
     expect(options.map((o) => o.id)).toContain('disable');
+  });
+
+  it("names the types in the reader's language, as the rows do (I18N-04b)", () => {
+    const { svc } = makeService();
+    const options = requestContextStorage.run(
+      { user: { id: 1, account: 'a', oid: 1, language: 'zh-CN', weight: 0 } },
+      () => svc.getOptions(),
+    );
+    expect(options[0]).toEqual({ id: 'login', name: '登录' });
+    expect(options.find((o) => o.id === 'disable')).toEqual({
+      id: 'disable',
+      name: '停用',
+    });
   });
 });
 

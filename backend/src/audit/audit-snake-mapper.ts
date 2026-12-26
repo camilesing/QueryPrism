@@ -82,8 +82,13 @@ function capitalize(s: string): string {
 }
 
 /** `audit.<group>.<value>` in the caller's language; the capitalized value
- *  when the dictionary has no such key. */
-function display(group: 'operation' | 'status', value: string): string {
+ *  when the dictionary has no such key. Exported for the audit page's
+ *  filter options (AuditService.getOptions), which name the types the way
+ *  the rows do. */
+export function auditLabel(
+  group: 'operation' | 'status',
+  value: string,
+): string {
   const key = `audit.${group}.${value.toLowerCase()}`;
   const text = tr(key);
   return text === key ? capitalize(value) : text;
@@ -102,7 +107,7 @@ export function toAuditLogSnake(
   const oidName = row.oid != null ? (oidNameMap.get(row.oid) ?? '-1') : '-1';
   return {
     id: String(row.id),
-    operation_type_name: display('operation', row.type),
+    operation_type_name: auditLabel('operation', row.type),
     // I18N-04 known limitation: the 111 `@SystemLog({ detail })` decorators
     // store Chinese text, so this only translates once they name keys; a
     // plain text stays as written.
@@ -110,7 +115,7 @@ export function toAuditLogSnake(
     user_name: row.operator ?? '',
     resource_name: row.resources?.[0]?.name ?? '',
     operation_status: status,
-    operation_status_name: display('status', status),
+    operation_status_name: auditLabel('status', status),
     ip_address: row.ipAddress ?? null,
     create_time: row.createdAt.getTime(),
     oid_name: oidName,

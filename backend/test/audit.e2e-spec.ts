@@ -132,12 +132,15 @@ describe('Audit /system/audit (e2e)', () => {
     const ids = arr.map((o) => o.id);
     expect(ids).toContain('create');
     expect(ids).toContain('login');
-    // every option has both fields + name is capitalized display
+    // every option has both fields + the name is the row's label in the
+    // reader's language (the seed admin reads zh-CN — I18N-04b)
     for (const o of arr) {
       expect(typeof o.id).toBe('string');
       expect(typeof o.name).toBe('string');
-      expect(o.name).toBe(o.id.charAt(0).toUpperCase() + o.id.slice(1));
+      expect(o.name.length).toBeGreaterThan(0);
     }
+    expect(arr.find((o) => o.id === 'login')?.name).toBe('登录');
+    expect(arr.find((o) => o.id === 'disable')?.name).toBe('停用');
   });
 
   it('GET /system/audit/page/1/10 (suite window) → {data:[], total_count:0} when empty', async () => {

@@ -23,6 +23,7 @@ import ExcelJS from 'exceljs';
 import { PrismaService } from '../database/prisma.service';
 import { RequestContext } from '../common/context/request-context';
 import {
+  auditLabel,
   toAuditLogSnake,
   type AuditLogRow,
   type AuditLogSnake,
@@ -156,12 +157,14 @@ export class AuditService {
    *  the frontend spreads `[...res]` into the tree-select's option list.
    *  The options are derived from the OperationType enum. `id` is the
    *  lowercase type string (matches what's
-   *  stored in SystemLog.type + what the filter sends); `name` is the
-   *  capitalized display (no backend i18n — §104 deviation). */
+   *  stored in SystemLog.type + what the filter sends); `name` is
+   *  `audit.operation.<type>` in the reader's language, exactly as the rows
+   *  name them (I18N-04b: the dropdown offered "Create" beside a zh list
+   *  saying "新建"; the capitalized enum name stands in without a key). */
   getOptions(): { id: string; name: string }[] {
     return Object.values(OperationType).map((type) => ({
       id: type,
-      name: type.charAt(0).toUpperCase() + type.slice(1),
+      name: auditLabel('operation', type),
     }));
   }
 
