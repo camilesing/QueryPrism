@@ -84,10 +84,47 @@ const mapped =
     });
   };
 
+/** A request body whose declared type none of the parsers reads (text/plain,
+ *  application/xml…) is refused up front with 415: a parser skips it, the
+ *  route then sees `{}` and answers whatever it does for an empty body — a
+ *  500 on a route without a DTO (FUZZ-03). Multipart is left to the
+ *  per-route interceptors (FileInterceptor). GET/HEAD/OPTIONS carry no body
+ *  here; a request without a Content-Type is left to the parsers too. */
+const PARSED_TYPES = ['application/json', 'application/x-www-form-urlencoded'];
+const isParsedType = (contentType: string): boolean => {
+  const mime = contentType.split(';')[0].trim().toLowerCase();
+  return (
+    PARSED_TYPES.includes(mime) ||
+    mime.endsWith('+json') ||
+    mime.startsWith('multipart/')
+  );
+};
+const refuseUnparsedBody = (
+  req: Request,
+  _res: Response,
+  next: NextFunction,
+) => {
+  const type = req.headers['content-type'];
+  const hasBody =
+    Number(req.headers['content-length']) > 0 ||
+    req.headers['transfer-encoding'] != null;
+  if (hasBody && type && !isParsedType(type)) {
+    next(
+      new HttpException(
+        tr('common.unsupported_media_type', undefined, langOf(req)),
+        415,
+      ),
+    );
+    return;
+  }
+  next();
+};
+
 /** Install the parsers on an app created with `{ bodyParser: false }`. Same
  *  order and options as Nest's registerParserMiddleware (json, then
- *  urlencoded with `extended: true`). */
+ *  urlencoded with `extended: true`), behind the unparsed-type guard. */
 export function useBodyParsers(app: INestApplication): void {
+  app.use(refuseUnparsedBody);
   app.use(mapped(express.json()));
   app.use(mapped(express.urlencoded({ extended: true })));
 }

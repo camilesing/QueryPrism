@@ -9,6 +9,7 @@ import { AppModule } from './app.module';
 import { AssistantService } from './assistant/assistant.service';
 import { setI18n } from './common/i18n/translate';
 import { useBodyParsers } from './common/body-parser';
+import { buildCorsOptions } from './common/cors-options';
 
 async function bootstrap() {
   // Nest's own body parsers are replaced by useBodyParsers (below): their
@@ -39,20 +40,13 @@ async function bootstrap() {
     frontendUrl,
     isProduction ? undefined : 'http://localhost:5173',
   ].filter((o): o is string => typeof o === 'string' && o.length > 0);
-  app.enableCors({
-    origin: (
-      origin: string | undefined,
-      callback: (err: Error | null, allow?: string | boolean) => void,
-    ) => {
-      if (!origin) return callback(null, true); // 同源 / 非浏览器请求
-      if (staticOrigins.includes(origin)) return callback(null, true);
-      assistantService
-        .isOriginAllowed(origin)
-        .then((allowed) => callback(null, allowed))
-        .catch(() => callback(null, false)); // fail-closed
-    },
-    credentials: true,
-  });
+  // Origin policy + the pinned header / method lists: cors-options.ts.
+  app.enableCors(
+    buildCorsOptions({
+      staticOrigins,
+      isOriginAllowed: (origin) => assistantService.isOriginAllowed(origin),
+    }),
+  );
 
   // Phase 9: frontend expects `/api/v1`.
   app.setGlobalPrefix('api/v1');

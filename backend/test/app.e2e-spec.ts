@@ -50,6 +50,17 @@ describe('Application bootstrap (e2e)', () => {
     expect(res.text).toBe('Request body exceeds the size limit');
   });
 
+  it('answers 415 for a body whose type no parser reads (FUZZ-03 text/plain)', async () => {
+    // The parsers skip a text/plain body, the route would see `{}` — on a
+    // route without a DTO that was a 500.
+    const res = await request(app.getHttpServer())
+      .post('/api/v1/login/access-token')
+      .set('Content-Type', 'text/plain')
+      .send('username=admin');
+    expect(res.status).toBe(415);
+    expect(res.text).toBe('Unsupported request Content-Type');
+  });
+
   it('answers 400 (not 500) for a malformed JSON document (FUZZ-03)', async () => {
     const res = await request(app.getHttpServer())
       .post('/api/v1/login/access-token')
