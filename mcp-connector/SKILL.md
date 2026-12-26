@@ -60,8 +60,8 @@ Inputs (all optional, but `question` is required unless `clarify_record_id` is s
 - `chat_id` — reuse a chat from `start_chat` or a previous answer to keep context.
   It must belong to this workspace (`Chat ID is not exist` /
   `The chat does not belong to this MCP workspace` otherwise).
-- `model_id` — a model from `list_models`; any other id silently falls back to the
-  workspace default model.
+- `model_id` — a model from `list_models`, or the workspace default model's id. Any other
+  id falls back to the default and the result says so (`ignored_model_id` + `note`).
 - `return_img` — see "Chart images".
 
 Result:

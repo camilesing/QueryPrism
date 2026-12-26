@@ -120,6 +120,7 @@ function makeService() {
     datasource: ['findMany'],
     chat: ['findUnique'],
     aiModelWorkspaceMapping: ['findMany', 'findFirst'],
+    aiModel: ['findFirst'],
   });
   prisma.aiModelWorkspaceMapping.findFirst.mockResolvedValue({ id: 1 });
 
@@ -414,9 +415,10 @@ describe('McpService tool handlers', () => {
     expect(m.chatService.runPipeline).not.toHaveBeenCalled();
   });
 
-  it('ask_question drops a model_id that is not mapped to the workspace', async () => {
+  it('ask_question drops a model_id that is neither mapped nor the default', async () => {
     const m = makeService();
     m.prisma.aiModelWorkspaceMapping.findFirst.mockResolvedValue(null);
+    m.prisma.aiModel.findFirst.mockResolvedValue(null);
     m.chatService.start.mockResolvedValue({ id: 7 });
     m.chatService.runPipeline.mockReturnValue(
       asyncFrom<ChatSseEvent>(happyEvents()),
@@ -436,6 +438,32 @@ describe('McpService tool handlers', () => {
       ignored_model_id: 99,
       note: 'Model #99 is not available in this workspace; the default model was used',
     });
+  });
+
+  it('ask_question honors the workspace default model id, which has no mapping (MODEL-09b)', async () => {
+    const m = makeService();
+    m.prisma.aiModelWorkspaceMapping.findFirst.mockResolvedValue(null);
+    m.prisma.aiModel.findFirst.mockResolvedValue({ id: 4 });
+    m.chatService.start.mockResolvedValue({ id: 7 });
+    m.chatService.runPipeline.mockReturnValue(
+      asyncFrom<ChatSseEvent>(happyEvents()),
+    );
+
+    const result = await m.service.handleAskQuestion(context(), {
+      question: 'q',
+      model_id: 4,
+    });
+
+    // the default is looked up only once the mapping missed
+    expect(m.prisma.aiModel.findFirst).toHaveBeenCalledWith({
+      where: { id: 4, defaultModel: true },
+      select: { id: true },
+    });
+    expect(m.chatService.runPipeline).toHaveBeenCalledWith(7, 'q', 4);
+    // naming the default is not a drop: no note
+    expect(JSON.parse(blockText(result))).not.toHaveProperty(
+      'ignored_model_id',
+    );
   });
 
   it('ask_question passes a mapped model_id through', async () => {

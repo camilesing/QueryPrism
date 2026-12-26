@@ -374,17 +374,25 @@ export class McpService {
       const oid = ctx.integration.oid;
       let chatId = args.chat_id;
 
-      // A caller-supplied model_id is only honored when the model is mapped to
-      // the integration's workspace; otherwise the pipeline falls back to the
-      // workspace default — and the result says so (the drop used to be
-      // silent, MODEL-09).
+      // A caller-supplied model_id is honored when the model is mapped to the
+      // integration's workspace, or when it IS the workspace default (that one
+      // has no mapping; naming it is the same as naming nothing — it used to be
+      // reported as dropped, MODEL-09b); otherwise the pipeline falls back to
+      // the default — and the result says so (the drop used to be silent,
+      // MODEL-09).
       let modelId = args.model_id;
       let ignoredModelId: number | undefined;
       if (modelId != null) {
         const mapping = await this.prisma.aiModelWorkspaceMapping.findFirst({
           where: { modelId, oid },
         });
-        if (!mapping) {
+        const isDefault =
+          !mapping &&
+          (await this.prisma.aiModel.findFirst({
+            where: { id: modelId, defaultModel: true },
+            select: { id: true },
+          })) != null;
+        if (!mapping && !isDefault) {
           modelId = undefined;
           ignoredModelId = args.model_id;
         }
