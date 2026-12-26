@@ -12,8 +12,10 @@
 //
 // Known limitations (next to the code that owns them):
 // - A role / enum suggestion needs a non-empty meaning (the semantic layer's
-//   own contract). It defaults to the column comment; without a comment the
-//   admin has to type one, so bulk-accepting such columns fails per item.
+//   own contract). It defaults to the column comment, which the response ships
+//   as `comment` so the panel pre-fills it; without a comment the admin has to
+//   type one — the panel keeps such a row untickable until then, and accept()
+//   still fails that item per item when a blank meaning reaches it.
 // - The heuristic never reads column names, so a code stored as a number still
 //   gets the numeric treatment — the confidence is the only signal for that.
 // - Suggestions are not persisted: "ignore" is simply not accepting them.
@@ -55,6 +57,10 @@ export interface ProposalSuggestion extends Omit<
 > {
   /** Localized reason shown to the admin. */
   reason: string;
+  /** Column comment from the synced metadata — the meaning accept() falls
+   *  back to. Shipped so the panel pre-fills (and the admin may edit) it
+   *  instead of hiding the fallback; null when the column has no comment. */
+  comment: string | null;
 }
 
 export interface ProposalResult {
@@ -127,6 +133,12 @@ export class SemanticProposalService {
     const fields = table.fields ?? [];
     const fieldTypes: Record<string, string> = {};
     for (const f of fields) fieldTypes[f.fieldName] = f.fieldType ?? '';
+    // The meaning fallback of accept() (columnComment) — shipped with each
+    // suggestion so the panel shows it instead of hiding it.
+    const comments = new Map<string, string>();
+    for (const f of fields) {
+      if (f.fieldComment) comments.set(f.fieldName, f.fieldComment);
+    }
     const primaryKeys = fields
       .filter((f) => f.isPrimaryKey)
       .map((f) => f.fieldName);
@@ -263,6 +275,7 @@ export class SemanticProposalService {
       sampled_rows: rows.length,
       suggestions: suggestions.map(({ reason_params, ...s }) => ({
         ...s,
+        comment: comments.get(s.field) ?? null,
         reason: tr(`semantic.suggest_reason.${s.reason_key}`, reason_params),
       })),
     };

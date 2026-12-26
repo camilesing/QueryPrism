@@ -1,5 +1,9 @@
 <template>
-  <el-card v-loading="loading" class="suggestion-panel">
+  <el-card
+    v-loading="loading"
+    class="suggestion-panel"
+    :class="{ 'has-suggestions': suggestions.length > 0 }"
+  >
     <template #header>
       <div class="panel-head">
         <span>{{ t('semantic.suggest.title') }}</span>
@@ -42,41 +46,90 @@
     <template v-else>
       <div class="panel-meta">
         {{ t('semantic.suggest.generated', { n: suggestions.length, rows: sampledRows }) }}
+        <span class="panel-hint">{{ t('semantic.suggest.hint') }}</span>
       </div>
-      <el-table :data="suggestions" row-key="key" @selection-change="onSelectionChange">
-        <el-table-column type="selection" width="44" :selectable="isAcceptable" />
-        <el-table-column prop="field" :label="t('semantic.suggest.field')" min-width="130" />
-        <el-table-column :label="t('semantic.suggest.kind')" width="96">
-          <template #default="{ row }">
-            <el-tag size="small" :type="kindTag(row.kind)">{{
-              t(`semantic.suggest.kinds.${row.kind}`)
-            }}</el-tag>
-          </template>
-        </el-table-column>
-        <el-table-column :label="t('semantic.suggest.value')" min-width="150">
-          <template #default="{ row }">
-            <span v-if="row.kind === 'role'">{{ row.role }}</span>
-            <span v-else-if="row.kind === 'metric'"
-              >{{ row.metric?.aggregation }} ({{ row.metric?.name }})</span
-            >
-            <span v-else-if="row.kind === 'enum'">{{ (row.enum_values ?? []).join(', ') }}</span>
-            <span v-else class="empty-hint">{{ t('semantic.suggest.empty_hint') }}</span>
-          </template>
-        </el-table-column>
-        <el-table-column :label="t('semantic.suggest.meaning')" min-width="150">
-          <template #default="{ row }">
-            <el-input
-              v-model="row.meaning"
-              size="small"
-              :placeholder="t('semantic.suggest.meaning_ph')"
-            />
-          </template>
-        </el-table-column>
-        <el-table-column :label="t('semantic.suggest.reason')" min-width="260" prop="reason" />
-        <el-table-column :label="t('semantic.suggest.confidence')" width="96">
-          <template #default="{ row }">{{ Math.round(row.confidence * 100) }}%</template>
-        </el-table-column>
-      </el-table>
+      <!-- Fills the page like the entity tabs: the table scrolls inside and the
+           footer stays visible. The card is overflow:hidden, so a long table
+           used to push the accept button out of reach with no scrollbar. -->
+      <div class="table-region">
+        <el-table
+          :data="suggestions"
+          row-key="key"
+          height="100%"
+          @selection-change="onSelectionChange"
+        >
+          <el-table-column type="selection" width="44" :selectable="isAcceptable" />
+          <el-table-column prop="field" :label="t('semantic.suggest.field')" min-width="130" />
+          <el-table-column :label="t('semantic.suggest.kind')" width="96">
+            <template #default="{ row }">
+              <el-tag size="small" :type="kindTag(row.kind)">{{
+                t(`semantic.suggest.kinds.${row.kind}`)
+              }}</el-tag>
+            </template>
+          </el-table-column>
+          <!-- Field role and aggregation are editable before accepting; enum
+             values stay read-only (a curated change, made in the semantic list
+             after acceptance). -->
+          <el-table-column :label="t('semantic.suggest.value')" min-width="150">
+            <template #default="{ row }">
+              <el-select
+                v-if="row.kind === 'role'"
+                v-model="row.role"
+                size="small"
+                class="value-select"
+              >
+                <el-option
+                  v-for="role in FIELD_ROLES"
+                  :key="role"
+                  :label="t(`semantic.role_${role}`)"
+                  :value="role"
+                />
+              </el-select>
+              <el-select
+                v-else-if="row.kind === 'metric' && row.metric"
+                v-model="row.metric.aggregation"
+                size="small"
+                class="value-select"
+              >
+                <el-option
+                  v-for="aggregation in AGGREGATIONS"
+                  :key="aggregation"
+                  :label="aggregation"
+                  :value="aggregation"
+                />
+              </el-select>
+              <span v-else-if="row.kind === 'enum'">{{ (row.enum_values ?? []).join(', ') }}</span>
+              <span v-else class="empty-hint">{{ t('semantic.suggest.empty_hint') }}</span>
+            </template>
+          </el-table-column>
+          <el-table-column :label="t('semantic.suggest.meaning')" min-width="180">
+            <template #default="{ row }">
+              <!-- Only field-role / enum rows carry a meaning: the accept endpoint
+                 ignores it for metrics, and `empty` rows cannot be accepted.
+                 Pre-filled from the column comment; while it is blank the row's
+                 checkbox stays disabled (isAcceptable) — the red mark and the
+                 tooltip say why. -->
+              <div
+                v-if="needsMeaning(row)"
+                class="meaning-cell"
+                :title="row.meaning.trim() ? undefined : t('semantic.suggest.meaning_required')"
+              >
+                <span v-if="!row.meaning.trim()" class="meaning-required">*</span>
+                <el-input
+                  v-model="row.meaning"
+                  size="small"
+                  :class="{ 'is-blank': !row.meaning.trim() }"
+                  :placeholder="t('semantic.suggest.meaning_ph')"
+                />
+              </div>
+            </template>
+          </el-table-column>
+          <el-table-column :label="t('semantic.suggest.reason')" min-width="260" prop="reason" />
+          <el-table-column :label="t('semantic.suggest.confidence')" width="96">
+            <template #default="{ row }">{{ Math.round(row.confidence * 100) }}%</template>
+          </el-table-column>
+        </el-table>
+      </div>
       <div class="panel-footer">
         <el-button
           type="primary"
@@ -104,7 +157,8 @@ import { semanticApi, type ProposalAcceptItem, type ProposalSuggestion } from '@
 interface Row extends ProposalSuggestion {
   /** Stable key: kind + field (one field can carry several kinds). */
   key: string
-  /** Editable; falls back to the column comment (supplied by the admin). */
+  /** Editable; pre-filled with the column comment (the backend's own meaning
+   *  fallback). A blank role / enum row cannot be ticked — see isAcceptable. */
   meaning: string
 }
 
@@ -157,6 +211,13 @@ watch([selectedDs, tableName], () => {
   sampledRows.value = 0
 })
 
+/** Field roles a `role` row can be switched to — the vocabulary of the semantic
+ * list (`FIELD_ROLES` on the backend) and of `semantic.role_*` labels. */
+const FIELD_ROLES = ['metric', 'dimension', 'time', 'other'] as const
+/** Aggregations the proposal engine proposes; the dropdown offers the same set
+ * (COUNT / COUNT_DISTINCT are valid for the accept endpoint but never proposed). */
+const AGGREGATIONS = ['SUM', 'AVG', 'MAX', 'MIN'] as const
+
 function kindTag(kind: string): 'primary' | 'success' | 'warning' | 'info' {
   if (kind === 'role') return 'primary'
   if (kind === 'metric') return 'warning'
@@ -164,11 +225,22 @@ function kindTag(kind: string): 'primary' | 'success' | 'warning' | 'info' {
   return 'success'
 }
 
-/** An `empty` row (whole-table all-NULL column, plan M3) is a finding, not a
- *  proposal: the accept DTO rejects the kind by design, so it cannot be
- *  selected — the fix is unchecking the column in the datasource field list. */
+/** Only field-role / enum rows carry a meaning: the accept endpoint requires
+ *  one for them (a FieldSemantic row cannot be saved blank) and ignores it
+ *  for metrics. */
+function needsMeaning(row: Row) {
+  return row.kind === 'role' || row.kind === 'enum'
+}
+
+/** Checkbox gate. An `empty` row (whole-table all-NULL column, plan M3) is a
+ *  finding, not a proposal: the accept DTO rejects the kind by design — the
+ *  fix is unchecking the column in the datasource field list. A role / enum
+ *  row whose meaning is still blank (nothing typed, no comment pre-filled)
+ *  would fail per item on accept, so it stays untickable until the admin
+ *  types one: bulk accept never dies on "meaning required" again. */
 function isAcceptable(row: Row) {
-  return row.kind !== 'empty'
+  if (row.kind === 'empty') return false
+  return !needsMeaning(row) || row.meaning.trim() !== ''
 }
 type AcceptableRow = Row & { kind: Exclude<Row['kind'], 'empty'> }
 
@@ -182,7 +254,9 @@ async function generate() {
     suggestions.value = result.suggestions.map((s) => ({
       ...s,
       key: `${s.kind}:${s.field}`,
-      meaning: '',
+      // The column comment is what accept() would fall back to: show it as
+      // the (editable) meaning instead of hiding the fallback.
+      meaning: s.comment ?? '',
     }))
     sampledRows.value = result.sampled_rows
   } finally {
@@ -202,9 +276,11 @@ function toItem(row: AcceptableRow): ProposalAcceptItem {
     kind: row.kind,
   }
   if (row.kind === 'metric') {
+    // `metric_name` is not sent on purpose: the backend derives the metric
+    // code from field + aggregation (`metricCode`), so it follows the dropdown
+    // instead of keeping the code proposed for the original aggregation.
     return {
       ...base,
-      metric_name: row.metric?.name,
       aggregation: row.metric?.aggregation,
     }
   }
@@ -218,10 +294,9 @@ function toItem(row: AcceptableRow): ProposalAcceptItem {
 
 async function acceptSelected() {
   // Belt and braces for the `selectable` column: an `empty` row never reaches
-  // the request body (the DTO would turn the whole batch into a 400).
-  const acceptable = selected.value.filter(
-    (row): row is AcceptableRow => isAcceptable(row),
-  )
+  // the request body (the DTO would turn the whole batch into a 400), and a
+  // role / enum row whose meaning was cleared after ticking is dropped too.
+  const acceptable = selected.value.filter((row): row is AcceptableRow => isAcceptable(row))
   if (acceptable.length === 0) return
   accepting.value = true
   try {
@@ -256,6 +331,27 @@ function ignoreSelected() {
 <style scoped lang="less">
 .suggestion-panel {
   margin-top: 12px;
+  // With suggestions the card fills the page like the entity tabs: the table
+  // scrolls inside, the meta line and the footer stay visible. The card is
+  // overflow:hidden, so a long table used to push the accept button out of
+  // reach with no scrollbar to get there.
+  &.has-suggestions {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    min-height: 0;
+
+    :deep(.ed-card__body) {
+      display: flex;
+      flex: 1;
+      flex-direction: column;
+      min-height: 0;
+    }
+  }
+}
+.table-region {
+  flex: 1;
+  min-height: 0;
 }
 .panel-head {
   display: flex;
@@ -270,6 +366,26 @@ function ignoreSelected() {
   margin-bottom: 8px;
   color: var(--el-text-color-secondary);
   font-size: 12px;
+}
+.panel-hint {
+  margin-left: 12px;
+}
+.value-select {
+  width: 100%;
+}
+.meaning-cell {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.meaning-required {
+  flex: none;
+  color: var(--ed-color-danger);
+  font-weight: 600;
+}
+// A blank required meaning: the input itself says so, not only the asterisk.
+.meaning-cell .is-blank :deep(.ed-input__wrapper) {
+  box-shadow: 0 0 0 1px var(--ed-color-danger) inset;
 }
 .panel-footer {
   margin-top: 12px;

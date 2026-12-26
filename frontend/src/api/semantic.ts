@@ -138,6 +138,9 @@ export interface ProposalSuggestion {
   reason: string
   enum_values?: string[]
   metric?: { name: string; aggregation: string }
+  /** Synced column comment — the meaning the accept path falls back to; the
+   *  panel pre-fills it. null when the column has no comment. */
+  comment?: string | null
 }
 
 export interface ProposalResult {

@@ -262,19 +262,21 @@
       "generate": "自动解析",
       "empty": "选择一张表并自动解析，查看候选的字段角色、枚举值域和原子指标。在接受之前不会写入任何内容。",
       "generated": "采样 {rows} 行，得到 {n} 条建议",
+      "hint": "可就地修改字段角色与聚合方式；「字段角色」「枚举」行需填写业务含义（有列注释的已预填，可改），填好后勾选并点击「保存所选」",
       "field": "字段",
       "kind": "类型",
-      "kinds": { "role": "角色", "enum": "枚举", "metric": "指标", "empty": "全表无值" },
+      "kinds": { "role": "字段角色", "enum": "枚举", "metric": "指标", "empty": "全表无值" },
       "empty_hint": "此列全表无值，可在数据源字段列表取消勾选",
       "value": "建议内容",
       "meaning": "业务含义",
-      "meaning_ph": "角色/枚举必填",
+      "meaning_ph": "字段角色/枚举必填",
+      "meaning_required": "必填：填写业务含义后才可勾选接受",
       "reason": "理由",
       "confidence": "置信度",
-      "accept_selected": "接受所选（{n}）",
+      "accept_selected": "保存所选（{n}）",
       "ignore_selected": "忽略所选（{n}）",
-      "done": "已接受 {n} 条建议",
-      "partial": "接受 {ok} 条，失败 {failed} 条——首个错误：{first}"
+      "done": "已保存 {n} 条建议",
+      "partial": "保存 {ok} 条，失败 {failed} 条——首个错误：{first}"
     }
   },
   "metric": {

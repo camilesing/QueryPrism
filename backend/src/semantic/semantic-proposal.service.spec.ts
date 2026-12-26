@@ -189,6 +189,21 @@ describe('SemanticProposalService.propose', () => {
     expect(result.suggestions[0]).not.toHaveProperty('reason_params');
   });
 
+  it('ships the column comment (the meaning fallback) and null without one', async () => {
+    const m = makeService();
+    const result = await runAs(7, () => m.service.propose(1, 'orders'));
+    // every suggestion of a commented column carries it, so the panel can
+    // pre-fill the meaning the accept path would otherwise fall back to
+    const status = result.suggestions.filter((s) => s.field === 'status');
+    expect(status.length).toBeGreaterThan(0);
+    for (const s of status) expect(s.comment).toBe('Order status');
+    const uncommented = result.suggestions.filter(
+      (s) => s.field === 'created_at' || s.field === 'amount',
+    );
+    expect(uncommented.length).toBeGreaterThan(0);
+    for (const s of uncommented) expect(s.comment).toBeNull();
+  });
+
   it('localizes the reason per user: an en user gets the English message', async () => {
     const m = makeService();
     const result = await runAs({ language: 'en' }, () =>

@@ -262,19 +262,21 @@
       "generate": "Auto-detect",
       "empty": "Pick a table to auto-detect candidate field roles, enum domains and metrics from its sampled rows. Nothing is written until you accept it.",
       "generated": "{n} suggestions from {rows} sampled rows",
+      "hint": "Adjust the field role or aggregation in place; type a meaning for field-role and enum rows (pre-filled from the column comment when there is one — edit as needed), then tick the rows and click “Save selected”",
       "field": "Field",
       "kind": "Type",
-      "kinds": { "role": "Role", "enum": "Enum", "metric": "Metric", "empty": "Empty" },
+      "kinds": { "role": "Field role", "enum": "Enum", "metric": "Metric", "empty": "Empty" },
       "empty_hint": "No value in the whole table — uncheck this column in the datasource field list",
       "value": "Suggestion",
       "meaning": "Meaning",
-      "meaning_ph": "Required for roles / enums",
+      "meaning_ph": "Required for field roles / enums",
+      "meaning_required": "Required — type a meaning before ticking this row to accept",
       "reason": "Reason",
       "confidence": "Confidence",
-      "accept_selected": "Accept selected ({n})",
+      "accept_selected": "Save selected ({n})",
       "ignore_selected": "Ignore selected ({n})",
-      "done": "{n} suggestions accepted",
-      "partial": "{ok} accepted, {failed} failed — first error: {first}"
+      "done": "{n} suggestions saved",
+      "partial": "{ok} saved, {failed} failed — first error: {first}"
     }
   },
   "metric": {
