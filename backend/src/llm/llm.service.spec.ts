@@ -7,6 +7,7 @@ import {
   AzureChatOpenAI as AzureChatOpenAICtor,
 } from '@langchain/openai';
 import {
+  CONNECTIVITY_TEST_TIMEOUT_MS,
   LlmService,
   type ChatChunk,
   type ChatLike,
@@ -288,6 +289,30 @@ describe('LlmService.chat / testConnection', () => {
     aiModel.findUnique.mockResolvedValue(fakeModel());
     const res = await svc.testConnection(1);
     expect(res.success).toBe(true);
+  });
+
+  it('gives up on a silent model at the probe deadline (MODEL-05)', async () => {
+    // An unreachable api_domain neither resolves nor rejects for 100+s; the
+    // admin page's test button must not wait for the OS connect timeout.
+    // (Real timers with a short deadline: jest.useFakeTimers() in Jest 30
+    // leaves clearTimeout undefined for the tests that follow.)
+    ChatOpenAI.mockImplementation(() => ({
+      stream: () => new Promise(() => {}),
+    }));
+    const { svc, aiModel } = makeService({});
+    aiModel.findUnique.mockResolvedValue(fakeModel());
+    const started = Date.now();
+    const res = await svc.testConnection(1, 30);
+    expect(Date.now() - started).toBeLessThan(CONNECTIVITY_TEST_TIMEOUT_MS);
+    expect(res).toEqual({
+      success: false,
+      message:
+        'No reply from the model within 0s — check api_domain and the network',
+    });
+  });
+
+  it('the probe deadline defaults to 8s (MODEL-05 acceptance: ≤9s)', () => {
+    expect(CONNECTIVITY_TEST_TIMEOUT_MS).toBeLessThanOrEqual(9_000);
   });
 
   it('reports failure when the model stream throws', async () => {

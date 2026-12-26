@@ -30,6 +30,12 @@ import { tr } from '../common/i18n/translate';
  *  with a stored AiModel. */
 export const ENV_FALLBACK_MODEL_ID = 0;
 
+/** Upper bound on the one-token connectivity probe (MODEL-05). The provider
+ *  SDKs set no connection timeout of their own — the OpenAI client waits 10
+ *  minutes, and an ftp:// / file:// api_domain or a non-routable IP sat in the
+ *  OS connect for 100+s, past the admin page's own 100s request timeout. */
+export const CONNECTIVITY_TEST_TIMEOUT_MS = 8_000;
+
 /** A single streamed token group: visible content + reasoning (either may be
  *  empty for a given chunk). `usage` is set on the final chunk when
  *  the provider emits LangChain's `usage_metadata` (DeepSeek/OpenAI attach it
@@ -250,9 +256,12 @@ export class LlmService {
   }
 
   /** One-token connectivity probe for AiModelService.testStatus. Never throws
-   *  — degrades to {success:false, message}. */
+   *  — degrades to {success:false, message}. Bounded by
+   *  CONNECTIVITY_TEST_TIMEOUT_MS: past the deadline the probe is left running
+   *  (its late reply is discarded) and the caller gets the timeout message. */
   async testConnection(
     modelId?: number,
+    timeoutMs: number = CONNECTIVITY_TEST_TIMEOUT_MS,
   ): Promise<{ success: boolean; message: string }> {
     try {
       const resolved = await this.resolveModel(modelId);
@@ -262,16 +271,38 @@ export class LlmService {
           message: tr('llm.model_no_apikey'),
         };
       }
-      const stream = await resolved.chat.stream([new HumanMessage('ping')]);
       // Just confirm the model produces at least one chunk; we don't need its
       // content. The chat contract returns an async iterable (LangChain's
       // ReadableStream or a fake async iterable in tests).
-      let responded = false;
-      for await (const chunk of stream) {
-        responded = chunk !== undefined;
-        break;
+      const probe = (async (): Promise<boolean> => {
+        const stream = await resolved.chat.stream([new HumanMessage('ping')]);
+        for await (const chunk of stream) {
+          return chunk !== undefined;
+        }
+        return false;
+      })();
+      let timer: NodeJS.Timeout | undefined;
+      const deadline = new Promise<'timeout'>((resolve) => {
+        timer = setTimeout(() => resolve('timeout'), timeoutMs);
+      });
+      let outcome: boolean | 'timeout';
+      try {
+        outcome = await Promise.race([probe, deadline]);
+      } finally {
+        clearTimeout(timer);
       }
-      return responded
+      if (outcome === 'timeout') {
+        this.logger.warn(
+          `LLM connectivity test: no reply within ${timeoutMs}ms`,
+        );
+        return {
+          success: false,
+          message: tr('llm.connection_timeout', {
+            seconds: Math.round(timeoutMs / 1000),
+          }),
+        };
+      }
+      return outcome
         ? { success: true, message: tr('llm.connection_ok') }
         : { success: false, message: tr('llm.model_empty_response') };
     } catch (e) {
