@@ -4,6 +4,11 @@
 
     <span v-if="showTimer" class="span-403">{{ unauthorizedTitle }}</span>
     <span v-else class="span-403">{{ title || routerTitle || '' }}</span>
+    <!-- the page had no way out (BUG-ROOT-NOTFOUND): a signed-in visitor goes
+         back to the app, an anonymous one to the login page -->
+    <el-button v-if="!showTimer" class="back-home" type="primary" @click="backHome">
+      {{ t('common.back_home') }}
+    </el-button>
   </div>
 </template>
 
@@ -15,9 +20,14 @@ import { computed, onMounted, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { toLoginPage } from '@/utils/utils'
 import { useI18n } from 'vue-i18n'
+import { useUserStore } from '@/stores/user'
 const { t } = useI18n()
 const route = useRoute()
 const router = useRouter()
+const userStore = useUserStore()
+const backHome = () => {
+  router.push(userStore.getUid ? '/' : toLoginPage('/'))
+}
 defineProps({
   title: propTypes.string,
 })
@@ -66,5 +76,8 @@ onMounted(() => {
   margin: 0;
   font-size: var(--ed-font-size-base);
   color: var(--ed-text-color-secondary);
+}
+.back-home {
+  margin-top: 16px;
 }
 </style>

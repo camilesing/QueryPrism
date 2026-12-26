@@ -329,16 +329,18 @@ export const routes = [
     component: Page401,
   },
   // Unknown path (NFRX-03: a logged-in /#/nope rendered a blank app) → the
-  // error page with a "not found" title. The watcher lets every path but the
-  // login pages through to it; unknown ones used to match no route at all.
+  // error page with a "not found" title, rendered IN PLACE: the path stays
+  // in the address bar and the watcher's login check runs on it. The former
+  // redirect to /401 resolved BEFORE the guard — /401 is on the assistant
+  // whitelist (the embedded pages land there without a login token) — so an
+  // anonymous /#/nope or / got the error page instead of the login page
+  // (BUG-ROOT-NOTFOUND).
   {
     path: '/:pathMatch(.*)*',
     name: 'not-found',
     hidden: true,
-    redirect: () => ({
-      path: '/401',
-      query: { title: i18n.global.t('common.page_not_found') },
-    }),
+    component: Page401,
+    props: () => ({ title: i18n.global.t('common.page_not_found') }),
   },
 ]
 const router = createRouter({
