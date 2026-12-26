@@ -39,6 +39,25 @@ export interface McpIntegrationMutateBody {
   status?: string;
 }
 
+type IntegrationDelegate = Pick<PrismaService['mcpIntegration'], 'findFirst'>;
+
+/** One integration per name in a workspace: 400 `mcp.name_exists` when
+ *  another row (not `exceptId`) already carries the name. */
+async function assertUniqueName(
+  db: IntegrationDelegate,
+  oid: number,
+  name: string,
+  exceptId?: number,
+): Promise<void> {
+  const clash = await db.findFirst({
+    where: { oid, name, ...(exceptId ? { id: { not: exceptId } } : {}) },
+    select: { id: true },
+  });
+  if (clash) {
+    throw new BadRequestException(tr('mcp.name_exists', { name }));
+  }
+}
+
 export interface AuthenticatedMcpIntegration {
   integration: McpIntegration;
   user: CurrentUserInfo;
@@ -95,6 +114,9 @@ export class McpIntegrationService {
       throw new BadRequestException('name is required');
     }
     const oid = this.currentOid();
+    // One integration per name in a workspace (the picker and the audit
+    // list read by name); duplicates used to be allowed.
+    await assertUniqueName(this.prisma.mcpIntegration, oid, name);
     // Never fall back to uid 1: an unauthenticated context would create an
     // integration whose run-as identity is the system admin.
     const createdBy = RequestContext.getUserId();
@@ -154,6 +176,9 @@ export class McpIntegrationService {
       });
       if (!existing) {
         throw new NotFoundException(tr('mcp.integration_not_found', { id }));
+      }
+      if (data.name !== undefined) {
+        await assertUniqueName(tx.mcpIntegration, oid, data.name, id);
       }
       return tx.mcpIntegration.update({ where: { id }, data });
     });

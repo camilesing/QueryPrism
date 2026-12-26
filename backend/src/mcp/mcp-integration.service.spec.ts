@@ -115,7 +115,10 @@ describe('McpIntegrationService admin CRUD', () => {
 
   it('updates only owned rows and validates status', async () => {
     const { service, prisma } = makeService();
-    prisma.mcpIntegration.findFirst.mockResolvedValue({ id: 1 });
+    // findFirst: the owned row, then the duplicate-name lookup (free)
+    prisma.mcpIntegration.findFirst
+      .mockResolvedValueOnce({ id: 1 })
+      .mockResolvedValueOnce(null);
     prisma.mcpIntegration.update.mockResolvedValue(
       row({ oid: 2, name: 'new', status: 'disabled' }),
     );
@@ -144,7 +147,9 @@ describe('McpIntegrationService admin CRUD', () => {
 
   it('update runs the ownership check + write in ONE transaction', async () => {
     const { service, prisma } = makeService();
-    prisma.mcpIntegration.findFirst.mockResolvedValue({ id: 1 });
+    prisma.mcpIntegration.findFirst
+      .mockResolvedValueOnce({ id: 1 })
+      .mockResolvedValueOnce(null);
     prisma.mcpIntegration.update.mockResolvedValue(row({ oid: 2 }));
 
     await withUser(() => service.update({ id: 1, name: 'x' }));
@@ -153,6 +158,24 @@ describe('McpIntegrationService admin CRUD', () => {
       where: { id: 1, oid: 2 },
       select: { id: true },
     });
+    // …then the rename's duplicate lookup, self excluded, in the same tx
+    expect(prisma.mcpIntegration.findFirst).toHaveBeenCalledWith({
+      where: { oid: 2, name: 'x', id: { not: 1 } },
+      select: { id: true },
+    });
+  });
+
+  it('refuses a name another integration of the workspace already uses (create and rename)', async () => {
+    const { service, prisma } = makeService();
+    prisma.mcpIntegration.findFirst.mockResolvedValue({ id: 5 });
+    await expect(
+      withUser(() => service.create({ name: ' dup ' })),
+    ).rejects.toThrow(/已存在名为「dup」/);
+    expect(prisma.mcpIntegration.create).not.toHaveBeenCalled();
+    await expect(
+      withUser(() => service.update({ id: 1, name: 'dup' })),
+    ).rejects.toThrow(/已存在名为「dup」/);
+    expect(prisma.mcpIntegration.update).not.toHaveBeenCalled();
   });
 
   it('rotateToken runs the ownership check + write in ONE transaction', async () => {

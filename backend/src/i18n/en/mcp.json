@@ -4,5 +4,6 @@
   "token_invalid": "Invalid MCP token",
   "ws_unavailable": "The MCP integration's workspace is unavailable",
   "chat_not_found": "Chat not found",
-  "model_id_not_mapped": "Model #{{id}} is not available in this workspace; the default model was used"
+  "model_id_not_mapped": "Model #{{id}} is not available in this workspace; the default model was used",
+  "name_exists": "An MCP integration named \"{{name}}\" already exists in this workspace"
 }
