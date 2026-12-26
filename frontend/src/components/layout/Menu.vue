@@ -70,6 +70,9 @@ const routerList = computed(() => {
       !route.path.includes('prompt') &&
       !route.path.includes('permission') &&
       !route.path.includes('embeddedCommon') &&
+      // public iframe page: pushing its raw path would request the literal
+      // ':token' — a route with a path param is never a menu entry
+      !route.path.includes('/embed/') &&
       !route.path.includes('preview') &&
       !route.path.includes('audit') &&
       route.path !== '/login' &&
