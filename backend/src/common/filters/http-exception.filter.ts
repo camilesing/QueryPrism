@@ -16,6 +16,7 @@ import {
 } from '@nestjs/common';
 import { I18nValidationException } from 'nestjs-i18n';
 import { Response } from 'express';
+import { Prisma } from '@prisma/client';
 import { tr } from '../i18n/translate';
 import { bodyParserError, bodyParserMessage } from '../body-parser';
 
@@ -74,6 +75,19 @@ export class HttpExceptionFilter implements ExceptionFilter {
       // text instead of a 500 (MCPR-03).
       status = bodyError.status;
       message = bodyParserMessage(bodyError.type, bodyError.status);
+    } else if (exception instanceof Prisma.PrismaClientValidationError) {
+      // Malformed query arguments. In practice always caller input no DTO
+      // filtered — an id like 99999999999999999999 / abc on a route that parses
+      // with `+id`, a name that arrived as an object (FUZZ-02 / FUZZ-01). The
+      // caller cannot fix a 500 and the raw text names the source file and
+      // the query, so: log it like a bug, answer 400 with a generic message.
+      // Known limitation: a validation error caused by a server-side bug is
+      // also reported as 400 — the log entry above is where to look.
+      this.logger.error(
+        `Prisma validation error: ${(exception as Error).message}`,
+      );
+      status = HttpStatus.BAD_REQUEST;
+      message = tr('common.invalid_request');
     } else {
       this.logger.error(
         `Unhandled exception: ${(exception as Error)?.message}`,

@@ -15,5 +15,6 @@
   "unknown_error": "Unknown error",
   "payload_too_large": "Request body exceeds the size limit",
   "malformed_json": "Request body is not valid JSON",
-  "unsupported_media_type": "Unsupported request Content-Type"
+  "unsupported_media_type": "Unsupported request Content-Type",
+  "invalid_request": "Invalid request"
 }

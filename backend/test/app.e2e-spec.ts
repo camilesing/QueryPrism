@@ -1,7 +1,7 @@
 import { INestApplication } from '@nestjs/common';
 import request from 'supertest';
 import { App } from 'supertest/types';
-import { bootstrapApp, type ApiEnvelope } from './helpers/e2e-app';
+import { bootstrapApp, login, type ApiEnvelope } from './helpers/e2e-app';
 import { SEED } from './helpers/seed';
 
 describe('Application bootstrap (e2e)', () => {
@@ -68,6 +68,24 @@ describe('Application bootstrap (e2e)', () => {
       .send('{"username": "admin",');
     expect(res.status).toBe(400);
     expect(res.text).toBe('Request body is not valid JSON');
+  });
+
+  it('answers 400 (not 500) for an id no DTO filtered (FUZZ-02)', async () => {
+    // ParseIntPipe lets 1e20 through and /chat parses with `+id` (NaN): both
+    // used to reach Prisma and come back as a 500 with the query text.
+    const token = await login(app);
+    const big = await request(app.getHttpServer())
+      .get('/api/v1/system/aimodel/99999999999999999999')
+      .set('X-QUERYPRISM-TOKEN', token);
+    // the seed admin reads zh-CN; what matters is the status and that the
+    // body carries neither Prisma's text nor a source path
+    expect(big.status).toBe(400);
+    expect(big.text).not.toMatch(/prisma|invocation|src\//i);
+    const nan = await request(app.getHttpServer())
+      .get('/api/v1/chat/abc')
+      .set('X-QUERYPRISM-TOKEN', token);
+    expect(nan.status).toBe(400);
+    expect(nan.text).not.toMatch(/prisma|invocation|src\//i);
   });
 
   it('lists datasources with the success envelope (authenticated)', async () => {

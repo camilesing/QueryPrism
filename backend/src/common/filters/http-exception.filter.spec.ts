@@ -8,6 +8,7 @@ import {
   HttpException,
 } from '@nestjs/common';
 import { I18nValidationException } from 'nestjs-i18n';
+import { Prisma } from '@prisma/client';
 import { HttpExceptionFilter } from './http-exception.filter';
 import { setI18n } from '../i18n/translate';
 
@@ -150,6 +151,29 @@ describe('HttpExceptionFilter', () => {
         status: 500,
         body: 'Internal server error',
       });
+    });
+  });
+
+  describe('Prisma validation errors (FUZZ-02)', () => {
+    it('answers 400 with a generic text — the query text stays in the log', () => {
+      // what `where: { id: 1e20 }` / `{ id: NaN }` raises before reaching the DB
+      const ex = new Prisma.PrismaClientValidationError(
+        'Invalid `prisma.aiModel.findUnique()` invocation in\n' +
+          '/Users/dev/app/src/ai-model/ai-model.service.ts:31:20\nArgument `id`: Invalid format',
+        { clientVersion: '6.19.3' },
+      );
+      const out = run(ex);
+      expect(out.status).toBe(400);
+      expect(out.body).toBe('Invalid request');
+      expect(out.body).not.toContain('/Users/dev');
+    });
+
+    it('leaves a known Prisma request error (a real DB answer) as a 500', () => {
+      const ex = new Prisma.PrismaClientKnownRequestError('Unique constraint', {
+        code: 'P2002',
+        clientVersion: '6.19.3',
+      });
+      expect(run(ex)).toEqual({ status: 500, body: 'Internal server error' });
     });
   });
 

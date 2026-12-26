@@ -15,5 +15,6 @@
   "unknown_error": "未知错误",
   "payload_too_large": "请求体超过大小限制",
   "malformed_json": "请求体不是合法的 JSON",
-  "unsupported_media_type": "不支持的请求 Content-Type"
+  "unsupported_media_type": "不支持的请求 Content-Type",
+  "invalid_request": "请求参数不合法"
 }
