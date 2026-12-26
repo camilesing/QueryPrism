@@ -474,13 +474,43 @@ describe('Assistant (e2e)', () => {
         { id: asst.id, account: member.account },
         { secret },
       );
+      const credential = `Embedded ${certificate}`;
       const res = await request(app.getHttpServer())
         .get('/api/v1/user/info')
-        .set(ASSISTANT_TOKEN_HEADER, `Embedded ${certificate}`);
+        .set(ASSISTANT_TOKEN_HEADER, credential);
       expect(res.status).toBe(200);
       expect((res.body as ApiEnvelope<{ id: number }>).data.id).toBe(
         member.uid,
       );
+      // EMBAPP-02b: the chat page then reads these with the same credential
+      // — under the plain JwtAuthGuard each was a 401 and the page landed on
+      // the 401 screen one request after the handshake
+      const statuses: Record<string, number> = {};
+      for (const path of [
+        '/api/v1/system/parameter/chat',
+        '/api/v1/datasource/list',
+        '/api/v1/system/aimodel/default',
+        '/api/v1/system/aimodel/list/by_ws',
+      ]) {
+        statuses[path] = (
+          await request(app.getHttpServer())
+            .get(path)
+            .set(ASSISTANT_TOKEN_HEADER, credential)
+        ).status;
+      }
+      expect(statuses).toEqual({
+        '/api/v1/system/parameter/chat': 200,
+        '/api/v1/datasource/list': 200,
+        '/api/v1/system/aimodel/default': 200,
+        '/api/v1/system/aimodel/list/by_ws': 200,
+      });
+      // getTables is a POST; an unknown id reaching the workspace-scoped
+      // lookup (404, not 401) proves the guard let the credential through
+      const tables = await request(app.getHttpServer())
+        .post('/api/v1/datasource/getTables/999999')
+        .set(ASSISTANT_TOKEN_HEADER, credential)
+        .send({});
+      expect(tables.status).toBe(404);
       // anonymous is still rejected: @Public() on the route only skips the
       // class guard, the method guard still checks a credential
       const anon = await request(app.getHttpServer()).get('/api/v1/user/info');

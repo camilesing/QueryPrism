@@ -33,6 +33,8 @@ import {
 import type { Response } from 'express';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
 import { AdminGuard } from '../auth/admin.guard';
+import { AssistantOrJwtGuard } from '../auth/assistant-or-jwt.guard';
+import { Public } from '../common/decorators/public.decorator';
 import { SystemLog } from '../audit/system-log.decorator';
 import { OperationModule, OperationType } from '../audit/operation.enum';
 import { CurrentUser } from '../common/decorators/current-user.decorator';
@@ -74,8 +76,13 @@ export class AiModelController {
     return rows.map((r) => toAiModelSnake(r));
   }
 
-  /** GET /system/aimodel/default — the currently default model (or null). */
+  /** GET /system/aimodel/default — the currently default model (or null).
+   *  Read by the type-4 embedded page with the certificate alone: @Public()
+   *  skips the class guard, the method guard takes the assistant token OR
+   *  the login JWT (EMBAPP-02). List mode — no api_key either way. */
   @Get('default')
+  @Public()
+  @UseGuards(AssistantOrJwtGuard)
   async findDefault(): Promise<AiModelSnake | null> {
     const row = await this.aiModelService.findDefault();
     return row ? toAiModelSnake(row) : null;
@@ -84,6 +91,8 @@ export class AiModelController {
   /** GET /system/aimodel/list/by_ws — models bound to the caller's workspace
    *  (oid derived from the JWT currentUser; the frontend sends no query). */
   @Get('list/by_ws')
+  @Public()
+  @UseGuards(AssistantOrJwtGuard)
   async listByWorkspace(
     @CurrentUser() user: CurrentUserInfo,
   ): Promise<(AiModelSnake & { weight: number })[]> {

@@ -34,6 +34,8 @@ import { FileInterceptor } from '@nestjs/platform-express';
 import type { Response } from 'express';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
 import { WsAdminGuard } from '../auth/ws-admin.guard';
+import { AssistantOrJwtGuard } from '../auth/assistant-or-jwt.guard';
+import { Public } from '../common/decorators/public.decorator';
 import type { CurrentUserInfo } from '../common/context/request-context';
 import { CurrentUser } from '../common/decorators/current-user.decorator';
 import { SystemLog } from '../audit/system-log.decorator';
@@ -71,7 +73,12 @@ export class DatasourceController {
 
   // ─── list / get (snake) ──────────────────────────────────────────────
 
+  /** Every chat page reads it, including the type-4 embedded one right
+   *  after the certificate handshake: @Public() skips the class guard, the
+   *  method guard takes the assistant token OR the login JWT (EMBAPP-02). */
   @Get('list')
+  @Public()
+  @UseGuards(AssistantOrJwtGuard)
   async list(@CurrentUser() user: CurrentUserInfo) {
     const rows = await this.ds.findAll();
     // Ordinary members need the list to start chats, but the encrypted
@@ -186,8 +193,12 @@ export class DatasourceController {
 
   // ─── live introspection (camelCase passthrough) ──────────────────────
 
+  /** Read by the embedded page with the certificate alone (EMBAPP-02);
+   *  scoped to the caller's workspace, like every connector load. */
   @Post('getTables/:id')
   @HttpCode(200)
+  @Public()
+  @UseGuards(AssistantOrJwtGuard)
   getTables(@Param('id') id: string) {
     return this.ds.getTables(+id);
   }

@@ -7,7 +7,10 @@
 //   - GET /login   (getLogin) — PUBLIC (@Public): login-group params the
 //     login page reads to pick the default SSO provider (login.default_login;
 //     0 → local login).
-//   - GET /chat    (getChat)  — auth: chat-group UI flags (chatConfig store).
+//   - GET /chat    (getChat)  — auth: chat-group UI flags (chatConfig store);
+//     the type-4 embedded page reads it with the certificate alone
+//     (AssistantOrJwtGuard, as GET /datasource/list, /datasource/getTables,
+//     /system/aimodel/default and /system/aimodel/list/by_ws — EMBAPP-02).
 //   - GET /        (findAll)  — auth (admin): all parameter rows; the admin
 //     page filters client-side by pkey prefix (chat/login/platform).
 //   - POST /       (save)    — auth (admin): multipart form whose `data` text
@@ -28,6 +31,7 @@ import {
 import { AnyFilesInterceptor } from '@nestjs/platform-express';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
 import { AdminGuard } from '../auth/admin.guard';
+import { AssistantOrJwtGuard } from '../auth/assistant-or-jwt.guard';
 import { Public } from '../common/decorators/public.decorator';
 import { SystemLog } from '../audit/system-log.decorator';
 import { OperationModule, OperationType } from '../audit/operation.enum';
@@ -45,8 +49,14 @@ export class ParameterController {
     return this.parameterService.getGroup('login');
   }
 
-  /** GET /system/parameter/chat — chat-group UI flags (post-login). */
+  /** GET /system/parameter/chat — chat-group UI flags (post-login). The
+   *  type-4 embedded page loads them right after /user/info with the
+   *  certificate alone: @Public() skips the class guard, the method guard
+   *  accepts EITHER the assistant token or the login JWT (EMBAPP-02 — the
+   *  page used to land on the 401 screen one request after the handshake). */
   @Get('chat')
+  @Public()
+  @UseGuards(AssistantOrJwtGuard)
   getChat() {
     return this.parameterService.getGroup('chat');
   }
