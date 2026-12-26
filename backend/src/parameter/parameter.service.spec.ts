@@ -285,9 +285,13 @@ describe('ParameterService', () => {
     });
 
     it('rejects a non-positive embedding count and a 0/1 boolean', async () => {
+      // the refusal is rendered in the caller's language (I18N-02: the test
+      // dictionary is en), naming the parameter and the value
       await expect(
         service.save([{ pkey: 'embedding.datasource_count', pval: '0' }]),
-      ).rejects.toThrow(BadRequestException);
+      ).rejects.toThrow(
+        'Parameter embedding.datasource_count must be a positive integer: 0',
+      );
       await expect(
         service.save([{ pkey: 'embedding.table_enabled', pval: '1' }]),
       ).rejects.toThrow(BadRequestException);

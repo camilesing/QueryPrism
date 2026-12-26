@@ -1,0 +1,7 @@
+{
+  "value_invalid": "Parameter {{key}} has an invalid value: {{value}}",
+  "timezone_invalid": "Parameter {{key}} must be a valid IANA time zone (e.g. Asia/Shanghai): {{value}}",
+  "positive_integer": "Parameter {{key}} must be a positive integer: {{value}}",
+  "non_negative_integer": "Parameter {{key}} must be a non-negative integer: {{value}}",
+  "fraction": "Parameter {{key}} must be a number in [0,1]: {{value}}"
+}

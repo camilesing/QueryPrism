@@ -29,10 +29,12 @@ import { PrismaService } from '../database/prisma.service';
 import { jsonValueToString } from '../common/utils/json-value';
 import {
   EMBEDDING_PARAMETER_KEYS,
+  ParameterFormatError,
   embeddingFieldOfKey,
   parseEmbeddingParameter,
   resolveEmbeddingConfig,
 } from '../common/config/embedding-config';
+import { tr } from '../common/i18n/translate';
 import { EmbeddingBackfillService } from '../embedding/embedding-backfill.service';
 
 /** A single parameter key/value pair in the frontend's {pkey, pval} shape. */
@@ -149,8 +151,14 @@ export class ParameterService {
       try {
         parseEmbeddingParameter(field, item.pval);
       } catch (e) {
+        // the parameter's own text in the caller's language (I18N-02); the
+        // Chinese message stays what the startup log prints
         throw new BadRequestException(
-          e instanceof Error ? e.message : String(e),
+          e instanceof ParameterFormatError
+            ? tr(`parameter.${e.rule}`, { key: e.key, value: e.value })
+            : e instanceof Error
+              ? e.message
+              : String(e),
         );
       }
     }

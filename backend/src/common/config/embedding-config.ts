@@ -247,7 +247,51 @@ function showValue(value: unknown): string {
 }
 
 /** Strict parse of ONE saved value. Throws on anything shape-invalid — no
- *  silent truncation/substitution. */
+ *  silent truncation/substitution.
+ *
+ *  A refused value throws ParameterFormatError (I18N-02): its `message` is the
+ *  Chinese text the startup log has always shown; the admin API boundary
+ *  renders `parameter.<rule>` with {key, value} in the caller's language. */
+export type ParameterRule =
+  | 'value_invalid'
+  | 'timezone_invalid'
+  | 'positive_integer'
+  | 'non_negative_integer'
+  | 'fraction';
+
+export class ParameterFormatError extends Error {
+  constructor(
+    readonly rule: ParameterRule,
+    readonly key: string,
+    readonly value: string,
+    message: string,
+  ) {
+    super(message);
+  }
+}
+
+const CHINESE_RULE_TEXT: Record<ParameterRule, string> = {
+  value_invalid: '的值非法',
+  timezone_invalid: '必须是有效的 IANA 时区（如 Asia/Shanghai）',
+  positive_integer: '必须是正整数',
+  non_negative_integer: '必须是非负整数',
+  fraction: '必须是 [0,1] 内的数值',
+};
+
+function invalidParameter(
+  rule: ParameterRule,
+  field: keyof EmbeddingConfig,
+  shown: string,
+): never {
+  const key = PARAMETER_KEYS[field];
+  throw new ParameterFormatError(
+    rule,
+    key,
+    shown,
+    `参数 ${key} ${CHINESE_RULE_TEXT[rule]}: ${shown}`,
+  );
+}
+
 export function parseEmbeddingParameter(
   field: keyof EmbeddingConfig,
   value: unknown,
@@ -256,16 +300,12 @@ export function parseEmbeddingParameter(
     // Only strings reach here in practice (the admin API sends pval strings);
     // '' = the server's zone, anything else must be a valid IANA zone.
     if (typeof value !== 'string') {
-      throw new Error(
-        `参数 ${PARAMETER_KEYS[field]} 的值非法: ${showValue(value)}`,
-      );
+      invalidParameter('value_invalid', field, showValue(value));
     }
     const s = value.trim();
     if (s === '') return '';
     if (s.length > 64 || !isValidTimeZone(s)) {
-      throw new Error(
-        `参数 ${PARAMETER_KEYS[field]} 必须是有效的 IANA 时区（如 Asia/Shanghai）: ${showValue(value)}`,
-      );
+      invalidParameter('timezone_invalid', field, showValue(value));
     }
     return s;
   }
@@ -275,14 +315,10 @@ export function parseEmbeddingParameter(
       typeof value === 'string' ? value.trim().toLowerCase() : undefined;
     if (s === 'true') return true;
     if (s === 'false') return false;
-    throw new Error(
-      `参数 ${PARAMETER_KEYS[field]} 的值非法: ${showValue(value)}`,
-    );
+    invalidParameter('value_invalid', field, showValue(value));
   }
   if (typeof value === 'boolean' || value === null || value === undefined) {
-    throw new Error(
-      `参数 ${PARAMETER_KEYS[field]} 的值非法: ${showValue(value)}`,
-    );
+    invalidParameter('value_invalid', field, showValue(value));
   }
   if (INTEGER_FIELDS.has(field)) {
     // booleans/null already rejected above → string | number remain
@@ -290,10 +326,10 @@ export function parseEmbeddingParameter(
       typeof value === 'number' ? String(value) : (value as string).trim();
     const min = NON_NEGATIVE_INTEGER_FIELDS.has(field) ? 0 : 1;
     if (!/^[0-9]+$/.test(s) || parseInt(s, 10) < min) {
-      throw new Error(
-        `参数 ${PARAMETER_KEYS[field]} 必须是${
-          min === 0 ? '非负整数' : '正整数'
-        }: ${s}`,
+      invalidParameter(
+        min === 0 ? 'non_negative_integer' : 'positive_integer',
+        field,
+        s,
       );
     }
     return parseInt(s, 10);
@@ -301,9 +337,7 @@ export function parseEmbeddingParameter(
   const f =
     typeof value === 'number' ? value : Number((value as string).trim());
   if (!Number.isFinite(f) || f < 0 || f > 1) {
-    throw new Error(
-      `参数 ${PARAMETER_KEYS[field]} 必须是 [0,1] 内的数值: ${showValue(value)}`,
-    );
+    invalidParameter('fraction', field, showValue(value));
   }
   return f;
 }
