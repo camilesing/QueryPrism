@@ -63,6 +63,37 @@ describe('HttpExceptionFilter', () => {
       });
     });
 
+    it('renders class-validator default texts through validation.<rule> (I18N-03)', () => {
+      // the test dictionary is en: the text reads the same, with the property
+      expect(
+        run(
+          new I18nValidationException([
+            {
+              property: 'account',
+              constraints: { isNotEmpty: 'account should not be empty' },
+            },
+            {
+              property: 'kind',
+              constraints: {
+                isIn: 'kind must be one of the following values: a, b',
+              },
+            },
+            {
+              property: 'name',
+              constraints: { matches: 'name must not be blank' },
+            }, // the DTO's own text
+            {
+              property: 'id',
+              constraints: { isNotEmpty: 'common.id_is_required' },
+            }, // a key
+          ]),
+        ),
+      ).toEqual({
+        status: 400,
+        body: 'account should not be empty; kind must be one of: a, b; name must not be blank; id is required',
+      });
+    });
+
     it('falls back to the internal-error message when nothing extracts', () => {
       // default-constructed: errors === undefined → ?? [] arm
       expect(run(new I18nValidationException())).toEqual({

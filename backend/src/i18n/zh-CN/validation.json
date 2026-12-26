@@ -1,0 +1,23 @@
+{
+  "isNotEmpty": "{{property}} 不能为空",
+  "arrayNotEmpty": "{{property}} 不能为空",
+  "isString": "{{property}} 必须是字符串",
+  "isInt": "{{property}} 必须是整数",
+  "isNumber": "{{property}} 必须是数字",
+  "isBoolean": "{{property}} 必须是布尔值",
+  "isArray": "{{property}} 必须是数组",
+  "isObject": "{{property}} 必须是对象",
+  "isIn": "{{property}} 必须是以下值之一：{{detail}}",
+  "isEnum": "{{property}} 必须是以下值之一：{{detail}}",
+  "isEmail": "{{property}} 必须是邮箱地址",
+  "minLength": "{{property}} 长度不能少于 {{detail}} 个字符",
+  "maxLength": "{{property}} 长度不能超过 {{detail}} 个字符",
+  "length": "{{property}} 长度必须为 {{detail}} 个字符",
+  "min": "{{property}} 不能小于 {{detail}}",
+  "max": "{{property}} 不能大于 {{detail}}",
+  "matches": "{{property}} 格式不正确",
+  "arrayMinSize": "{{property}} 至少包含 {{detail}} 项",
+  "arrayMaxSize": "{{property}} 最多包含 {{detail}} 项",
+  "nestedValidation": "{{property}} 的嵌套值不合法",
+  "whitelistValidation": "{{property}} 不允许传入"
+}

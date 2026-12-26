@@ -19,6 +19,7 @@ import { Response } from 'express';
 import { Prisma } from '@prisma/client';
 import { tr } from '../i18n/translate';
 import { bodyParserError, bodyParserMessage } from '../body-parser';
+import { localizeConstraint } from '../i18n/validation-messages';
 
 @Catch()
 export class HttpExceptionFilter implements ExceptionFilter {
@@ -40,12 +41,21 @@ export class HttpExceptionFilter implements ExceptionFilter {
       const messages: string[] = [];
       const walk = (
         errors: Array<{
+          property?: string;
           constraints?: Record<string, string>;
           children?: unknown[];
         }>,
       ) => {
         for (const e of errors) {
-          if (e.constraints) messages.push(...Object.values(e.constraints));
+          // I18N-03: a DTO key is translated, a class-validator default text
+          // is rendered through validation.<rule>; a DTO's own text is kept
+          if (e.constraints) {
+            for (const [rule, text] of Object.entries(e.constraints)) {
+              messages.push(
+                localizeConstraint(rule, text, e.property ?? '').trim(),
+              );
+            }
+          }
           if (Array.isArray(e.children) && e.children.length) {
             walk(e.children as typeof errors);
           }

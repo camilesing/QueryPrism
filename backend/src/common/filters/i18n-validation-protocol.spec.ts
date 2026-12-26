@@ -53,8 +53,9 @@ describe('I18nValidationPipe ↔ HttpExceptionFilter protocol', () => {
     const body = filterBody(thrown as HttpException);
     expect(typeof body).toBe('string');
     expect(body).not.toContain('[object Object]');
-    // The constraint string (untranslated in a unit test; localized in-app)
-    // must survive into the body — not the bare "Bad Request".
-    expect(body).toMatch(/language must be one of the following values/);
+    // The constraint is rendered through validation.<rule> (the test
+    // dictionary is en; I18N-03), property + values in the text — never the
+    // bare "Bad Request".
+    expect(body).toBe('language must be one of: en, zh-CN');
   });
 });
