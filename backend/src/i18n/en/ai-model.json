@@ -5,5 +5,6 @@
   "config_shape_invalid": "config must be a list of {key, val} rows or an object of parameter values",
   "config_range_invalid": "Parameter {{key}} must be a number between {{min}} and {{max}}{{int}}",
   "config_rule_integer": " (an integer)",
-  "config_json_invalid": "Parameter {{key}} must be a JSON object"
+  "config_json_invalid": "Parameter {{key}} must be a JSON object",
+  "api_domain_invalid": "api_domain must be an http:// or https:// URL"
 }

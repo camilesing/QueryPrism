@@ -238,6 +238,21 @@ describe('AiModel + platform (e2e)', () => {
     ]);
   });
 
+  it('refuses a non-http api_domain (MODEL-08)', async () => {
+    const { id } = (await createModel()).body.data as AiModelSnake;
+    for (const api_domain of ['ftp://x', 'file:///etc/passwd', 'not-a-url']) {
+      const bad = await asAdmin()
+        .put('/api/v1/system/aimodel')
+        .send({ id, api_domain });
+      expect(bad.status).toBe(400);
+      expect(bad.text).toContain('http');
+    }
+    const ok = await asAdmin()
+      .put('/api/v1/system/aimodel')
+      .send({ id, api_domain: 'http://127.0.0.1:3000/api/v1/' });
+    expect(ok.status).toBe(200);
+  });
+
   it('PUT /system/aimodel/default/:id sets this model as default; GET /default returns it', async () => {
     const { id } = (await createModel()).body.data as AiModelSnake;
     const res = await asAdmin()

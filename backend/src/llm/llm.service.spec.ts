@@ -12,6 +12,7 @@ import {
   type ChatChunk,
   type ChatLike,
   type LlmStreamChunk,
+  summarizeLlmError,
 } from './llm.service';
 import { OPEN_TAG, CLOSE_TAG } from './reasoning';
 import { AiModel } from '@prisma/client';
@@ -323,6 +324,28 @@ describe('LlmService.chat / testConnection', () => {
     aiModel.findUnique.mockResolvedValue(fakeModel());
     const res = await svc.testConnection(1);
     expect(res).toEqual({ success: false, message: 'upstream down' });
+  });
+
+  it('does not echo an upstream response body: status + error name only (MODEL-08)', async () => {
+    // a loopback api_domain answered our own 404 text inside the SDK error
+    const err = Object.assign(
+      new Error('404 Cannot POST /api/v1/v1/messages'),
+      { name: 'NotFoundError', status: 404 },
+    );
+    ChatOpenAI.mockImplementation(() => ({
+      stream: () => Promise.reject(err),
+    }));
+    const { svc, aiModel } = makeService({});
+    aiModel.findUnique.mockResolvedValue(fakeModel());
+    const res = await svc.testConnection(1);
+    expect(res).toEqual({ success: false, message: '404 NotFoundError' });
+    // no status (DNS / connect failure): the message is what the admin needs
+    expect(
+      summarizeLlmError(new Error('getaddrinfo ENOTFOUND not-a-url')),
+    ).toBe('getaddrinfo ENOTFOUND not-a-url');
+    expect(
+      summarizeLlmError(Object.assign(new Error('x'), { status: 401 })),
+    ).toBe('401');
   });
 
   it('reports failure when no model is configured at all', async () => {

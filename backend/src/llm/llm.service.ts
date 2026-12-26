@@ -306,9 +306,31 @@ export class LlmService {
         ? { success: true, message: tr('llm.connection_ok') }
         : { success: false, message: tr('llm.model_empty_response') };
     } catch (e) {
+      // The raw text goes to the log; the admin sees the status + error name
+      // (MODEL-08: an SDK error's message carries the upstream response body —
+      // a loopback api_domain echoed this service's own 404 text back).
       const message = e instanceof Error ? e.message : String(e);
       this.logger.warn(`LLM connectivity test failed: ${message}`);
-      return { success: false, message };
+      return { success: false, message: summarizeLlmError(e) };
     }
   }
+}
+
+/** The caller-facing text of a failed LLM call: `<status> <ErrorName>` when
+ *  the SDK attached an HTTP status (the message then also holds the response
+ *  body, which is the provider's / an internal service's to disclose), else
+ *  the message itself (a DNS or connection failure names the host it could
+ *  not reach — that is what the admin needs), capped. */
+export function summarizeLlmError(e: unknown): string {
+  const err = e as {
+    message?: unknown;
+    name?: unknown;
+    status?: unknown;
+  } | null;
+  const status = typeof err?.status === 'number' ? err.status : null;
+  const name =
+    typeof err?.name === 'string' && err.name !== 'Error' ? err.name : '';
+  if (status !== null) return `${status}${name ? ` ${name}` : ''}`.trim();
+  const message = e instanceof Error ? e.message : String(e);
+  return message.length > 200 ? `${message.slice(0, 200)}…` : message;
 }

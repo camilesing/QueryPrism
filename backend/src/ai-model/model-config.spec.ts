@@ -1,6 +1,6 @@
 // model-config spec — the advanced-parameter rules of an AI model (MODEL-06).
 import { BadRequestException } from '@nestjs/common';
-import { normalizeModelConfig } from './model-config';
+import { normalizeModelConfig, validApiDomain } from './model-config';
 
 const bad = (raw: unknown) =>
   expect(() => normalizeModelConfig(raw)).toThrow(BadRequestException);
@@ -46,6 +46,25 @@ describe('normalizeModelConfig (MODEL-06)', () => {
     expect(
       normalizeModelConfig([{ key: 'extra_body', val: '{"a":1}' }]),
     ).toEqual([{ key: 'extra_body', val: '{"a":1}' }]);
+  });
+
+  it('validApiDomain: blank clears, http(s) kept verbatim, anything else is a 400 (MODEL-08)', () => {
+    expect(validApiDomain('')).toBeNull();
+    expect(validApiDomain('   ')).toBeNull();
+    expect(validApiDomain(' https://api.x.com/v1 ')).toBe(
+      'https://api.x.com/v1',
+    );
+    expect(validApiDomain('http://127.0.0.1:3000/api/v1/')).toBe(
+      'http://127.0.0.1:3000/api/v1/',
+    );
+    for (const bad of [
+      'ftp://x',
+      'file:///etc/passwd',
+      'not-a-url',
+      'javascript:alert(1)',
+    ]) {
+      expect(() => validApiDomain(bad)).toThrow(BadRequestException);
+    }
   });
 
   it('refuses a shape that is neither rows nor an object', () => {

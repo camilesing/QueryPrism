@@ -69,6 +69,27 @@ function safeParse(s: string): unknown {
   }
 }
 
+/** `api_domain` (MODEL-08): blank clears it; anything else must be an http(s)
+ *  URL — `ftp://`, `file://` and bare hostnames used to be stored and then
+ *  hung the connectivity probe for the OS connect timeout. 400 otherwise.
+ *  Known limitation: the host is not resolved here — a loopback / private
+ *  address is an admin's choice (the probe answer never echoes its body, see
+ *  LlmService.testConnection). */
+export function validApiDomain(raw: string): string | null {
+  const value = (raw ?? '').trim();
+  if (!value) return null;
+  let url: URL;
+  try {
+    url = new URL(value);
+  } catch {
+    throw new BadRequestException(tr('ai-model.api_domain_invalid'));
+  }
+  if (url.protocol !== 'http:' && url.protocol !== 'https:') {
+    throw new BadRequestException(tr('ai-model.api_domain_invalid'));
+  }
+  return value;
+}
+
 /** Validate `config`; returns it unchanged for storage. 400 on a bad shape
  *  or an out-of-range / malformed value. */
 export function normalizeModelConfig(raw: unknown): Prisma.InputJsonValue {
