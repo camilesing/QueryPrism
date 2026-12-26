@@ -25,6 +25,7 @@
   "filter_name_invalid": "筛选器名称只能由字母、数字、下划线组成且不能以数字开头：{{name}}",
   "filter_name_duplicate": "筛选器名称重复：{{name}}",
   "name_exists": "已存在名为「{{name}}」的仪表板",
+  "canvas_invalid": "画布数据不合法：不是 JSON，或组件缺少 id / 组件类型",
   "filter_type_invalid": "不支持的筛选器类型：{{type}}",
   "filter_label_required": "筛选器 {{name}} 缺少显示名称",
   "filter_options_required": "枚举筛选器 {{name}} 需要配置静态选项或选项 SQL",

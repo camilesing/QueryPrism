@@ -146,19 +146,50 @@ function normalizePid(pid: unknown): number | null {
 
 /** Parse a frontend canvas JSON string to a Prisma.Json value.
  *  Returns undefined for null/empty (Prisma treats undefined as "don't set")
- *  so absent canvas fields don't overwrite existing ones on update. */
-function parseCanvasJson(value: unknown): Prisma.InputJsonValue | undefined {
+ *  so absent canvas fields don't overwrite existing ones on update.
+ *
+ *  DASHX-06 — a NON-EMPTY string that is not JSON is a 400 (it used to be
+ *  dropped silently, so the save answered 200 and stored nothing), and the
+ *  parsed value must have the shape the preview renders from:
+ *  `components` = an array of objects each carrying a string `id` and
+ *  `component` (SQPreview dispatches on `component`); `object` = a plain
+ *  object (the canvas style, the per-component view info). Known limitation:
+ *  layout (overlap, bounds) and the component-type registry stay the
+ *  editor's — the server only guarantees a stored canvas is renderable. */
+function parseCanvasJson(
+  value: unknown,
+  shape: 'components' | 'object',
+): Prisma.InputJsonValue | undefined {
   if (value == null || value === '') return undefined;
+  const invalid = () => new BadRequestException(tr('dashboard.canvas_invalid'));
+  let parsed: unknown = value;
   if (typeof value === 'string') {
     try {
-      return JSON.parse(value) as Prisma.InputJsonValue;
+      parsed = JSON.parse(value);
     } catch {
-      return undefined;
+      throw invalid();
     }
   }
-  // already an object/array (legacy Phase 6 callers)
-  return value;
+  if (shape === 'components') {
+    if (
+      !Array.isArray(parsed) ||
+      !parsed.every(
+        (c) =>
+          isPlainRecord(c) &&
+          typeof c.id === 'string' &&
+          typeof c.component === 'string',
+      )
+    ) {
+      throw invalid();
+    }
+  } else if (!isPlainRecord(parsed)) {
+    throw invalid();
+  }
+  return parsed as Prisma.InputJsonValue;
 }
+
+const isPlainRecord = (v: unknown): v is Record<string, unknown> =>
+  typeof v === 'object' && v !== null && !Array.isArray(v);
 
 @Injectable()
 export class DashboardService {
@@ -558,11 +589,11 @@ export class DashboardService {
       level,
       createBy: uid,
     };
-    const componentData = parseCanvasJson(dto.component_data);
+    const componentData = parseCanvasJson(dto.component_data, 'components');
     if (componentData !== undefined) data.componentData = componentData;
-    const canvasStyleData = parseCanvasJson(dto.canvas_style_data);
+    const canvasStyleData = parseCanvasJson(dto.canvas_style_data, 'object');
     if (canvasStyleData !== undefined) data.canvasStyleData = canvasStyleData;
-    const canvasViewInfo = parseCanvasJson(dto.canvas_view_info);
+    const canvasViewInfo = parseCanvasJson(dto.canvas_view_info, 'object');
     if (canvasViewInfo !== undefined) data.canvasViewInfo = canvasViewInfo;
     const filters = parseFilters(dto.filters);
     if (filters !== undefined) data.filters = filters;
@@ -606,11 +637,11 @@ export class DashboardService {
       name: dto.name,
       updateBy: uid,
     };
-    const componentData = parseCanvasJson(dto.component_data);
+    const componentData = parseCanvasJson(dto.component_data, 'components');
     if (componentData !== undefined) data.componentData = componentData;
-    const canvasStyleData = parseCanvasJson(dto.canvas_style_data);
+    const canvasStyleData = parseCanvasJson(dto.canvas_style_data, 'object');
     if (canvasStyleData !== undefined) data.canvasStyleData = canvasStyleData;
-    const canvasViewInfo = parseCanvasJson(dto.canvas_view_info);
+    const canvasViewInfo = parseCanvasJson(dto.canvas_view_info, 'object');
     if (canvasViewInfo !== undefined) data.canvasViewInfo = canvasViewInfo;
     const filters = parseFilters(dto.filters);
     if (filters !== undefined) data.filters = filters;

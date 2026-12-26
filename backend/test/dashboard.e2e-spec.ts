@@ -151,7 +151,7 @@ describe('Dashboard (e2e)', () => {
         node_type: 'leaf',
         type: 'dashboard',
         level: 1,
-        component_data: JSON.stringify([{ id: 'c1', type: 'sq-text' }]),
+        component_data: JSON.stringify([{ id: 'c1', component: 'SQText' }]),
         canvas_style_data: JSON.stringify({ background: '#fff' }),
         canvas_view_info: JSON.stringify({ c1: { x: 10, y: 10 } }),
       });
@@ -161,7 +161,7 @@ describe('Dashboard (e2e)', () => {
     expect(p.node_type).toBe('leaf');
     expect(p.create_by).toBe(1);
     expect(JSON.parse(p.component_data)).toEqual([
-      { id: 'c1', type: 'sq-text' },
+      { id: 'c1', component: 'SQText' },
     ]);
 
     // 3. list_resource returns nested tree (folder → panel child)
@@ -202,7 +202,7 @@ describe('Dashboard (e2e)', () => {
     expect(ld.create_name).not.toBeNull(); // admin (joined from User)
     expect(ld.update_name).toBeNull(); // never updated yet
     expect(JSON.parse(ld.component_data)).toEqual([
-      { id: 'c1', type: 'sq-text' },
+      { id: 'c1', component: 'SQText' },
     ]);
     expect(JSON.parse(ld.canvas_view_info)).toEqual({ c1: { x: 10, y: 10 } });
 
@@ -243,8 +243,8 @@ describe('Dashboard (e2e)', () => {
         id: String(p.id),
         name: `e2e-panel-renamed-${suffix}`,
         component_data: JSON.stringify([
-          { id: 'c1', type: 'sq-text' },
-          { id: 'c2', type: 'sq-empty' },
+          { id: 'c1', component: 'SQText' },
+          { id: 'c2', component: 'SQEmpty' },
         ]),
         canvas_style_data: JSON.stringify({ background: '#000' }),
         canvas_view_info: JSON.stringify({

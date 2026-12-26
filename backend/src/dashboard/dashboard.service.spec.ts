@@ -331,7 +331,7 @@ describe('DashboardService', () => {
           node_type: 'leaf',
           type: 'dashboard',
           level: 1,
-          component_data: JSON.stringify([{ id: 'c1', type: 'sq-text' }]),
+          component_data: JSON.stringify([{ id: 'c1', component: 'SQText' }]),
           canvas_style_data: JSON.stringify({ background: '#fff' }),
           canvas_view_info: JSON.stringify({ c1: { x: 10 } }),
         }),
@@ -348,7 +348,7 @@ describe('DashboardService', () => {
       });
       // Canvas fields parsed from JSON strings to objects (Prisma.Json)
       expect(calls[0][0].data.componentData).toEqual([
-        { id: 'c1', type: 'sq-text' },
+        { id: 'c1', component: 'SQText' },
       ]);
       expect(calls[0][0].data.canvasStyleData).toEqual({ background: '#fff' });
       expect(calls[0][0].data.canvasViewInfo).toEqual({ c1: { x: 10 } });
@@ -464,7 +464,7 @@ describe('DashboardService', () => {
       const row = await withUser(1, () =>
         svc.updateCanvas(8, {
           name: 'new',
-          component_data: JSON.stringify([{ id: 'c1' }]),
+          component_data: JSON.stringify([{ id: 'c1', component: 'SQText' }]),
           canvas_style_data: JSON.stringify({ bg: '#fff' }),
           canvas_view_info: JSON.stringify({ c1: { x: 1 } }),
         }),
@@ -476,7 +476,7 @@ describe('DashboardService', () => {
         data: {
           name: 'new',
           updateBy: 1,
-          componentData: [{ id: 'c1' }],
+          componentData: [{ id: 'c1', component: 'SQText' }],
           canvasStyleData: { bg: '#fff' },
           canvasViewInfo: { c1: { x: 1 } },
         },
@@ -716,21 +716,62 @@ describe('DashboardService', () => {
       );
     });
 
-    it('stores a legacy object canvas field as-is and skips invalid JSON strings', async () => {
+    it('stores a legacy object canvas field as-is and refuses an invalid JSON string (DASHX-06)', async () => {
       prisma.coreDashboard.create.mockResolvedValue(dash({ id: 22 }));
+      prisma.coreDashboard.findFirst.mockResolvedValue(null);
       const svc = makeService(prisma);
+      // legacy Phase 6 object body: validated like a parsed string, stored as-is
       await withUser(1, () =>
         svc.createCanvas({
           name: 'n',
-          component_data: [{ id: 'c1' }] as never, // legacy Phase 6 object body
-          canvas_style_data: '{oops',
+          component_data: [{ id: 'c1', component: 'SQText' }] as never,
+          canvas_style_data: '{}',
         }),
       );
       const data = prisma.coreDashboard.create.mock.calls[0][0].data as Record<
         string,
         unknown
       >;
-      expect(data.componentData).toEqual([{ id: 'c1' }]);
+      expect(data.componentData).toEqual([{ id: 'c1', component: 'SQText' }]);
+      // a non-empty string that is not JSON used to be dropped silently (200,
+      // nothing stored); it is a 400 now
+      await expect(
+        withUser(1, () =>
+          svc.createCanvas({ name: 'n2', canvas_style_data: '{oops' }),
+        ),
+      ).rejects.toMatchObject({ status: 400 });
+    });
+
+    it('refuses canvas shapes the preview could not render (DASHX-06)', async () => {
+      prisma.coreDashboard.findFirst.mockResolvedValue(null);
+      const svc = makeService(prisma);
+      for (const bad of [
+        { component_data: '{}' }, // not an array
+        { component_data: '[{"id":"c1"}]' }, // no component type
+        { component_data: '[{"component":"SQText"}]' }, // no id
+        { component_data: '["junk"]' },
+        { component_data: '[]', canvas_style_data: '[]' }, // style must be an object
+        { component_data: '[]', canvas_view_info: '"x"' },
+      ]) {
+        await expect(
+          withUser(1, () => svc.createCanvas({ name: 'n', ...bad })),
+        ).rejects.toMatchObject({ status: 400 });
+      }
+      expect(prisma.coreDashboard.create).not.toHaveBeenCalled();
+      // an empty string still means "don't set"
+      prisma.coreDashboard.create.mockResolvedValue(dash({ id: 24 }));
+      await withUser(1, () =>
+        svc.createCanvas({
+          name: 'n',
+          component_data: '',
+          canvas_style_data: '',
+        }),
+      );
+      const data = prisma.coreDashboard.create.mock.calls[0][0].data as Record<
+        string,
+        unknown
+      >;
+      expect(data).not.toHaveProperty('componentData');
       expect(data).not.toHaveProperty('canvasStyleData');
     });
 
