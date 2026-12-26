@@ -11,26 +11,29 @@ import EmptyBackgroundSvg from '@/views/dashboard/common/EmptyBackgroundSvg.vue'
 import { dashboardStoreWithOut } from '@/stores/dashboard/dashboard.ts'
 import { useI18n } from 'vue-i18n'
 import FilterBar from '@/views/dashboard/common/FilterBar.vue'
-import { dashboardApi } from '@/api/dashboard'
-import {
-  mergeViewResults,
-  type DashboardEnumOption,
-  type DashboardFilter,
-  type ParamValues,
-} from '@/utils/dashboard-filters'
+import type { ParamValues } from '@/utils/dashboard-filters'
+import { useDashboardFilters } from '@/views/dashboard/common/use-dashboard-filters'
 const { t } = useI18n()
 const dashboardStore = dashboardStoreWithOut()
 const slideShow = ref(true)
 const dataInitState = ref(true)
-const filterLoading = ref(false)
 const state = reactive({
   canvasDataPreview: [],
   canvasStylePreview: {},
   canvasViewInfoPreview: {},
   dashboardInfo: {} as { id?: number } & Record<string, unknown>,
-  // the dashboard's filter definitions + the values its charts were loaded with
-  filtersPreview: [] as DashboardFilter[],
-  filterValues: {} as ParamValues,
+})
+// the dashboard's filter definitions + the values its charts were loaded with
+const {
+  filters: filtersPreview,
+  values: filterValues,
+  loading: filterLoading,
+  set: setFilters,
+  apply: applyFilters,
+  loadOptions: loadFilterOptions,
+} = useDashboardFilters({
+  dashboardId: () => state.dashboardInfo?.id,
+  viewInfo: () => state.canvasViewInfoPreview as Record<string, unknown>,
 })
 
 const props = defineProps({
@@ -65,53 +68,18 @@ const stateInit = () => {
   state.canvasStylePreview = {}
   state.canvasViewInfoPreview = {}
   state.dashboardInfo = {}
-  state.filtersPreview = []
-  state.filterValues = {}
+  setFilters([], {})
 }
 const loadCanvasData = (params: any) => {
   dataInitState.value = false
-  load_resource_prepare(
-    { id: params.id },
-    function ({
-      dashboardInfo,
-      canvasDataResult,
-      canvasStyleResult,
-      canvasViewInfoPreview,
-      filters,
-      resolvedParams,
-    }) {
-      state.canvasDataPreview = canvasDataResult
-      state.canvasStylePreview = canvasStyleResult
-      state.canvasViewInfoPreview = canvasViewInfoPreview
-      state.dashboardInfo = dashboardInfo
-      state.filtersPreview = filters ?? []
-      state.filterValues = { ...(resolvedParams ?? {}) }
-      dataInitState.value = true
-    }
-  )
-}
-
-/** A filter commit: re-query the dashboard's views with the values and
- *  repaint them; the server's resolved values become the bar's model. */
-const applyFilters = async (values: ParamValues) => {
-  state.filterValues = values
-  const id = state.dashboardInfo?.id
-  if (!id) return
-  filterLoading.value = true
-  try {
-    const res = await dashboardApi.query_views({ id, params: values })
-    mergeViewResults(state.canvasViewInfoPreview as Record<string, unknown>, res.views)
-    state.filterValues = res.params
-  } catch {
-    // the request client already showed the server's message
-  } finally {
-    filterLoading.value = false
-  }
-}
-
-const loadFilterOptions = async (f: DashboardFilter): Promise<DashboardEnumOption[]> => {
-  const id = state.dashboardInfo?.id
-  return id ? dashboardApi.filter_options({ id, name: f.name }) : []
+  load_resource_prepare({ id: params.id }, (loaded) => {
+    state.canvasDataPreview = loaded.canvasDataResult
+    state.canvasStylePreview = loaded.canvasStyleResult
+    state.canvasViewInfoPreview = loaded.canvasViewInfoPreview
+    state.dashboardInfo = loaded.dashboardInfo
+    setFilters(loaded.filters, loaded.resolvedParams)
+    dataInitState.value = true
+  })
 }
 const getPreviewStateInfo = () => {
   return state
@@ -162,12 +130,12 @@ defineExpose({
       <template v-if="previewShowFlag">
         <SQPreviewHead :dashboard-info="state.dashboardInfo" @reload="reload" />
         <FilterBar
-          v-if="state.filtersPreview.length"
-          :filters="state.filtersPreview"
-          :model-value="state.filterValues"
+          v-if="filtersPreview.length"
+          :filters="filtersPreview"
+          :model-value="filterValues"
           :loading="filterLoading"
           :load-options="loadFilterOptions"
-          @update:model-value="(v: ParamValues) => (state.filterValues = v)"
+          @update:model-value="(v: ParamValues) => (filterValues = v)"
           @change="applyFilters"
         />
         <div id="sq-preview-content" class="content">
