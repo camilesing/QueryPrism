@@ -44,6 +44,7 @@ import { AssistantService } from '../assistant/assistant.service';
 // the body is neither validated nor transformed and `name` is lost.
 import { EmbeddedMutateDto } from '../assistant/dto/assistant-mutate.dto';
 import { toEmbeddedSnake } from './embedded-snake-mapper';
+import { IntArrayPipe } from '../common/pipes/int-array.pipe';
 
 @Controller('system/embedded')
 @UseGuards(JwtAuthGuard, WsAdminGuard)
@@ -118,7 +119,7 @@ export class EmbeddedController {
     type: OperationType.DELETE,
     detail: '删除嵌入式应用',
   })
-  remove(@Body() ids: number[]) {
+  remove(@Body(new IntArrayPipe()) ids: number[]) {
     return this.assistantService.removeEmbedded(ids);
   }
 

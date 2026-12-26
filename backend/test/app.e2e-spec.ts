@@ -88,6 +88,33 @@ describe('Application bootstrap (e2e)', () => {
     expect(nan.text).not.toMatch(/prisma|invocation|src\//i);
   });
 
+  it('answers 400 for a bare-array delete body that is not an int array (SYSX-01)', async () => {
+    // the global DTO validation cannot see a bare array: `{ids: 1}` used to
+    // reach the service and die on `.map` with a 500
+    const token = await login(app);
+    for (const body of [
+      '{"ids":1}',
+      '"1,2"',
+      '[1e20]',
+      '["abc"]',
+      '1',
+      '{}',
+      'null',
+    ]) {
+      const bad = await request(app.getHttpServer())
+        .post('/api/v1/sys_variable/delete')
+        .set('X-QUERYPRISM-TOKEN', token)
+        .set('Content-Type', 'application/json')
+        .send(body);
+      expect(bad.status).toBe(400);
+    }
+    const none = await request(app.getHttpServer())
+      .post('/api/v1/sys_variable/delete')
+      .set('X-QUERYPRISM-TOKEN', token)
+      .send([]);
+    expect(none.status).toBe(200);
+  });
+
   it('lists datasources with the success envelope (authenticated)', async () => {
     // Phase 10 §82: list route moved from GET /datasource (RESTful) to
     // GET /datasource/list (action-style) + is now auth-guarded.

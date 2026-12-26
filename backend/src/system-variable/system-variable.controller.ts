@@ -28,6 +28,7 @@ import {
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
 import { AdminGuard } from '../auth/admin.guard';
 import { CurrentUser } from '../common/decorators/current-user.decorator';
+import { IntArrayPipe } from '../common/pipes/int-array.pipe';
 import type { CurrentUserInfo } from '../common/context/request-context';
 import { SystemLog } from '../audit/system-log.decorator';
 import { OperationModule, OperationType } from '../audit/operation.enum';
@@ -85,7 +86,8 @@ export class SystemVariableController {
     type: OperationType.DELETE,
     detail: '删除系统变量',
   })
-  delete(@Body() ids: number[]): Promise<{ success: true }> {
+  // bare array body — validated by IntArrayPipe (SYSX-01)
+  delete(@Body(new IntArrayPipe()) ids: number[]): Promise<{ success: true }> {
     return this.svc.delete(ids);
   }
 }
