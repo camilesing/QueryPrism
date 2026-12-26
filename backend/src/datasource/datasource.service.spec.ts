@@ -41,6 +41,13 @@ describe('DatasourceService — row lifecycle, configuration storage, connector 
 
   afterEach(resetDatasourceMocks);
 
+  // create() counts same-name rows before inserting; an un-spied delegate
+  // stays on the real client (no DB in this suite), so default it to "no
+  // duplicate" here — the duplicate-name case overrides the spy to 1.
+  beforeEach(() => {
+    jest.spyOn(prismaService.datasource, 'count').mockResolvedValue(0);
+  });
+
   it('should be defined', () => {
     expect(service).toBeDefined();
   });
