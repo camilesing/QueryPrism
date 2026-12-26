@@ -501,12 +501,35 @@ export class DashboardService {
 
   // --- create (create_resource + create_canvas) --------------------------
 
-  /** create_resource: create folder (no canvas). Sets createBy = uid.
-   *  No name uniqueness check (the frontend check_name gate is trusted). */
+  /** The rule `check_name` enforces for the form, applied on the write too
+   *  (DASHX-04: a direct create_resource with a taken name used to be a 200):
+   *  one row per (workspace, creator, name). 400 `dashboard.name_exists`. */
+  private async assertNameAvailable(
+    oid: number,
+    uid: number,
+    name: string,
+    exceptId?: number,
+  ): Promise<void> {
+    const clash = await this.prisma.coreDashboard.findFirst({
+      where: {
+        oid,
+        createBy: uid,
+        name,
+        ...(exceptId ? { id: { not: exceptId } } : {}),
+      },
+      select: { id: true },
+    });
+    if (clash) {
+      throw new BadRequestException(tr('dashboard.name_exists', { name }));
+    }
+  }
+
+  /** create_resource: create folder (no canvas). Sets createBy = uid. */
   async createResource(dto: DashboardMutateBody): Promise<CoreDashboard> {
     const { oid, uid } = this.currentUser();
     const pid = normalizePid(dto.pid);
     const level = await this.deriveLevel(pid, oid);
+    await this.assertNameAvailable(oid, uid, dto.name);
     return this.prisma.coreDashboard.create({
       data: {
         oid,
@@ -525,6 +548,7 @@ export class DashboardService {
     const { oid, uid } = this.currentUser();
     const pid = normalizePid(dto.pid);
     const level = await this.deriveLevel(pid, oid);
+    await this.assertNameAvailable(oid, uid, dto.name);
     const data: Prisma.CoreDashboardCreateInput = {
       oid,
       name: dto.name,
@@ -547,8 +571,9 @@ export class DashboardService {
 
   // --- update (update_resource + update_canvas) --------------------------
 
-  /** update_resource: rename only. Sets updateBy = uid. No uniqueness check.
-   *  Creator-only (403), like every other route that reads or writes a row. */
+  /** update_resource: rename only. Sets updateBy = uid; the name must stay
+   *  unique for the creator (self excluded). Creator-only (403), like every
+   *  other route that reads or writes a row. */
   async updateResource(
     id: number,
     dto: DashboardMutateBody,
@@ -556,6 +581,9 @@ export class DashboardService {
     const { oid, uid } = this.currentUser();
     const existing = await this.findOneOrFail(id, oid);
     this.assertOwned(existing, uid);
+    if (dto.name !== existing.name) {
+      await this.assertNameAvailable(oid, uid, dto.name, id);
+    }
     return this.prisma.coreDashboard.update({
       where: { id },
       data: {

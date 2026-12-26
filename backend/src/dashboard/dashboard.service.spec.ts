@@ -4,9 +4,9 @@
 // - list_resource: filter by oid + createBy + optional nodeType; build tree
 // - load_resource: full row + create_name/update_name via User lookup;
 //   403 ownership check (createBy !== current user id)
-// - create_resource/create_canvas: NO backend name-uniqueness check (frontend
-//   gates via check_name — the client-side check is trusted). Sets createBy = uid.
-// - update_resource/update_canvas: NO uniqueness check. Sets updateBy = uid.
+// - create_resource/create_canvas: the check_name rule is enforced on the
+//   write too (one row per workspace + creator + name; DASHX-04). Sets createBy = uid.
+// - update_resource: same rule on a rename, self excluded. Sets updateBy = uid.
 // - check_name (validate_name): opt-based uniqueness, returns boolean
 // - delete_resource: ownership 403 + folder-not-empty guard (safety: refuse
 //   to delete a non-empty folder)
@@ -290,9 +290,12 @@ describe('DashboardService', () => {
     });
 
     it('derives level from parent folder when pid is a number', async () => {
-      prisma.coreDashboard.findFirst.mockResolvedValue(
-        dash({ id: 5, name: '父', level: 2, nodeType: 'folder' }),
-      );
+      // findFirst: the parent lookup, then the name-uniquity check (no clash)
+      prisma.coreDashboard.findFirst
+        .mockResolvedValueOnce(
+          dash({ id: 5, name: '父', level: 2, nodeType: 'folder' }),
+        )
+        .mockResolvedValueOnce(null);
       prisma.coreDashboard.create.mockResolvedValue(
         dash({ id: 11, name: '子', pid: 5, level: 3 }),
       );
@@ -368,11 +371,52 @@ describe('DashboardService', () => {
     });
   });
 
+  it('createResource refuses a name the creator already used (DASHX-04)', async () => {
+    prisma.coreDashboard.findFirst.mockResolvedValue(
+      dash({ id: 3, name: '目录', createBy: 1 }),
+    );
+    const svc = makeService(prisma);
+    // the spec's user reads zh-CN: the message names the dashboard either way
+    await expect(
+      withUser(1, () => svc.createResource({ name: '目录', pid: 0 })),
+    ).rejects.toThrow(/目录/);
+    expect(prisma.coreDashboard.create).not.toHaveBeenCalled();
+    // the lookup is the check_name rule: workspace + creator + name
+    expect(prisma.coreDashboard.findFirst).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: { oid: 1, createBy: 1, name: '目录' },
+      }),
+    );
+  });
+
   describe('updateResource (rename only)', () => {
-    it('updates name + updateBy, no uniqueness check (trusts frontend)', async () => {
-      prisma.coreDashboard.findFirst.mockResolvedValue(
+    it('refuses a rename onto a name the creator already used, and skips the lookup when unchanged', async () => {
+      prisma.coreDashboard.findFirst
+        .mockResolvedValueOnce(dash({ id: 7, name: '旧名', createBy: 1 }))
+        .mockResolvedValueOnce(dash({ id: 9, name: '新名', createBy: 1 }));
+      const svc = makeService(prisma);
+      await expect(
+        withUser(1, () => svc.updateResource(7, { name: '新名' })),
+      ).rejects.toThrow(/新名/);
+      // self excluded from the lookup
+      expect(prisma.coreDashboard.findFirst).toHaveBeenLastCalledWith(
+        expect.objectContaining({
+          where: { oid: 1, createBy: 1, name: '新名', id: { not: 7 } },
+        }),
+      );
+      // same name → no lookup at all
+      prisma.coreDashboard.findFirst.mockClear();
+      prisma.coreDashboard.findFirst.mockResolvedValueOnce(
         dash({ id: 7, name: '旧名', createBy: 1 }),
       );
+      await withUser(1, () => svc.updateResource(7, { name: '旧名' }));
+      expect(prisma.coreDashboard.findFirst).toHaveBeenCalledTimes(1);
+    });
+    it('updates name + updateBy; the new name must be free for the creator (self excluded)', async () => {
+      // findFirst: the row, then the uniqueness lookup (no clash)
+      prisma.coreDashboard.findFirst
+        .mockResolvedValueOnce(dash({ id: 7, name: '旧名', createBy: 1 }))
+        .mockResolvedValueOnce(null);
       prisma.coreDashboard.update.mockResolvedValue(
         dash({ id: 7, name: '新名' }),
       );

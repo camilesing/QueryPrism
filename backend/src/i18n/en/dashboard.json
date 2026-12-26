@@ -24,6 +24,7 @@
   "filter_invalid": "Invalid filter definition: #{{name}}",
   "filter_name_invalid": "Filter name must be letters, digits or underscores and not start with a digit: {{name}}",
   "filter_name_duplicate": "Duplicate filter name: {{name}}",
+  "name_exists": "A dashboard named \"{{name}}\" already exists",
   "filter_type_invalid": "Unsupported filter type: {{type}}",
   "filter_label_required": "Filter {{name}} needs a display label",
   "filter_options_required": "Enum filter {{name}} needs a static option list or an option SQL",
