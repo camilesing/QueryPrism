@@ -112,11 +112,16 @@ describe('HttpExceptionFilter', () => {
   });
 
   describe('unknown exceptions', () => {
-    it('logs and surfaces the Error message with a 500 status', () => {
-      expect(run(new Error('boom'))).toEqual({ status: 500, body: 'boom' });
+    it('answers 500 with the generic message — the raw text goes to the log only', () => {
+      // SEC-11: a Prisma error names the source file, the query and the host;
+      // the body is rendered to the caller verbatim, in development too.
+      expect(run(new Error('boom'))).toEqual({
+        status: 500,
+        body: 'Internal server error',
+      });
     });
 
-    it('hides the raw message in production: driver and Prisma errors carry hosts, paths and query details', () => {
+    it('is generic in production as well: driver and Prisma errors carry hosts, paths and query details', () => {
       const previous = process.env.NODE_ENV;
       process.env.NODE_ENV = 'production';
       try {

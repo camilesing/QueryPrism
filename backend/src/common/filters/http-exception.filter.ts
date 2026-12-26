@@ -3,7 +3,9 @@
 // would render as `[object Object]`, so errors are emitted as a plain string
 // body (the human-readable message). The HTTP status code carries the
 // machine-readable signal; the body is for display. class-validator arrays
-// are joined into one string.
+// are joined into one string. An unexpected (non-Http) exception never
+// reaches the caller as text: the body is the generic internal_error message
+// in every environment, the raw message + stack go to the server log.
 import {
   ArgumentsHost,
   Catch,
@@ -69,13 +71,12 @@ export class HttpExceptionFilter implements ExceptionFilter {
         `Unhandled exception: ${(exception as Error)?.message}`,
         (exception as Error)?.stack,
       );
-      // The raw text is for development only. In production an unexpected
-      // error stays generic: Prisma and driver messages carry hosts, paths
-      // and query details, and they can surface on routes that need no auth
-      // (e.g. the login-page configuration during a database outage).
-      if (process.env.NODE_ENV !== 'production') {
-        message = (exception as Error)?.message ?? message;
-      }
+      // Always the generic text, in development too (SEC-11, relapse): the
+      // body is shown to the caller verbatim, and Prisma / driver messages
+      // carry source paths, query details and hosts — on routes that need no
+      // auth as well. The raw message + stack stay in the server log above.
+      // Known limitation: a developer sees "Internal server error" in the
+      // browser and reads the cause from the server log.
     }
 
     // A streaming route (SSE) that throws after its headers went out cannot
