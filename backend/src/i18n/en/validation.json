@@ -2,6 +2,7 @@
   "isNotEmpty": "{{property}} should not be empty",
   "arrayNotEmpty": "{{property}} should not be empty",
   "isString": "{{property}} must be a string",
+  "not_object": "{{property}} must not be an object or array",
   "isInt": "{{property}} must be an integer",
   "isNumber": "{{property}} must be a number",
   "isBoolean": "{{property}} must be a boolean",

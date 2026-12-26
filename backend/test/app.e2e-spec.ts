@@ -1,8 +1,14 @@
 import { INestApplication } from '@nestjs/common';
 import request from 'supertest';
 import { App } from 'supertest/types';
-import { bootstrapApp, login, type ApiEnvelope } from './helpers/e2e-app';
+import {
+  bootstrapApp,
+  login,
+  TOKEN_HEADER,
+  type ApiEnvelope,
+} from './helpers/e2e-app';
 import { SEED } from './helpers/seed';
+import { PrismaService } from '../src/database/prisma.service';
 
 describe('Application bootstrap (e2e)', () => {
   let app: INestApplication<App>;
@@ -72,6 +78,30 @@ describe('Application bootstrap (e2e)', () => {
       .send(JSON.stringify({ username: 'nobody', password: 'x' }));
     expect(res.status).toBe(401);
     expect(res.text).toBe('Incorrect account or password');
+  });
+
+  it('answers 400 for a name sent as an object (FUZZ-01 "[object Object]")', async () => {
+    // enableImplicitConversion turned {name: {}} into the string
+    // "[object Object]" before @IsString() ran, and a workspace was stored
+    // under that name; BodyShapeValidationPipe now refuses the collapsed value.
+    const token = await login(app);
+    const res = await request(app.getHttpServer())
+      .post('/api/v1/system/workspace')
+      .set(TOKEN_HEADER, token)
+      .send({ name: { nested: true } });
+    expect(res.status).toBe(400);
+    // the seed admin reads zh-CN
+    expect(res.text).toBe('name 不能是对象或数组');
+    // a well-formed body is unaffected
+    const ok = await request(app.getHttpServer())
+      .post('/api/v1/system/workspace')
+      .set(TOKEN_HEADER, token)
+      .send({ name: 'e2e-fuzz-name-' + Date.now() });
+    expect(ok.status).toBe(200);
+    const created = (ok.body as ApiEnvelope<{ id: number }>).data;
+    await app.get(PrismaService).workspace.deleteMany({
+      where: { id: created.id },
+    });
   });
 
   it('answers 400 (not 500) for a malformed JSON document (FUZZ-03)', async () => {

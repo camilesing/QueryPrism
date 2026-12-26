@@ -2,6 +2,7 @@
   "isNotEmpty": "{{property}} 不能为空",
   "arrayNotEmpty": "{{property}} 不能为空",
   "isString": "{{property}} 必须是字符串",
+  "not_object": "{{property}} 不能是对象或数组",
   "isInt": "{{property}} 必须是整数",
   "isNumber": "{{property}} 必须是数字",
   "isBoolean": "{{property}} 必须是布尔值",

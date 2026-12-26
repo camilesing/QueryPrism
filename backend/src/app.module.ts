@@ -1,7 +1,7 @@
 import { MiddlewareConsumer, Module, NestModule } from '@nestjs/common';
 import { ConfigModule } from '@nestjs/config';
 import { APP_FILTER, APP_INTERCEPTOR, APP_PIPE } from '@nestjs/core';
-import { I18nValidationPipe } from 'nestjs-i18n';
+import { BodyShapeValidationPipe } from './common/pipes/body-shape-validation.pipe';
 import { I18nModule, AcceptLanguageResolver } from 'nestjs-i18n';
 import { join } from 'path';
 import { DatabaseModule } from './database/database.module';
@@ -135,7 +135,9 @@ import configuration from './common/config/configuration';
       // Localized class-validator messages (en/zh-CN via the i18n resolvers);
       // same options as the previous plain ValidationPipe. The error body
       // stays the plain-text string protocol (joined by HttpExceptionFilter).
-      useValue: new I18nValidationPipe({
+      // BodyShapeValidationPipe: the same pipe plus 400 for an object that
+      // implicit conversion would collapse into a scalar (FUZZ-01).
+      useValue: new BodyShapeValidationPipe({
         whitelist: true,
         transform: true,
         transformOptions: { enableImplicitConversion: true },
