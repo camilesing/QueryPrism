@@ -26,6 +26,8 @@ export interface RenderOutput {
  *  G2 aborts (unknown component, missing encode, non-array data) NEVER
  *  settles: @antv/g2-ssr drops that rejection instead of rejecting its own
  *  promise (see the unhandledRejection listener in server.ts). */
+import { InvalidBodyError } from './http-utils';
+
 export const RENDER_TIMEOUT_MS = 8_000;
 
 export class RenderTimeoutError extends Error {
@@ -45,7 +47,7 @@ export class RenderTimeoutError extends Error {
  */
 export async function renderChart(input: RenderInput): Promise<RenderOutput> {
   if (typeof input.spec.type !== 'string' || input.spec.type.length === 0) {
-    throw new Error('spec.type is required');
+    throw new InvalidBodyError('spec.type is required');
   }
   const options = {
     ...input.spec,

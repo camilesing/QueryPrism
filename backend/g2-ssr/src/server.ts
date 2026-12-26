@@ -14,10 +14,15 @@ import { randomUUID } from 'node:crypto';
 import { renderChart, type G2Spec } from './render';
 import {
   BodyTooLargeError,
+  InvalidBodyError,
+  isAllowedHost,
+  allowedHosts,
   isCanvasSizeOk,
+  parseRenderBody,
   parseRequestUrl,
   readBody,
 } from './http-utils';
+import { RenderTimeoutError } from './render';
 import { logUnhandledRejections } from './process-guards';
 
 const PORT = parseInt(process.env.G2_SSR_PORT ?? '3001', 10);
@@ -25,6 +30,7 @@ const BASE_URL =
   process.env.G2_SSR_BASE_URL ?? `http://localhost:${PORT}`;
 const IMAGE_DIR =
   process.env.G2_SSR_IMAGE_DIR ?? path.join(process.cwd(), 'images');
+const HOSTS = allowedHosts(process.env.G2_SSR_HOSTS);
 
 function sendJson(res: http.ServerResponse, status: number, body: unknown): void {
   const payload = JSON.stringify(body);
@@ -36,7 +42,9 @@ const server = http.createServer(async (req, res) => {
   // A malformed Host header makes `new URL` throw; inside this async
   // listener the rejection is unhandled and would terminate the process.
   const url = parseRequestUrl(req.url, req.headers.host);
-  if (!url) {
+  if (!url || !isAllowedHost(req.headers.host, HOSTS)) {
+    // a Host outside the allowlist is how a DNS-rebinding page would reach
+    // this service from a victim's browser (IMG-02)
     sendJson(res, 400, { error: 'bad request' });
     return;
   }
@@ -77,30 +85,16 @@ const server = http.createServer(async (req, res) => {
 
   if (req.method === 'POST' && url.pathname === '/render') {
     try {
-      const parsed = JSON.parse(await readBody(req)) as {
-        spec?: G2Spec;
-        width?: number;
-        height?: number;
-      };
-      if (!parsed.spec) {
-        sendJson(res, 400, { error: 'spec is required' });
-        return;
-      }
-      // Same defaults as renderChart; a client-supplied size must be a sane
-      // integer, or one request allocates a multi-gigabyte canvas.
-      const width = parsed.width ?? 640;
-      const height = parsed.height ?? 480;
+      const { spec, width, height } = parseRenderBody(await readBody(req));
+      // a client-supplied size must be a sane integer, or one request
+      // allocates a multi-gigabyte canvas
       if (!isCanvasSizeOk(width, height)) {
         sendJson(res, 400, {
           error: 'width/height must be integers between 64 and 4096',
         });
         return;
       }
-      const { buffer } = await renderChart({
-        spec: parsed.spec,
-        width,
-        height,
-      });
+      const { buffer } = await renderChart({ spec, width, height });
       const filename = `${randomUUID()}.png`;
       await fs.promises.mkdir(IMAGE_DIR, { recursive: true });
       await fs.promises.writeFile(path.join(IMAGE_DIR, filename), buffer);
@@ -110,9 +104,22 @@ const server = http.createServer(async (req, res) => {
         url: `${BASE_URL}/images/${filename}`,
       });
     } catch (e) {
-      // BodyTooLargeError carries 413; everything else is a render failure.
-      sendJson(res, e instanceof BodyTooLargeError ? e.status : 500, {
-        error: (e as Error).message,
+      // BodyTooLargeError carries 413; a body G2 cannot render is the
+      // client's (400 — it used to be a 500 with a SyntaxError text, IMG-02);
+      // a render that outlasts its timeout is 504; anything else is ours.
+      const status =
+        e instanceof BodyTooLargeError
+          ? e.status
+          : e instanceof InvalidBodyError
+            ? e.status
+            : e instanceof RenderTimeoutError
+              ? 504
+              : 400;
+      sendJson(res, status, {
+        error:
+          e instanceof InvalidBodyError
+            ? e.message
+            : `render failed: ${(e as Error).message}`,
       });
     }
     return;

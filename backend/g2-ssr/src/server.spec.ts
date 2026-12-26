@@ -3,7 +3,12 @@ import { PassThrough } from 'node:stream';
 import type { IncomingMessage } from 'node:http';
 import {
   BodyTooLargeError,
+  DEFAULT_HOSTS,
+  InvalidBodyError,
+  allowedHosts,
+  isAllowedHost,
   isCanvasSizeOk,
+  parseRenderBody,
   parseRequestUrl,
   readBody,
 } from './http-utils';
@@ -27,6 +32,79 @@ describe('g2-ssr request parsing', () => {
     expect(isCanvasSizeOk(32767, 32767)).toBe(false);
     expect(isCanvasSizeOk(640.5, 480)).toBe(false);
     expect(isCanvasSizeOk(0, 480)).toBe(false);
+  });
+});
+
+describe('g2-ssr Host allowlist (IMG-02)', () => {
+  it('accepts the local names with any port and refuses everything else', () => {
+    const allowed = allowedHosts(undefined);
+    for (const host of [
+      'localhost:3001',
+      '127.0.0.1:3001',
+      'LOCALHOST',
+      '[::1]:3001',
+    ]) {
+      expect(isAllowedHost(host, allowed)).toBe(true);
+    }
+    for (const host of [
+      'evil.com:3001',
+      'evil.com',
+      'localhost.evil.com',
+      '127.0.0.1.evil.com',
+      '',
+      undefined,
+      '[',
+    ]) {
+      expect(isAllowedHost(host, allowed)).toBe(false);
+    }
+  });
+
+  it('widens the list through G2_SSR_HOSTS (trimmed, case-insensitive)', () => {
+    const allowed = allowedHosts(' g2.internal , 10.0.0.5,,');
+    expect(isAllowedHost('g2.internal:3001', allowed)).toBe(true);
+    expect(isAllowedHost('10.0.0.5', allowed)).toBe(true);
+    expect(isAllowedHost('10.0.0.6', allowed)).toBe(false);
+    expect(allowed).toHaveLength(DEFAULT_HOSTS.length + 2);
+  });
+});
+
+describe('g2-ssr render body (IMG-02: client mistakes are 400, not 500)', () => {
+  const invalid = (raw: string, message: string) => {
+    try {
+      parseRenderBody(raw);
+      throw new Error('expected a rejection');
+    } catch (e) {
+      expect(e).toBeInstanceOf(InvalidBodyError);
+      expect((e as InvalidBodyError).status).toBe(400);
+      expect((e as Error).message).toBe(message);
+    }
+  };
+
+  it('refuses an empty / non-JSON body and a body that is not an object', () => {
+    invalid('', 'invalid JSON body');
+    invalid('{not json', 'invalid JSON body');
+    invalid('[]', 'body must be a JSON object');
+    invalid('null', 'body must be a JSON object');
+    invalid('"x"', 'body must be a JSON object');
+  });
+
+  it('refuses a missing / non-object / typeless spec', () => {
+    invalid('{}', 'spec is required');
+    invalid('{"spec":[]}', 'spec is required');
+    invalid('{"spec":"line"}', 'spec is required');
+    invalid('{"spec":{}}', 'spec.type is required');
+    invalid('{"spec":{"type":""}}', 'spec.type is required');
+  });
+
+  it('accepts a spec and applies the default size', () => {
+    expect(parseRenderBody('{"spec":{"type":"line"}}')).toEqual({
+      spec: { type: 'line' },
+      width: 640,
+      height: 480,
+    });
+    expect(
+      parseRenderBody('{"spec":{"type":"line"},"width":800,"height":600}'),
+    ).toMatchObject({ width: 800, height: 600 });
   });
 });
 

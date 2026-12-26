@@ -1,6 +1,7 @@
 // Pure request-parsing helpers for the g2-ssr HTTP server. They live outside
 // server.ts so they can be unit-tested without binding a port.
 import type http from 'node:http';
+import type { G2Spec } from './render';
 
 /** Parse the request URL against the Host header. `new URL()` throws on a
  *  malformed Host (e.g. `[`); inside the async request listener that
@@ -15,6 +16,75 @@ export function parseRequestUrl(
   } catch {
     return null;
   }
+}
+
+/** Hosts the service answers to (IMG-02: any Host used to be accepted — a
+ *  DNS-rebinding page could read /images/*). The hostname without its port
+ * must be one of these; `G2_SSR_HOSTS` (comma-separated) widens the list —
+ * the backend's G2SsrClient calls it as `localhost:3001` / `127.0.0.1:3001`. */
+export const DEFAULT_HOSTS = ['localhost', '127.0.0.1', '[::1]'];
+
+export function allowedHosts(env: string | undefined): string[] {
+  const extra = (env ?? '')
+    .split(',')
+    .map((h) => h.trim().toLowerCase())
+    .filter((h) => h.length > 0);
+  return [...DEFAULT_HOSTS, ...extra];
+}
+
+/** `Host: name:port` → the name (IPv6 brackets kept, as in the allowlist). */
+export function hostnameOf(host: string | undefined): string {
+  const value = (host ?? '').trim().toLowerCase();
+  if (value.startsWith('[')) {
+    return /^\[[^\]]+\]/.exec(value)?.[0] ?? value;
+  }
+  return value.split(':')[0] ?? '';
+}
+
+export function isAllowedHost(
+  host: string | undefined,
+  allowed: readonly string[],
+): boolean {
+  return allowed.includes(hostnameOf(host));
+}
+
+/** A body the client got wrong (IMG-02: not JSON, no spec object) — 400,
+ *  where it used to fall into the 500 branch with a SyntaxError text. */
+export class InvalidBodyError extends Error {
+  readonly status = 400;
+}
+
+export interface RenderRequestBody {
+  spec: G2Spec;
+  width: number;
+  height: number;
+}
+
+/** `POST /render` body → the render input, with every client-side mistake
+ *  answered as InvalidBodyError (same defaults as renderChart). */
+export function parseRenderBody(raw: string): RenderRequestBody {
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(raw);
+  } catch {
+    throw new InvalidBodyError('invalid JSON body');
+  }
+  if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+    throw new InvalidBodyError('body must be a JSON object');
+  }
+  const body = parsed as { spec?: unknown; width?: unknown; height?: unknown };
+  const spec = body.spec as G2Spec | undefined;
+  if (!spec || typeof spec !== 'object' || Array.isArray(spec)) {
+    throw new InvalidBodyError('spec is required');
+  }
+  if (typeof spec.type !== 'string' || spec.type.length === 0) {
+    throw new InvalidBodyError('spec.type is required');
+  }
+  return {
+    spec,
+    width: (body.width as number | undefined) ?? 640,
+    height: (body.height as number | undefined) ?? 480,
+  };
 }
 
 /** A G2 spec is a few KB; payloads that embed data rows stay far below this. */
