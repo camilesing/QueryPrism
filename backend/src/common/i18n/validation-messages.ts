@@ -14,7 +14,11 @@ const DEFAULTS: Record<string, RegExp> = {
   isNotEmpty: /should not be empty$/,
   arrayNotEmpty: /should not be empty$/,
   isString: /must be a string$/,
-  isInt: /must be an integer$/,
+  // class-validator >=0.14 words this "...an integer number" (and, with
+  // each, "each value in <property> must be an integer number") — the
+  // shorter form is kept for older releases (I18N-03b: the zh user read the
+  // English text on POST /system/assistant {} and /system/workspace/uws).
+  isInt: /must be an integer( number)?$/,
   isNumber: /must be a number/,
   isBoolean: /must be a boolean/,
   isArray: /must be an array$/,

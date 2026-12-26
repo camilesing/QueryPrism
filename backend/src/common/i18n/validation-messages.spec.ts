@@ -17,6 +17,17 @@ describe('localizeConstraint (I18N-03)', () => {
     expect(localizeConstraint('isInt', 'page must be an integer', 'page')).toBe(
       'page must be an integer',
     );
+    // class-validator 0.15's wording, plain and with each: true (I18N-03b)
+    expect(
+      localizeConstraint('isInt', 'type must be an integer number', 'type'),
+    ).toBe('type must be an integer');
+    expect(
+      localizeConstraint(
+        'isInt',
+        'each value in uid_list must be an integer number',
+        'uid_list',
+      ),
+    ).toBe('uid_list must be an integer');
   });
 
   it('carries the constraint values: the list, the bound, both bounds', () => {
@@ -72,6 +83,13 @@ describe('localizeConstraint (I18N-03)', () => {
           'kind',
         ),
       ).toBe('kind 必须是以下值之一：a, b');
+      expect(
+        localizeConstraint(
+          'isInt',
+          'each value in uid_list must be an integer number',
+          'uid_list',
+        ),
+      ).toBe('uid_list 必须是整数');
     });
   });
 });
