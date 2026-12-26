@@ -7,6 +7,7 @@ import { ConfigService } from '@nestjs/config';
 import { AiModel, Prisma } from '@prisma/client';
 import { PrismaService } from '../database/prisma.service';
 import { encrypt, decrypt } from '../common/utils/aes';
+import { normalizeModelConfig } from './model-config';
 import { LlmService } from '../llm/llm.service';
 import { CreateAiModelDto } from './dto/create-ai-model.dto';
 import { UpdateAiModelDto } from './dto/update-ai-model.dto';
@@ -122,8 +123,10 @@ export class AiModelService {
     };
     if (dto.baseModel !== undefined) data.baseModel = dto.baseModel;
     if (dto.apiKey) data.apiKey = encrypt(dto.apiKey, this.aesKey());
-    if (dto.apiDomain !== undefined) data.apiDomain = dto.apiDomain;
-    if (dto.config !== undefined) data.config = dto.config;
+    if (dto.apiDomain !== undefined)
+      data.apiDomain = dto.apiDomain;
+    if (dto.config !== undefined)
+      data.config = normalizeModelConfig(dto.config);
     if (dto.status !== undefined) data.status = dto.status;
     return this.withDuplicateName(dto.name, () =>
       this.prisma.aiModel.create({ data }),
@@ -140,9 +143,11 @@ export class AiModelService {
     if (dto.modelType !== undefined) data.modelType = String(dto.modelType);
     if (dto.baseModel !== undefined) data.baseModel = dto.baseModel;
     if (dto.apiKey) data.apiKey = encrypt(dto.apiKey, this.aesKey());
-    if (dto.apiDomain !== undefined) data.apiDomain = dto.apiDomain;
+    if (dto.apiDomain !== undefined)
+      data.apiDomain = dto.apiDomain;
     if (dto.protocol !== undefined) data.protocol = String(dto.protocol);
-    if (dto.config !== undefined) data.config = dto.config;
+    if (dto.config !== undefined)
+      data.config = normalizeModelConfig(dto.config);
     if (dto.status !== undefined) data.status = dto.status;
     return this.withDuplicateName(dto.name ?? '', () =>
       this.prisma.aiModel.update({ where: { id }, data }),

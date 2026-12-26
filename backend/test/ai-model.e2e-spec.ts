@@ -204,6 +204,40 @@ describe('AiModel + platform (e2e)', () => {
     expect(res.status).toBe(400);
   });
 
+  it('refuses out-of-range / malformed advanced parameters and stores valid ones verbatim (MODEL-06)', async () => {
+    const { id } = (await createModel()).body.data as AiModelSnake;
+    for (const config_list of [
+      [{ key: 'temperature', val: '-1' }],
+      [{ key: 'temperature', val: '3' }],
+      [{ key: 'max_tokens', val: '0' }],
+      [{ key: 'extra_body', val: '{not json' }],
+      'not rows',
+    ]) {
+      const bad = await asAdmin()
+        .put('/api/v1/system/aimodel')
+        .send({ id, config_list });
+      expect(bad.status).toBe(400);
+    }
+    const ok = await asAdmin()
+      .put('/api/v1/system/aimodel')
+      .send({
+        id,
+        config_list: [
+          { key: 'temperature', name: '温度', val: '0.3' },
+          { key: 'extra_body', name: '', val: '{"a":1}' },
+        ],
+      });
+    expect(ok.status).toBe(200);
+    const get = await api()
+      .get(`/api/v1/system/aimodel/${id}`)
+      .set(TOKEN_HEADER, token);
+    // read-back is identical to what was sent
+    expect((get.body as ApiEnvelope<AiModelSnake>).data.config).toEqual([
+      { key: 'temperature', name: '温度', val: '0.3' },
+      { key: 'extra_body', name: '', val: '{"a":1}' },
+    ]);
+  });
+
   it('PUT /system/aimodel/default/:id sets this model as default; GET /default returns it', async () => {
     const { id } = (await createModel()).body.data as AiModelSnake;
     const res = await asAdmin()

@@ -1,5 +1,9 @@
 {
   "not_found": "AI model #{{id}} not found",
   "name_exists": "An AI model named \"{{name}}\" already exists",
-  "default_model_locked": "The current default model cannot be deleted — set another model as default first"
+  "default_model_locked": "The current default model cannot be deleted — set another model as default first",
+  "config_shape_invalid": "config must be a list of {key, val} rows or an object of parameter values",
+  "config_range_invalid": "Parameter {{key}} must be a number between {{min}} and {{max}}{{int}}",
+  "config_rule_integer": " (an integer)",
+  "config_json_invalid": "Parameter {{key}} must be a JSON object"
 }
