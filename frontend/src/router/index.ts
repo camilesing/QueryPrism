@@ -29,6 +29,7 @@ import Permission from '@/views/system/permission/index.vue'
 import User from '@/views/system/user/User.vue'
 import Workspace from '@/views/system/workspace/index.vue'
 import Page401 from '@/views/error/index.vue'
+import { i18n } from '@/i18n'
 import ChatPreview from '@/views/chat/preview.vue'
 
 import { watchRouter } from './watch'
@@ -326,6 +327,18 @@ export const routes = [
     hidden: true,
     meta: {},
     component: Page401,
+  },
+  // Unknown path (NFRX-03: a logged-in /#/nope rendered a blank app) → the
+  // error page with a "not found" title. The watcher lets every path but the
+  // login pages through to it; unknown ones used to match no route at all.
+  {
+    path: '/:pathMatch(.*)*',
+    name: 'not-found',
+    hidden: true,
+    redirect: () => ({
+      path: '/401',
+      query: { title: i18n.global.t('common.page_not_found') },
+    }),
   },
 ]
 const router = createRouter({
