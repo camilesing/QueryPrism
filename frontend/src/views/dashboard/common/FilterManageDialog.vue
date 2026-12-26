@@ -377,7 +377,10 @@ defineExpose({ open })
             </el-select>
           </el-form-item>
         </template>
-        <template v-else>
+        <!-- el-radio-group emits `change` on nextTick, AFTER the re-render its
+             v-model triggers — on a NEW filter `optionSql` is only installed by
+             onSourceChange, so the branch must not dereference it until then. -->
+        <template v-else-if="editing.optionSql">
           <el-form-item :label="t('dashboard.filter_datasource')">
             <el-select
               v-model="editing.optionSql!.datasource"
