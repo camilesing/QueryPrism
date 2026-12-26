@@ -640,6 +640,7 @@
       "suggest_add": "Add to canvas",
       "suggest_added": "Relation added to the canvas — save to keep it",
       "suggest_need_nodes": "Both tables must be on the canvas first",
+      "suggest_already_added": "This relation is already on the canvas",
       "suggest_containment": "Containment",
       "suggest_confidence_high": "High confidence",
       "suggest_confidence_medium": "Medium confidence",

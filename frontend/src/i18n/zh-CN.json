@@ -640,6 +640,7 @@
       "suggest_add": "添加到画布",
       "suggest_added": "关系已加入画布，保存后生效",
       "suggest_need_nodes": "请先把两张表都拖入画布",
+      "suggest_already_added": "该关系已在画布上",
       "suggest_containment": "包含率",
       "suggest_confidence_high": "高置信度",
       "suggest_confidence_medium": "中置信度",

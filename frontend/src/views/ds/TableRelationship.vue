@@ -572,8 +572,10 @@ interface RelationSuggestResult {
 const suggestDrawer = ref(false)
 const suggestLoading = ref(false)
 const suggestResult = ref<RelationSuggestResult | null>(null)
-/** Pairs added to the canvas in this drawer session — drawing the same pair
- *  twice would only duplicate an edge. Cleared on every new suggest run. */
+/** Pairs added to the canvas in this drawer session. A reactive trigger for
+ *  the Add-to-canvas state (the X6 graph is not reactive); the canvas check in
+ *  edgeOnCanvas covers these AND the edges loaded from the saved graph.
+ *  Cleared on every new suggest run. */
 const addedPairs = ref(new Set<string>())
 
 const pairKey = (s: RelationSuggestion) =>
@@ -615,9 +617,7 @@ const groupedSuggestions = computed<RelationSuggestion[]>(() => {
 const resolveSuggestion = (s: RelationSuggestion) => {
   if (!graph) return null
   const findPort = (node: any, fieldName: string) =>
-    node
-      .getPorts()
-      .find((p: any) => (p.attrs?.portNameLabel?.text ?? '').trim() === fieldName)?.id
+    node.getPorts().find((p: any) => (p.attrs?.portNameLabel?.text ?? '').trim() === fieldName)?.id
   const findNode = (tableName: string) =>
     graph.getNodes().find((node: any) => (node.attr('label/text') ?? '').trim() === tableName)
   const fromNode = findNode(s.from_table)
@@ -629,15 +629,39 @@ const resolveSuggestion = (s: RelationSuggestion) => {
   return { fromNode, toNode, fromPort, toPort }
 }
 
+/** Whether the canvas already carries this exact FK edge (same ports, same
+ *  direction). X6 keeps `source` / `target` as `{ cell, port }` on loaded and
+ *  drag-drawn edges alike, so one comparison covers both. */
+const edgeOnCanvas = (s: RelationSuggestion): boolean => {
+  const resolved = resolveSuggestion(s)
+  if (!resolved || !graph) return false
+  return graph.getEdges().some((edge: any) => {
+    const source = edge.getSource()
+    const target = edge.getTarget()
+    return (
+      source?.cell === resolved.fromNode.id &&
+      source?.port === resolved.fromPort &&
+      target?.cell === resolved.toNode.id &&
+      target?.port === resolved.toPort
+    )
+  })
+}
+
 /** Why "Add to canvas" is off for this suggestion; '' when it is on. A
  *  self-reference is reported (parent_id → id is a real FK worth knowing
  *  about) but cannot be drawn: the canvas's validateEdge rejects same-node
  *  edges and normalizeTableRelation drops them on read (m-schema.builder
- *  `fromTable === toTable`), so the edge would never reach the SQL prompt. */
+ *  `fromTable === toTable`), so the edge would never reach the SQL prompt.
+ *  A pair already on the canvas — added from this drawer or loaded from the
+ *  saved graph — is refused too: adding it again would only duplicate the
+ *  cell (the read side collapses exact duplicates; the canvas and the saved
+ *  snapshot keep both). */
 const suggestBlockReason = (s: RelationSuggestion): string => {
-  if (addedPairs.value.has(pairKey(s))) return ''
   if (s.self_reference) return t('ds.relation.suggest_self_reference_no_canvas')
   if (!resolveSuggestion(s)) return t('ds.relation.suggest_need_nodes')
+  if (addedPairs.value.has(pairKey(s)) || edgeOnCanvas(s)) {
+    return t('ds.relation.suggest_already_added')
+  }
   return ''
 }
 
@@ -783,10 +807,7 @@ const addSuggestion = (s: RelationSuggestion) => {
         :closable="false"
         :title="t('ds.relation.suggest_truncated', { probed: suggestResult.probed })"
       />
-      <el-empty
-        v-if="!groupedSuggestions.length"
-        :description="t('ds.relation.suggest_empty')"
-      />
+      <el-empty v-if="!groupedSuggestions.length" :description="t('ds.relation.suggest_empty')" />
       <div v-else class="suggest-list">
         <div v-for="s in groupedSuggestions" :key="pairKey(s)" class="suggest-card">
           <div class="suggest-line">
