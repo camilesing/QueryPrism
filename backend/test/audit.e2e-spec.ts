@@ -174,12 +174,13 @@ describe('Audit /system/audit (e2e)', () => {
     const row = body.data[0];
     expect(row).toEqual({
       id: expect.any(String),
-      operation_type_name: 'Create',
+      // the seeded admin reads zh-CN: the type / status names follow (I18N-04)
+      operation_type_name: '新建',
       operation_detail_info: '新建API密钥',
       user_name: SEED.admin.name,
       resource_name: 'test-key',
       operation_status: 'success',
-      operation_status_name: 'Success',
+      operation_status_name: '成功',
       ip_address: '127.0.0.1',
       create_time: expect.any(Number),
       oid_name: 'default',
@@ -217,7 +218,7 @@ describe('Audit /system/audit (e2e)', () => {
       res.body as ApiEnvelope<{ data: AuditLogSnake[]; total_count: number }>
     ).data;
     expect(body.total_count).toBe(1);
-    expect(body.data[0].operation_type_name).toBe('Create');
+    expect(body.data[0].operation_type_name).toBe('新建');
   });
 
   it('GET /system/audit/page/1/10?log_status=failed → filters by status IN', async () => {
@@ -304,7 +305,7 @@ describe('Audit /system/audit (e2e)', () => {
       res.body as ApiEnvelope<{ data: AuditLogSnake[]; total_count: number }>
     ).data;
     expect(body.total_count).toBeGreaterThanOrEqual(1);
-    const createRow = body.data.find((r) => r.operation_type_name === 'Create');
+    const createRow = body.data.find((r) => r.operation_type_name === '新建');
     expect(createRow).toBeDefined();
     // §104 write-side capture: oid + ip_address populated from the request.
     expect(createRow!.oid).toBe('1');

@@ -4,5 +4,23 @@
   "col_operation_user": "User",
   "col_workspace": "Workspace",
   "col_status": "Status",
-  "col_operation_time": "Time"
+  "col_operation_time": "Time",
+  "operation": {
+    "login": "Login",
+    "logout": "Logout",
+    "create": "Create",
+    "update": "Update",
+    "delete": "Delete",
+    "import": "Import",
+    "export": "Export",
+    "test": "Test",
+    "sync": "Sync",
+    "enable": "Enable",
+    "disable": "Disable",
+    "reset": "Reset"
+  },
+  "status": {
+    "success": "Success",
+    "failed": "Failed"
+  }
 }

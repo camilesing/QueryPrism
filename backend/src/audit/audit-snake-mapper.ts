@@ -4,9 +4,13 @@
 //
 // The frontend reads 12 fields per row (reverse-engineered from the template):
 //   - id (stringified)
-//   - operation_type_name  ← row.type (capitalized display; no backend i18n —
-//                            §104 deviation, reconcile in 10d)
-//   - operation_detail_info ← row.detail
+//   - operation_type_name  ← row.type through `audit.operation.<type>` in the
+//                            caller's language (I18N-04; the capitalized enum
+//                            name stands in when the key is missing)
+//   - operation_detail_info ← row.detail, translated when it is an i18n key
+//                            (tr); every decorator today stores Chinese TEXT,
+//                            which tr() returns as is — known limitation, see
+//                            toAuditLogSnake
 //   - user_name             ← row.operator
 //   - resource_name         ← row.resources[0]?.name (relation snapshot)
 //   - operation_status      ← row.status normalized to 'success'/'failed'
@@ -29,6 +33,8 @@
 // `oidNameMap` is built by the service (batch-lookup Workspace names for the
 // distinct oids in the page) and passed in — keeps the mapper a pure function
 // (no prisma calls) consistent with cycles 1/2.
+
+import { tr } from '../common/i18n/translate';
 
 /** Subset of the SystemLog prisma row the mapper reads. Structural type —
  *  accepts the prisma include shape ({ resources: { name }[] }). */
@@ -69,11 +75,18 @@ export interface AuditLogSnake {
   remark: string;
 }
 
-/** Capitalize the first letter for a display name (no-op on empty strings).
- *  There is no backend i18n service, so a localized capitalize stands in
- *  (§104 deviation). */
+/** Capitalize the first letter for a display name (no-op on empty
+ *  strings) — the fallback for a type / status no i18n key covers. */
 function capitalize(s: string): string {
   return s ? s.charAt(0).toUpperCase() + s.slice(1) : '';
+}
+
+/** `audit.<group>.<value>` in the caller's language; the capitalized value
+ *  when the dictionary has no such key. */
+function display(group: 'operation' | 'status', value: string): string {
+  const key = `audit.${group}.${value.toLowerCase()}`;
+  const text = tr(key);
+  return text === key ? capitalize(value) : text;
 }
 
 /** Map a SystemLog row to the snake_case audit-list shape.
@@ -89,12 +102,15 @@ export function toAuditLogSnake(
   const oidName = row.oid != null ? (oidNameMap.get(row.oid) ?? '-1') : '-1';
   return {
     id: String(row.id),
-    operation_type_name: capitalize(row.type),
-    operation_detail_info: row.detail ?? '',
+    operation_type_name: display('operation', row.type),
+    // I18N-04 known limitation: the 111 `@SystemLog({ detail })` decorators
+    // store Chinese text, so this only translates once they name keys; a
+    // plain text stays as written.
+    operation_detail_info: row.detail ? tr(row.detail) : '',
     user_name: row.operator ?? '',
     resource_name: row.resources?.[0]?.name ?? '',
     operation_status: status,
-    operation_status_name: capitalize(status),
+    operation_status_name: display('status', status),
     ip_address: row.ipAddress ?? null,
     create_time: row.createdAt.getTime(),
     oid_name: oidName,

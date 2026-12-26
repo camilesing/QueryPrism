@@ -1,6 +1,7 @@
 // audit-snake-mapper spec — Phase 10c cycle 3 §88. Jest hoists
 // describe/it/expect globally (cycles 1/2 convention); only the mapper import
 // is needed.
+import { requestContextStorage } from '../common/context/request-context';
 import { toAuditLogSnake, type AuditLogRow } from './audit-snake-mapper';
 
 const baseRow: AuditLogRow = {
@@ -101,5 +102,29 @@ describe('toAuditLogSnake', () => {
     expect(out.operation_detail_info).toBe('');
     expect(out.user_name).toBe('');
     expect(out.resource_name).toBe('');
+  });
+
+  it("reads the type / status names in the caller's language and translates a key detail (I18N-04)", () => {
+    const row: AuditLogRow = {
+      ...baseRow,
+      type: 'DELETE',
+      status: 'failed',
+      detail: 'audit.operation.delete', // a key: translated
+    };
+    requestContextStorage.run({ user: { language: 'zh-CN' } }, () => {
+      const out = toAuditLogSnake(row, new Map());
+      expect(out.operation_type_name).toBe('删除');
+      expect(out.operation_status_name).toBe('失败');
+      expect(out.operation_detail_info).toBe('删除');
+      // a stored plain text stays as written (every decorator today)
+      expect(
+        toAuditLogSnake({ ...row, detail: '删除嵌入式应用' }, new Map())
+          .operation_detail_info,
+      ).toBe('删除嵌入式应用');
+    });
+    // a type no key covers falls back to the capitalized value
+    expect(
+      toAuditLogSnake({ ...row, type: 'purge' }, new Map()).operation_type_name,
+    ).toBe('Purge');
   });
 });
