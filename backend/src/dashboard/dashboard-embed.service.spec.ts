@@ -360,9 +360,10 @@ describe('DashboardEmbedService (public link surface)', () => {
     });
     expect(JSON.parse(out.component_data)).toEqual([{ id: 'c1' }]);
     expect(JSON.parse(out.canvas_view_info)).toEqual({ c1: { x: 1, y: 1 } });
-    // the filter definitions reach the page without their option SQL
+    // the filter definitions reach the page without their option SQL — a
+    // dynamic enum is flagged so the page knows to fetch its options
     expect(JSON.parse(out.filters)).toEqual([
-      { name: 'region', label: 'R', type: 'enum' },
+      { name: 'region', label: 'R', type: 'enum', dynamic: true },
     ]);
     expect(Object.keys(out).sort()).toEqual(
       [

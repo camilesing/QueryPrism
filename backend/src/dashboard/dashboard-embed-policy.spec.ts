@@ -41,6 +41,7 @@ describe('stripEmbedFilters', () => {
         type: 'enum',
         required: true,
         default: 'east',
+        dynamic: true,
       },
       { name: 'd', label: 'D', type: 'date_range', default: 'last_7_days' },
     ]);
@@ -50,6 +51,25 @@ describe('stripEmbedFilters', () => {
       ),
     ).not.toContain('secret');
     expect(stripEmbedFilters(null)).toEqual([]);
+  });
+
+  it('marks only the filters that had an option SQL as dynamic', () => {
+    expect(
+      stripEmbedFilters([
+        { name: 'dyn', type: 'enum', optionSql: { datasource: 1, sql: 's' } },
+        { name: 'st', type: 'enum', options: [{ value: 'a' }] },
+        { name: 'none', type: 'enum', optionSql: 'junk' },
+        { name: 't', type: 'text' },
+      ]).map((f) => {
+        const { name, dynamic } = f as Record<string, unknown>;
+        return [name, dynamic];
+      }),
+    ).toEqual([
+      ['dyn', true],
+      ['st', undefined],
+      ['none', undefined],
+      ['t', undefined],
+    ]);
   });
 });
 

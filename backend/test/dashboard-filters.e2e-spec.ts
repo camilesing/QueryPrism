@@ -425,6 +425,9 @@ describe('Dashboard SQL views + filters (e2e)', () => {
     >;
     expect(filters.map((f) => f.name)).toEqual(FILTERS.map((f) => f.name));
     expect(JSON.stringify(filters)).not.toContain('optionSql');
+    // the dynamic enum is flagged so the anonymous page asks for its options
+    expect(filters.find((f) => f.name === 'dyn')?.dynamic).toBe(true);
+    expect(filters.find((f) => f.name === 'region')?.dynamic).toBeUndefined();
     expect(content.resolved_params).toEqual({
       d: ['2026-01-01', '2026-12-31'],
     });

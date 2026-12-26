@@ -1,7 +1,12 @@
 <script setup lang="ts">
 import { computed, reactive, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
-import type { DashboardEnumOption, DashboardFilter, ParamValues } from '@/utils/dashboard-filters'
+import {
+  isDynamicEnum,
+  type DashboardEnumOption,
+  type DashboardFilter,
+  type ParamValues,
+} from '@/utils/dashboard-filters'
 
 /**
  * The filter bar of a dashboard: one control per filter definition, in
@@ -106,11 +111,9 @@ const reset = () => {
 
 // --- dynamic enum options ----------------------------------------------------
 
-const dynamicFilters = computed(() =>
-  props.filters.filter(
-    (f) => f.type === 'enum' && !(f.options && f.options.length) && !!f.optionSql
-  )
-)
+// An embed link's content carries `dynamic` instead of the option SQL —
+// without the flag the bar never asked and the dropdown stayed empty.
+const dynamicFilters = computed(() => props.filters.filter(isDynamicEnum))
 
 const loadDynamic = async () => {
   for (const f of dynamicFilters.value) {

@@ -37,7 +37,15 @@ export interface DashboardFilter {
   options?: DashboardEnumOption[]
   /** enum: dynamic options — the server runs it (first column = value). */
   optionSql?: { datasource: number; sql: string }
+  /** enum: the embed content strips `optionSql` (the anonymous page must not
+   *  see stored SQL) and sets this instead, so the bar still knows to fetch
+   *  the options through the link's filter_options route. */
+  dynamic?: boolean
 }
+
+/** An enum whose options come from the server, not from `options`. */
+export const isDynamicEnum = (f: DashboardFilter): boolean =>
+  f.type === 'enum' && !(f.options && f.options.length) && (!!f.optionSql || f.dynamic === true)
 
 /** Values keyed by filter name — what query_views / test_sql receive. */
 export type ParamValues = Record<string, unknown>

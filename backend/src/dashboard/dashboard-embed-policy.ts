@@ -153,7 +153,10 @@ export function stripEmbedViewInfo(
 /** The filter definitions of an embed content: what the page needs to draw
  *  the controls (name / label / type / default / static options) and never the
  *  `optionSql` — dynamic options are fetched through the link's own
- *  filter_options route, so no stored SQL reaches the anonymous page. */
+ *  filter_options route, so no stored SQL reaches the anonymous page. A filter
+ *  that HAS an option SQL is marked `dynamic: true` instead: the page cannot
+ *  tell a dynamic enum from a static one with no options once the SQL is gone,
+ *  and without the marker it never asked for the options. */
 export function stripEmbedFilters(filters: unknown): unknown[] {
   if (!Array.isArray(filters)) return [];
   const KEEP = [
@@ -168,13 +171,14 @@ export function stripEmbedFilters(filters: unknown): unknown[] {
   ];
   return filters
     .filter((f) => f && typeof f === 'object' && !Array.isArray(f))
-    .map((f) =>
-      Object.fromEntries(
-        KEEP.filter((k) => (f as Record<string, unknown>)[k] !== undefined).map(
-          (k) => [k, (f as Record<string, unknown>)[k]],
-        ),
-      ),
-    );
+    .map((raw) => {
+      const f = raw as Record<string, unknown>;
+      const out = Object.fromEntries(
+        KEEP.filter((k) => f[k] !== undefined).map((k) => [k, f[k]]),
+      );
+      if (f.optionSql && typeof f.optionSql === 'object') out.dynamic = true;
+      return out;
+    });
 }
 
 export function isOriginAllowed(allowed: string[], origin: string): boolean {
