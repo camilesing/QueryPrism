@@ -15,6 +15,7 @@ import request from 'supertest';
 import { App } from 'supertest/types';
 import { AppModule } from '../../src/app.module';
 import { SEED } from './seed';
+import { useBodyParsers } from '../../src/common/body-parser';
 
 export const API_PREFIX = 'api/v1';
 export const TOKEN_HEADER = 'X-QUERYPRISM-TOKEN';
@@ -31,7 +32,10 @@ export async function bootstrapApp(): Promise<INestApplication<App>> {
   const moduleFixture: TestingModule = await Test.createTestingModule({
     imports: [AppModule],
   }).compile();
-  const app = moduleFixture.createNestApplication();
+  // Same body parsers as main.ts (Nest's own are switched off): their
+  // failures must surface as translated 4xx in e2e too (MCPR-03).
+  const app = moduleFixture.createNestApplication({ bodyParser: false });
+  useBodyParsers(app);
   app.setGlobalPrefix(API_PREFIX);
   await app.init();
   return app;

@@ -17,6 +17,7 @@ import {
 import { I18nValidationException } from 'nestjs-i18n';
 import { Response } from 'express';
 import { tr } from '../i18n/translate';
+import { bodyParserError, bodyParserMessage } from '../body-parser';
 
 @Catch()
 export class HttpExceptionFilter implements ExceptionFilter {
@@ -28,6 +29,7 @@ export class HttpExceptionFilter implements ExceptionFilter {
 
     let status = HttpStatus.INTERNAL_SERVER_ERROR;
     let message = tr('common.internal_error');
+    const bodyError = bodyParserError(exception);
 
     if (exception instanceof I18nValidationException) {
       // I18nValidationPipe throws its own exception whose getResponse() is
@@ -66,6 +68,12 @@ export class HttpExceptionFilter implements ExceptionFilter {
           message = r.message;
         }
       }
+    } else if (bodyError) {
+      // A raw body-parser failure that did not pass through useBodyParsers'
+      // mapping (e.g. /api/v1/mcp's own parser): keep its status, localize the
+      // text instead of a 500 (MCPR-03).
+      status = bodyError.status;
+      message = bodyParserMessage(bodyError.type, bodyError.status);
     } else {
       this.logger.error(
         `Unhandled exception: ${(exception as Error)?.message}`,

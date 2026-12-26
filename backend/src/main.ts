@@ -8,9 +8,15 @@ import { I18nService } from 'nestjs-i18n';
 import { AppModule } from './app.module';
 import { AssistantService } from './assistant/assistant.service';
 import { setI18n } from './common/i18n/translate';
+import { useBodyParsers } from './common/body-parser';
 
 async function bootstrap() {
-  const app = await NestFactory.create<NestExpressApplication>(AppModule);
+  // Nest's own body parsers are replaced by useBodyParsers (below): their
+  // failures must surface as translated 4xx, not as Nest's catch-all rewrite
+  // (MCPR-03 / FUZZ-03).
+  const app = await NestFactory.create<NestExpressApplication>(AppModule, {
+    bodyParser: false,
+  });
   // Wire the i18n facade so tr() works everywhere without DI.
   setI18n(app.get(I18nService));
   const config = app.get(ConfigService);
@@ -53,12 +59,10 @@ async function bootstrap() {
 
   // JSON-RPC clients talk to `/api/v1/mcp`; a body that is not JSON must
   // answer with the protocol's own parse error (-32700), not the body
-  // parser's text. This parser runs ahead of Nest's (registered at init),
-  // marks the body as read, and short-circuits the syntax error itself.
-  // Nest registers its global parsers at init only when no middleware named
-  // `jsonParser` is on the Express stack yet (isMiddlewareApplied): a bare
-  // express.json() here is called exactly that and silently disabled body
-  // parsing for every other route. The wrapper gives it another name.
+  // parser's text. This parser is mounted BEFORE useBodyParsers' (Express
+  // walks the stack in order and the first parser marks the body as read)
+  // with a 1mb limit of its own; a body over THAT limit is handed on as a
+  // raw body-parser error and the global filter answers 413.
   const parseMcpJson = express.json({ limit: '1mb' });
   const mcpJsonBody = (req: Request, res: Response, next: NextFunction) =>
     parseMcpJson(req, res, next);
@@ -83,6 +87,9 @@ async function bootstrap() {
       next(err);
     },
   );
+
+  // JSON + urlencoded for every other route (Nest's own registration is off).
+  useBodyParsers(app);
 
   // Note: ValidationPipe / TransformInterceptor / HttpExceptionFilter are
   // registered via APP_PIPE / APP_INTERCEPTOR / APP_FILTER in AppModule so

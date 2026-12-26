@@ -111,6 +111,48 @@ describe('HttpExceptionFilter', () => {
     });
   });
 
+  describe('body-parser errors (MCPR-03)', () => {
+    // body-parser's PayloadTooLargeError / SyntaxError reach the filter as
+    // plain errors carrying `type` + `status` — they must keep that status.
+    const parserError = (type: string, status: number, message: string) =>
+      Object.assign(new SyntaxError(message), { type, status });
+
+    it('answers 413 with the localized text for a body over the limit', () => {
+      expect(
+        run(parserError('entity.too.large', 413, 'request entity too large')),
+      ).toEqual({ status: 413, body: 'Request body exceeds the size limit' });
+    });
+
+    it('answers 400 for a malformed JSON document', () => {
+      expect(
+        run(
+          parserError(
+            'entity.parse.failed',
+            400,
+            'Unexpected token b in JSON at position 0',
+          ),
+        ),
+      ).toEqual({ status: 400, body: 'Request body is not valid JSON' });
+    });
+
+    it('answers 415 for an unsupported charset', () => {
+      expect(
+        run(parserError('charset.unsupported', 415, 'unsupported charset')),
+      ).toEqual({ status: 415, body: 'Unsupported request Content-Type' });
+    });
+
+    it('does not treat an arbitrary object with a status as a parser error', () => {
+      expect(run({ type: 'entity.faked', status: 500 })).toEqual({
+        status: 500,
+        body: 'Internal server error',
+      });
+      expect(run({ type: 'other', status: 400 })).toEqual({
+        status: 500,
+        body: 'Internal server error',
+      });
+    });
+  });
+
   describe('unknown exceptions', () => {
     it('answers 500 with the generic message — the raw text goes to the log only', () => {
       // SEC-11: a Prisma error names the source file, the query and the host;

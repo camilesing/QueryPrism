@@ -39,6 +39,26 @@ describe('Application bootstrap (e2e)', () => {
     expect(res.text.length).toBeGreaterThan(0);
   });
 
+  it('answers 413 (not 500) for a JSON body over the parser limit (MCPR-03)', async () => {
+    // express.json's PayloadTooLargeError reaches the Nest filter as a plain
+    // error; it used to come out as a 500 with body-parser's raw text.
+    const big = { pad: 'x'.repeat(1024 * 1024) };
+    const res = await request(app.getHttpServer())
+      .post('/api/v1/login/access-token')
+      .send(big);
+    expect(res.status).toBe(413);
+    expect(res.text).toBe('Request body exceeds the size limit');
+  });
+
+  it('answers 400 (not 500) for a malformed JSON document (FUZZ-03)', async () => {
+    const res = await request(app.getHttpServer())
+      .post('/api/v1/login/access-token')
+      .set('Content-Type', 'application/json')
+      .send('{"username": "admin",');
+    expect(res.status).toBe(400);
+    expect(res.text).toBe('Request body is not valid JSON');
+  });
+
   it('lists datasources with the success envelope (authenticated)', async () => {
     // Phase 10 §82: list route moved from GET /datasource (RESTful) to
     // GET /datasource/list (action-style) + is now auth-guarded.
