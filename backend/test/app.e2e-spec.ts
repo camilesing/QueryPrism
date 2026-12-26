@@ -61,6 +61,19 @@ describe('Application bootstrap (e2e)', () => {
     expect(res.text).toBe('Unsupported request Content-Type');
   });
 
+  it('parses a +json structured-syntax body, not only application/json (FUZZ-03b)', async () => {
+    // vnd.api+json / ld+json / problem+json passed the 415 gate but no parser
+    // read them, so the route saw an empty body (400 on test_sql / chat, 500
+    // on /system/aimodel). A parsed body reaches the credential check → 401;
+    // the unparsed one was the DTO's 400 "username should not be empty".
+    const res = await request(app.getHttpServer())
+      .post('/api/v1/login/access-token')
+      .set('Content-Type', 'application/vnd.api+json')
+      .send(JSON.stringify({ username: 'nobody', password: 'x' }));
+    expect(res.status).toBe(401);
+    expect(res.text).toBe('Incorrect account or password');
+  });
+
   it('answers 400 (not 500) for a malformed JSON document (FUZZ-03)', async () => {
     const res = await request(app.getHttpServer())
       .post('/api/v1/login/access-token')

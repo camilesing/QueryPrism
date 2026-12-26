@@ -17,6 +17,7 @@
 // RequestContext middleware runs after the parsers, so tr() alone would fall
 // back to the default language).
 import { HttpException, type INestApplication } from '@nestjs/common';
+import type { IncomingMessage } from 'node:http';
 import express, {
   type NextFunction,
   type Request,
@@ -90,12 +91,25 @@ const mapped =
  *  500 on a route without a DTO (FUZZ-03). Multipart is left to the
  *  per-route interceptors (FileInterceptor). GET/HEAD/OPTIONS carry no body
  *  here; a request without a Content-Type is left to the parsers too. */
-const PARSED_TYPES = ['application/json', 'application/x-www-form-urlencoded'];
+/** The media type without parameters, lowercased (`Application/JSON;
+ *  charset=utf-8` → `application/json`). */
+export const mimeOf = (contentType: string): string =>
+  contentType.split(';')[0].trim().toLowerCase();
+
+/** application/json and every structured-syntax-suffix `+json` type (RFC
+ *  6839: vnd.api+json, ld+json, hal+json, problem+json) — what the JSON
+ *  parser reads. The gate below lets the same set through: it used to admit
+ *  `+json` while `express.json()` (default type: application/json only) skipped
+ *  it, so the route saw an empty body — a 400 on test_sql / chat, a 500 on
+ *  /system/aimodel (FUZZ-03b). */
+export const isJsonMime = (mime: string): boolean =>
+  mime === 'application/json' || mime.endsWith('+json');
+
 const isParsedType = (contentType: string): boolean => {
-  const mime = contentType.split(';')[0].trim().toLowerCase();
+  const mime = mimeOf(contentType);
   return (
-    PARSED_TYPES.includes(mime) ||
-    mime.endsWith('+json') ||
+    isJsonMime(mime) ||
+    mime === 'application/x-www-form-urlencoded' ||
     mime.startsWith('multipart/')
   );
 };
@@ -125,6 +139,13 @@ const refuseUnparsedBody = (
  *  urlencoded with `extended: true`), behind the unparsed-type guard. */
 export function useBodyParsers(app: INestApplication): void {
   app.use(refuseUnparsedBody);
-  app.use(mapped(express.json()));
+  app.use(
+    mapped(
+      express.json({
+        type: (req: IncomingMessage) =>
+          isJsonMime(mimeOf(String(req.headers['content-type'] ?? ''))),
+      }),
+    ),
+  );
   app.use(mapped(express.urlencoded({ extended: true })));
 }
