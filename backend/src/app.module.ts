@@ -39,6 +39,7 @@ import { TransformInterceptor } from './common/interceptors/transform.intercepto
 import { HttpExceptionFilter } from './common/filters/http-exception.filter';
 import { RequestContextMiddleware } from './common/context/request-context';
 import { UserLanguageResolver } from './common/i18n/user-language.resolver';
+import { interpolate } from './common/i18n/interpolate';
 import { SystemLogInterceptor } from './audit/system-log.interceptor';
 import configuration from './common/config/configuration';
 
@@ -58,6 +59,10 @@ import configuration from './common/config/configuration';
         watch: true,
       },
       resolvers: [UserLanguageResolver, AcceptLanguageResolver],
+      // `{{arg}}` interpolation. Without an explicit formatter nestjs-i18n
+      // falls back to string-format, which reads `{{` as an escaped `{` and
+      // turned every placeholder into the literal `{arg}` (interpolate.ts).
+      formatter: interpolate,
     }),
     DatabaseModule,
     AuthModule,

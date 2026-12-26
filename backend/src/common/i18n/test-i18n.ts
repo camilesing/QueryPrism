@@ -3,6 +3,7 @@
 import { readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import type { I18nService } from 'nestjs-i18n';
+import { interpolate } from './interpolate';
 
 type Dict = Record<string, unknown>;
 
@@ -31,8 +32,9 @@ function lookup(dict: Dict | undefined, key: string): string | undefined {
   return typeof val === 'string' ? val : undefined;
 }
 
-// Mirrors nestjs-i18n semantics: namespace = file name, {{arg}}
-// interpolation, en fallback.
+// Mirrors the runtime service: namespace = file name, {{arg}} interpolation
+// through the SAME formatter app.module.ts registers (so a spec sees exactly
+// what the API emits), en fallback.
 export function createTestI18n(): I18nService {
   return {
     t(
@@ -40,13 +42,8 @@ export function createTestI18n(): I18nService {
       options?: { lang?: string; args?: Record<string, unknown> },
     ) {
       const lang = options?.lang ?? 'en';
-      let str = lookup(dicts[lang], key) ?? lookup(dicts.en, key) ?? key;
-      if (options?.args) {
-        for (const [k, v] of Object.entries(options.args)) {
-          str = str.replaceAll(`{{${k}}}`, String(v));
-        }
-      }
-      return str;
+      const str = lookup(dicts[lang], key) ?? lookup(dicts.en, key) ?? key;
+      return options?.args ? interpolate(str, options.args) : str;
     },
   } as unknown as I18nService;
 }
