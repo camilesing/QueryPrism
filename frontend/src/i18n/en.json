@@ -573,7 +573,9 @@
     "filter_label": "Label",
     "filter_type": "Type",
     "filter_types": {
-      "enum": "Enum (single)",
+      "enum": "Enum",
+      "enum_single": "Enum (single)",
+      "enum_multi": "Enum (multi)",
       "date_range": "Date range",
       "number_range": "Number range",
       "text": "Text"

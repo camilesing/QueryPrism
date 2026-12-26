@@ -109,6 +109,26 @@ export function parseFilters(raw: unknown): DashboardFilter[] {
  *  next to the `"filter_type"` label was unreachable). */
 export const filterTypeKey = (type: DashboardFilterType): string => 'dashboard.filter_types.' + type
 
+/** The label of a stored filter's type for the management dialog's type
+ *  column: `enum` is split into single / multi-select (a multi-select enum read
+ *  "single"), and a type the dictionary does not know — missing on a damaged
+ *  stored row — is shown as text instead of as the key
+ *  `dashboard.filter_types.undefined`, which vue-i18n warned about on every
+ *  render (BUG-FILTER-I18N). */
+export function filterTypeLabel(
+  t: (key: string) => string,
+  f: Pick<DashboardFilter, 'type' | 'multiple'>
+): string {
+  if (f.type === 'enum') {
+    return t(
+      f.multiple ? 'dashboard.filter_types.enum_multi' : 'dashboard.filter_types.enum_single'
+    )
+  }
+  return (FILTER_TYPES as readonly string[]).includes(f.type)
+    ? t(filterTypeKey(f.type))
+    : String(f.type ?? '')
+}
+
 /** One refreshed view as query_views (authenticated) or the embed query returns it. */
 export interface ViewResultLike {
   status: 'success' | 'failed'

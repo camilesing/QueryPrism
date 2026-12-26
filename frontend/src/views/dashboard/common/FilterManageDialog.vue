@@ -8,6 +8,7 @@ import {
   FILTER_NAME_RE,
   FILTER_TYPES,
   filterTypeKey,
+  filterTypeLabel,
   newFilter,
   type DashboardEnumOption,
   type DashboardFilter,
@@ -268,7 +269,7 @@ defineExpose({ open })
         <el-table-column :label="t('dashboard.filter_name')" prop="name" min-width="140" />
         <el-table-column :label="t('dashboard.filter_label')" prop="label" min-width="140" />
         <el-table-column :label="t('dashboard.filter_type')" min-width="110">
-          <template #default="{ row }">{{ t(filterTypeKey(row.type)) }}</template>
+          <template #default="{ row }">{{ filterTypeLabel(t, row) }}</template>
         </el-table-column>
         <el-table-column :label="t('dashboard.filter_required')" width="70" align="center">
           <template #default="{ row }">

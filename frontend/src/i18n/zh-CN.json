@@ -573,7 +573,9 @@
     "filter_label": "显示名称",
     "filter_type": "类型",
     "filter_types": {
-      "enum": "枚举（单选）",
+      "enum": "枚举",
+      "enum_single": "枚举（单选）",
+      "enum_multi": "枚举（多选）",
       "date_range": "日期范围",
       "number_range": "数值范围",
       "text": "文本"
