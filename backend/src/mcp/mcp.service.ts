@@ -376,14 +376,17 @@ export class McpService {
 
       // A caller-supplied model_id is only honored when the model is mapped to
       // the integration's workspace; otherwise the pipeline falls back to the
-      // workspace default.
+      // workspace default — and the result says so (the drop used to be
+      // silent, MODEL-09).
       let modelId = args.model_id;
+      let ignoredModelId: number | undefined;
       if (modelId != null) {
         const mapping = await this.prisma.aiModelWorkspaceMapping.findFirst({
           where: { modelId, oid },
         });
         if (!mapping) {
           modelId = undefined;
+          ignoredModelId = args.model_id;
         }
       }
 
@@ -504,6 +507,11 @@ export class McpService {
           },
           chart_type: recordData.chartType,
           chart_config: collected.chartConfig,
+          // only present when the caller's model_id could not be honored
+          ...(ignoredModelId != null && {
+            ignored_model_id: ignoredModelId,
+            note: tr('mcp.model_id_not_mapped', { id: ignoredModelId }),
+          }),
         }),
       );
 

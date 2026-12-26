@@ -422,7 +422,7 @@ describe('McpService tool handlers', () => {
       asyncFrom<ChatSseEvent>(happyEvents()),
     );
 
-    await m.service.handleAskQuestion(context(), {
+    const result = await m.service.handleAskQuestion(context(), {
       question: 'q',
       model_id: 99,
     });
@@ -431,6 +431,11 @@ describe('McpService tool handlers', () => {
       where: { modelId: 99, oid: 1 },
     });
     expect(m.chatService.runPipeline).toHaveBeenCalledWith(7, 'q', undefined);
+    // …and the result says the model_id was ignored instead of staying silent
+    expect(JSON.parse(blockText(result))).toMatchObject({
+      ignored_model_id: 99,
+      note: 'Model #99 is not available in this workspace; the default model was used',
+    });
   });
 
   it('ask_question passes a mapped model_id through', async () => {
@@ -441,12 +446,16 @@ describe('McpService tool handlers', () => {
       asyncFrom<ChatSseEvent>(happyEvents()),
     );
 
-    await m.service.handleAskQuestion(context(), {
+    const result = await m.service.handleAskQuestion(context(), {
       question: 'q',
       model_id: 5,
     });
 
     expect(m.chatService.runPipeline).toHaveBeenCalledWith(7, 'q', 5);
+    // an honored model_id leaves no note
+    expect(JSON.parse(blockText(result))).not.toHaveProperty(
+      'ignored_model_id',
+    );
   });
 
   it('ask_question renders a bar chart image when return_img=true', async () => {

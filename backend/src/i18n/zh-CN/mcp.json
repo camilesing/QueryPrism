@@ -3,5 +3,6 @@
   "integration_not_found": "MCP 集成 #{{id}} 不存在",
   "token_invalid": "MCP token 无效",
   "ws_unavailable": "MCP 所属工作空间不可用",
-  "chat_not_found": "对话不存在"
+  "chat_not_found": "对话不存在",
+  "model_id_not_mapped": "模型 #{{id}} 在当前工作空间不可用，已使用默认模型"
 }
