@@ -137,6 +137,21 @@ function parseFilters(value: unknown): Prisma.InputJsonValue | undefined {
   return normalizeFilters(raw) as unknown as Prisma.InputJsonValue;
 }
 
+/** The dashboard bodies are plain interfaces — no DTO reaches the global
+ *  pipe — so `name` was never type-checked: an object went into the uniqueness
+ *  lookup as a Prisma filter matching EVERY row (400 `name_exists` naming
+ *  "[object Object]"), a missing one as the same filter, a number as a Prisma
+ *  400 (FUZZ-01). Anything but a string is refused up front, with the message
+ *  the DTO routes give. */
+function requireName(name: unknown): string {
+  if (typeof name !== 'string') {
+    throw new BadRequestException(
+      tr('validation.isString', { property: 'name' }),
+    );
+  }
+  return name;
+}
+
 /** Map frontend pid ('root'/'0'/number/null) to QueryPrism Int? (null=root). */
 function normalizePid(pid: unknown): number | null {
   if (pid == null || pid === '' || pid === 'root' || pid === '0') return null;
@@ -538,9 +553,10 @@ export class DashboardService {
   private async assertNameAvailable(
     oid: number,
     uid: number,
-    name: string,
+    rawName: unknown,
     exceptId?: number,
   ): Promise<void> {
+    const name = requireName(rawName);
     const clash = await this.prisma.coreDashboard.findFirst({
       where: {
         oid,
@@ -671,7 +687,7 @@ export class DashboardService {
     const where: Prisma.CoreDashboardWhereInput = {
       oid,
       createBy: uid,
-      name: dto.name,
+      name: requireName(dto.name),
     };
     if (updateOpts.includes(opt)) {
       if (dto.id == null || dto.id === '') {

@@ -371,6 +371,30 @@ describe('DashboardService', () => {
     });
   });
 
+  it('createResource refuses a name that is not a string, before any lookup (FUZZ-01)', async () => {
+    const svc = makeService(prisma);
+    // an object used to reach the uniqueness lookup as a filter matching
+    // every row (400 naming "[object Object]"), a missing name as the same
+    for (const body of [{ name: {} }, { name: { nested: 1 } }, { pid: 0 }]) {
+      await expect(
+        withUser(1, () => svc.createResource(body as never)),
+      ).rejects.toMatchObject({ status: 400 });
+    }
+    // refused before any lookup (these bodies have no parent to derive from)
+    expect(prisma.coreDashboard.findFirst).not.toHaveBeenCalled();
+    expect(prisma.coreDashboard.create).not.toHaveBeenCalled();
+  });
+
+  it('check_name refuses a name that is not a string (FUZZ-01)', async () => {
+    const svc = makeService(prisma);
+    await expect(
+      withUser(1, () =>
+        svc.validateName({ name: {} as never, opt: 'newLeaf' }),
+      ),
+    ).rejects.toMatchObject({ status: 400 });
+    expect(prisma.coreDashboard.count).not.toHaveBeenCalled();
+  });
+
   it('createResource refuses a name the creator already used (DASHX-04)', async () => {
     prisma.coreDashboard.findFirst.mockResolvedValue(
       dash({ id: 3, name: '目录', createBy: 1 }),
@@ -456,7 +480,9 @@ describe('DashboardService', () => {
     it('updates name + canvas fields + updateBy, no version bump', async () => {
       // findFirst: the row, then the name-uniquity check of the rename (free)
       prisma.coreDashboard.findFirst
-        .mockResolvedValueOnce(dash({ id: 8, name: 'old', createBy: 1, version: 3 }))
+        .mockResolvedValueOnce(
+          dash({ id: 8, name: 'old', createBy: 1, version: 3 }),
+        )
         .mockResolvedValueOnce(null);
       prisma.coreDashboard.update.mockResolvedValue(
         dash({ id: 8, name: 'new', version: 3 }), // version unchanged
