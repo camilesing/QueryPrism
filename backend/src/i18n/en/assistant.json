@@ -6,5 +6,6 @@
   "flag_unsupported": "Unsupported file flag: {{flag}}",
   "app_not_found_or_offline": "App {{appId}} not found or offline",
   "aes_key_missing": "AES key is not configured",
-  "virtual_invalid": "Invalid virtual user id"
+  "virtual_invalid": "Invalid virtual user id",
+  "domain_invalid": "Domain entry \"{{entry}}\" is not a valid origin (https://example.com[:port], comma / semicolon separated)"
 }

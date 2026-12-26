@@ -6,5 +6,6 @@
   "flag_unsupported": "不支持的文件标识: {{flag}}",
   "app_not_found_or_offline": "应用 {{appId}} 不存在或已下线",
   "aes_key_missing": "AES key 未配置",
-  "virtual_invalid": "虚拟用户标识无效"
+  "virtual_invalid": "虚拟用户标识无效",
+  "domain_invalid": "域名「{{entry}}」不是合法的来源（应为 https://example.com[:端口]，多个用逗号 / 分号分隔）"
 }

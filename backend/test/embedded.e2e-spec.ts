@@ -202,6 +202,54 @@ describe('Embedded (e2e)', () => {
     }
   });
 
+  it('PUT 400s on an invalid domain entry, naming it; several valid origins save (EMBAPP-06)', async () => {
+    const suffix = Date.now();
+    const created = await request(app.getHttpServer())
+      .post('/api/v1/system/embedded')
+      .set(TOKEN_HEADER, token)
+      .send({
+        name: `e2e-embed-domain-${suffix}`,
+        domain: 'https://embed.example.com',
+        configuration: JSON.stringify({ oid: SEED.defaultWorkspace.id }),
+      });
+    expect(created.status).toBe(200);
+    const { id } = created.body.data as EmbeddedSnake;
+    try {
+      for (const domain of [
+        'https://ok.example,bad domain!',
+        '["javascript:alert(1)"]',
+        'javascript:alert(1)',
+        '',
+        'https://a.com/',
+      ]) {
+        const bad = await request(app.getHttpServer())
+          .put('/api/v1/system/embedded')
+          .set(TOKEN_HEADER, token)
+          .send({ id, name: `e2e-embed-domain-${suffix}`, domain });
+        expect(bad.status).toBe(400);
+        // the seed admin reads zh-CN; the message names the rule either way
+        expect(bad.text).toMatch(/origin|来源/);
+      }
+      const ok = await request(app.getHttpServer())
+        .put('/api/v1/system/embedded')
+        .set(TOKEN_HEADER, token)
+        .send({
+          id,
+          name: `e2e-embed-domain-${suffix}`,
+          domain: 'https://ok.example, http://b.example:8080',
+        });
+      expect(ok.status).toBe(200);
+      expect((ok.body as ApiEnvelope<EmbeddedSnake>).data.domain).toBe(
+        'https://ok.example, http://b.example:8080',
+      );
+    } finally {
+      await request(app.getHttpServer())
+        .delete('/api/v1/system/embedded')
+        .set(TOKEN_HEADER, token)
+        .send([Number(id)]);
+    }
+  });
+
   it('rejects update without id in body (400)', async () => {
     const res = await request(app.getHttpServer())
       .put('/api/v1/system/embedded')

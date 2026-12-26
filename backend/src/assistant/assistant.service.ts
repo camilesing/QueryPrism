@@ -31,6 +31,7 @@ import { Prisma, type Assistant } from '@prisma/client';
 import { PrismaService } from '../database/prisma.service';
 import { RequestContext } from '../common/context/request-context';
 import { decrypt, encrypt } from '../common/utils/aes';
+import { assertDomainList } from './domain-list';
 import {
   AssistantFileService,
   FILE_FLAGS,
@@ -110,7 +111,10 @@ export class AssistantService {
       appSecret,
     };
     if (body.description !== undefined) data.description = body.description;
-    if (body.domain !== undefined) data.domain = body.domain;
+    if (body.domain !== undefined) {
+      assertDomainList(body.domain);
+      data.domain = body.domain;
+    }
     if (body.configuration !== undefined) {
       const parsed = parseJsonString(body.configuration);
       if (parsed !== undefined) data.configuration = parsed;
@@ -140,7 +144,10 @@ export class AssistantService {
     if (body.name !== undefined) data.name = body.name;
     if (body.type !== undefined) data.type = body.type;
     if (body.description !== undefined) data.description = body.description;
-    if (body.domain !== undefined) data.domain = body.domain; // null clears
+    if (body.domain !== undefined) {
+      assertDomainList(body.domain); // null clears
+      data.domain = body.domain;
+    }
     if (body.configuration !== undefined) {
       const parsed = parseJsonString(body.configuration);
       if (parsed !== undefined) data.configuration = parsed;
@@ -317,7 +324,10 @@ export class AssistantService {
       appSecret,
     };
     if (body.description !== undefined) data.description = body.description;
-    if (body.domain !== undefined) data.domain = body.domain;
+    if (body.domain !== undefined) {
+      assertDomainList(body.domain);
+      data.domain = body.domain;
+    }
     if (body.configuration !== undefined) {
       const parsed = parseJsonString(body.configuration);
       if (parsed !== undefined) data.configuration = parsed;
@@ -344,7 +354,10 @@ export class AssistantService {
     const data: Prisma.AssistantUpdateInput = {};
     if (body.name !== undefined) data.name = body.name;
     if (body.description !== undefined) data.description = body.description;
-    if (body.domain !== undefined) data.domain = body.domain;
+    if (body.domain !== undefined) {
+      assertDomainList(body.domain);
+      data.domain = body.domain;
+    }
     if (body.configuration !== undefined) {
       const parsed = parseJsonString(body.configuration);
       if (parsed !== undefined) data.configuration = parsed;
