@@ -105,7 +105,9 @@ export interface ChatLogHistoryItemSnake {
   /** Answer-consistency report the ANALYSIS / PREDICT_DATA step was tagged
    *  with (null on older rows and non-LLM steps). */
   consistency: ConsistencyReport | null;
-  message: unknown;
+  /** The step's payload — an LLM step's messages, `{count}` for EXECUTE_SQL.
+   *  Absent on the `lightSteps` form (`/record/:rid/usage`). */
+  message?: unknown;
 }
 
 export interface ChatLogHistorySnake {
@@ -310,14 +312,14 @@ export function toChatLogHistoryItemSnake(
  *  total_tokens sum across steps. When the record has no logs, steps is []
  *  and the aggregates are null (the viewer shows an empty state).
  *
- *  `withoutSteps` (served by `/record/:rid/usage`): the aggregates
- *  (start_time/finish_time/duration/total_tokens) are still computed, but
- *  `steps` is `[]`. The usage viewer only shows the totals; the per-step
- *  breakdown lives behind `/record/:rid/log`. */
+ *  `lightSteps` (served by `/record/:rid/usage`, fetched after every answer):
+ *  the step list is included — one entry per step with its duration — but
+ *  without `message`, which for an LLM step is the whole prompt + reply. The
+ *  full payloads live behind `/record/:rid/log`. */
 export function toChatLogHistorySnake(
   record: ChatRecord,
   logs: ChatLog[],
-  opts?: { withoutSteps?: boolean },
+  opts?: { lightSteps?: boolean },
 ): ChatLogHistorySnake {
   if (logs.length === 0) {
     return {
@@ -352,6 +354,11 @@ export function toChatLogHistorySnake(
     finish_time: lastFinish != null ? ISO(lastFinish) : null,
     duration: hasDuration ? duration : null,
     total_tokens: hasTokens ? totalTokens : null,
-    steps: opts?.withoutSteps ? [] : logs.map(toChatLogHistoryItemSnake),
+    steps: opts?.lightSteps
+      ? logs.map((l) => {
+          const { message: _payload, ...light } = toChatLogHistoryItemSnake(l);
+          return light;
+        })
+      : logs.map(toChatLogHistoryItemSnake),
   };
 }

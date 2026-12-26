@@ -330,7 +330,7 @@ describe('ChatService Phase 5b (analysis / predict / quick-cmd / reads)', () => 
     expect(data).toEqual([{ label: 'x', value: 9 }]);
   });
 
-  it('getRecordUsage returns the ChatLogHistory shape with steps:[]', async () => {
+  it('getRecordUsage returns the ChatLogHistory shape, steps without payloads', async () => {
     const t0 = new Date('2026-01-01T00:00:00Z');
     const t1 = new Date('2026-01-01T00:00:05Z');
     const t2 = new Date('2026-01-01T00:00:10Z');
@@ -367,14 +367,32 @@ describe('ChatService Phase 5b (analysis / predict / quick-cmd / reads)', () => 
 
     const usage = await run(1, () => m.service.getRecordUsage(1, 100));
 
-    // Usage wire shape: aggregates still computed; steps is [].
+    // Usage wire shape: aggregates computed, every step listed with its
+    // duration and without its payload (CHATX-03).
     expect(usage).toEqual({
       start_time: t0.toISOString(),
       finish_time: null,
       duration: 10, // (t1-t0) + (t2-t1) = 5 + 5; last step skipped (no endedAt)
       total_tokens: 40, // 15 + 25; last step skipped (no tokenUsage)
-      steps: [],
+      steps: [
+        expect.objectContaining({
+          start_time: t0.toISOString(),
+          duration: 5,
+          total_tokens: 15,
+        }),
+        expect.objectContaining({
+          start_time: t1.toISOString(),
+          duration: 5,
+          total_tokens: 25,
+        }),
+        expect.objectContaining({
+          start_time: t2.toISOString(),
+          duration: null,
+          total_tokens: null,
+        }),
+      ],
     });
+    expect(usage.steps.every((s) => !('message' in s))).toBe(true);
   });
 
   it('getRecentQuestions dedupes + caps', async () => {

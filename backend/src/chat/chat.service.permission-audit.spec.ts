@@ -221,8 +221,9 @@ describe('ChatService Phase 11C §115(c) (start_log/end_log lifecycle split)', (
     // Two-phase — startLog INSERT (startedAt, no endedAt) then endLog
     // UPDATE (endedAt). The started row + its end update share the id (mock
     // returns id:1 for both); endedAt >= startedAt on the same logical row.
-    expect(m.prisma.chatLog.create).toHaveBeenCalledTimes(3); // extract + sql + chart
-    expect(m.prisma.chatLog.update).toHaveBeenCalledTimes(3);
+    // extract + sql + execute (local data-query row, CHATX-03) + chart
+    expect(m.prisma.chatLog.create).toHaveBeenCalledTimes(4);
+    expect(m.prisma.chatLog.update).toHaveBeenCalledTimes(4);
     const createCall = m.prisma.chatLog.create.mock.calls[0][0] as {
       data: { startedAt: Date; endedAt?: Date };
     };

@@ -205,8 +205,18 @@ describe('ChatService pipeline (runPipeline / regenerate)', () => {
     });
     // Two-phase lifecycle: start INSERT (operate + error:false +
     // startedAt, NO reasoning/endedAt) then end UPDATE (reasoning + endedAt).
-    // +1 EXTRACT_KEYWORDS pre-step row.
-    expect(m.prisma.chatLog.create).toHaveBeenCalledTimes(3);
+    // +1 EXTRACT_KEYWORDS pre-step row, +1 EXECUTE_SQL data-query row (local).
+    expect(m.prisma.chatLog.create).toHaveBeenCalledTimes(4);
+    expect(m.prisma.chatLog.create).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({
+          chatRecordId: 100,
+          operate: 'EXECUTE_SQL',
+          error: false,
+          localOperation: true,
+        }),
+      }),
+    );
     expect(m.prisma.chatLog.create).toHaveBeenCalledWith(
       expect.objectContaining({
         data: expect.objectContaining({
@@ -227,7 +237,7 @@ describe('ChatService pipeline (runPipeline / regenerate)', () => {
         }),
       }),
     );
-    expect(m.prisma.chatLog.update).toHaveBeenCalledTimes(3);
+    expect(m.prisma.chatLog.update).toHaveBeenCalledTimes(4);
     // sql endLog carries the operate override (GENERATE_SQL — no filter ran
     // on the admin happy path) + the accumulated reasoning + endedAt.
     expect(m.prisma.chatLog.update).toHaveBeenCalledWith(

@@ -453,23 +453,44 @@ describe('Chat SSE (e2e)', () => {
         .get(`/api/v1/chat/record/${rid}/log`)
         .set(TOKEN_HEADER, token);
       expect(log.status).toBe(200);
-      const logData = (log.body as ApiEnvelope<{ steps: unknown[] }>).data;
+      interface Step {
+        operate_key: string | null;
+        local_operation: boolean | null;
+        error: boolean | null;
+        message?: unknown;
+      }
+      const logData = (log.body as ApiEnvelope<{ steps: Step[] }>).data;
       expect(Array.isArray(logData.steps)).toBe(true);
       expect(logData.steps.length).toBeGreaterThan(0);
+      // CHATX-03: the data query itself is a step — local (no tokens), with
+      // the row count as its payload
+      const exec = logData.steps.find((s) => s.operate_key === 'EXECUTE_SQL');
+      expect(exec).toMatchObject({
+        local_operation: true,
+        error: false,
+        message: { count: 1, truncated: false },
+      });
 
       // Usage mirrors the ChatLogHistory snake_case shape (§117 prior
-      // session): no persisted tokenUsage → total_tokens null, duration 0.
+      // session): no persisted tokenUsage → total_tokens null, duration 0 —
+      // and lists the same steps without their payloads (CHATX-03).
       const usage = await request(app.getHttpServer())
         .get(`/api/v1/chat/record/${rid}/usage`)
         .set(TOKEN_HEADER, token);
       expect(usage.status).toBe(200);
-      expect((usage.body as ApiEnvelope).data).toEqual({
+      const usageData = (
+        usage.body as ApiEnvelope<{ steps: Step[] } & Record<string, unknown>>
+      ).data;
+      expect(usageData).toMatchObject({
         start_time: expect.any(String),
         finish_time: expect.any(String),
         duration: 0,
         total_tokens: null,
-        steps: [],
       });
+      expect(usageData.steps.map((s) => s.operate_key)).toEqual(
+        logData.steps.map((s) => s.operate_key),
+      );
+      expect(usageData.steps.every((s) => !('message' in s))).toBe(true);
     } finally {
       await request(app.getHttpServer())
         .delete(`/api/v1/chat/${chatId}`)

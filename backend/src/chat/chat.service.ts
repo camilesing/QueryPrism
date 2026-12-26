@@ -82,6 +82,7 @@ import {
   verifySqlIntent,
 } from './sql-intent-verify';
 import { runIntentGates, type DomainViolation } from './intent-gates';
+import { recordUsage } from './record-usage';
 import {
   buildClarifyAnswer,
   commitClarifyPause,
@@ -2096,9 +2097,13 @@ export class ChatService {
 
       // --- execute SQL ---------------------------------------------------
       yield { type: 'info', data: { msg: msgs.execSql } };
+      // The data-query step itself (CHATX-03): a local ChatLog row — no tokens —
+      // so the execution details list it, with the row count as its payload.
+      const execLogId = await this.startLog(record.id, 'EXECUTE_SQL', true);
       try {
         queryResult = await this.datasourceService.execSql(datasourceId, sql);
       } catch (e) {
+        await this.triggerLogError(execLogId);
         // The feedback must never be empty: an Error may carry no message.
         const detail =
           (e instanceof Error ? e.message : String(e)) || 'unknown error';
@@ -2127,6 +2132,13 @@ export class ChatService {
         }
         continue;
       }
+      await this.endLog(execLogId, {
+        reasoning: '',
+        messages: {
+          count: queryResult.rows.length,
+          truncated: !!queryResult.truncated,
+        },
+      });
       await this.prisma.chatRecord.update({
         where: { id: record.id },
         data: {
@@ -2543,39 +2555,18 @@ export class ChatService {
     return toQueryPrismListShape(record.predictData);
   }
 
-  /** Aggregated token usage across all LLM calls for a record, in the
-   *  ChatLogHistory shape with `steps: []`
-   *  (served by `/record/:rid/usage`). The aggregates (start_time/finish_time/
-   *  duration/total_tokens) are built by toChatLogHistorySnake; the
-   *  GENERATE_RECOMMENDED_QUESTIONS background log is excluded (a
-   *  fire-and-forget cache-warmer, not user-billed). */
+  /** Aggregated usage of a record's steps for `/record/:rid/usage` — the
+   *  step list with durations, no payloads; reader in record-usage.ts. */
   async getRecordUsage(
     chatId: number,
     rid: number,
   ): Promise<ChatLogHistorySnake> {
-    const oid = this.currentOid();
-    const record = await this.prisma.chatRecord.findFirst({
-      where: {
-        id: rid,
-        chatId,
-        oid,
-        OR: [{ createBy: this.currentUid() }, { createBy: null }],
-      },
-      // Exclude the background GENERATE_RECOMMENDED_QUESTIONS log
-      // from the token sum (recommend-questions
-      // is a fire-and-forget cache-warmer, not a user-billed step).
-      include: {
-        logs: {
-          where: { operate: { not: 'GENERATE_RECOMMENDED_QUESTIONS' } },
-          orderBy: { startedAt: 'asc' },
-        },
-      },
-    });
-    if (!record)
-      throw new NotFoundException(tr('chat.record_not_found', { id: rid }));
-    return toChatLogHistorySnake(record, record.logs, {
-      withoutSteps: true,
-    });
+    return recordUsage(
+      this.prisma,
+      { oid: this.currentOid(), uid: this.currentUid() },
+      chatId,
+      rid,
+    );
   }
 
   /** Resolve the chat id for a record (oid-scoped). The frontend's

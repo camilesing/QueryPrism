@@ -286,9 +286,9 @@ describe('toChatLogHistorySnake', () => {
     expect(out.total_tokens).toBeNull();
   });
 
-  it('withoutSteps keeps the aggregates but emits steps:[]', () => {
-    // The /usage route serves only the totals; the per-step breakdown lives
-    // behind /log.
+  it('lightSteps keeps the aggregates and lists every step without its payload', () => {
+    // The /usage route is fetched after every answer: the step list (with
+    // durations) but not the LLM messages, which /log serves on demand.
     const logs = [
       makeLog({
         startedAt: new Date('2026-07-25T00:00:10.000Z'),
@@ -305,15 +305,19 @@ describe('toChatLogHistorySnake', () => {
       }),
     ];
     const out = toChatLogHistorySnake(makeRecord(), logs, {
-      withoutSteps: true,
+      lightSteps: true,
     });
     // Aggregates still computed from the logs...
     expect(out.start_time).toBe('2026-07-25T00:00:10.000Z');
     expect(out.finish_time).toBe('2026-07-25T00:00:25.000Z');
     expect(out.duration).toBe(8);
     expect(out.total_tokens).toBe(35);
-    // ...but the per-step payload is dropped (the usage viewer doesn't render it).
-    expect(out.steps).toEqual([]);
+    // ...every step is listed with its duration, minus the payload
+    expect(out.steps.map((s) => [s.operate_key, s.duration])).toEqual([
+      ['GENERATE_SQL', 3],
+      ['GENERATE_CHART', 5],
+    ]);
+    expect(out.steps.every((s) => !('message' in s))).toBe(true);
   });
 });
 

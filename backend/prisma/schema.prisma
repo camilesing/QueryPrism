@@ -201,7 +201,7 @@ model ChatLog {
   tokenUsage       Json? // { promptTokens, completionTokens, totalTokens }
   detail           Json? // 被拒绝的 SQL 轮次: { gate_id, stage, error }；其余步骤为 null
   operate          String? // 操作类型 — OperationEnum NAME (GENERATE_SQL/GENERATE_CHART/ANALYSIS/PREDICT_DATA/CHOOSE_DATASOURCE/GENERATE_RECOMMENDED_QUESTIONS/GENERATE_SQL_WITH_PERMISSIONS/GENERATE_SQL_RETRY), 前端 t('chat.log.'+operate_key) 查 i18n
-  localOperation   Boolean    @default(false) // true=本地非-LLM 步骤 (FILTER_TERMS/CHOOSE_TABLE/EXECUTE_SQL — QueryPrism 未实装，恒 false)
+  localOperation   Boolean    @default(false) // true=本地非-LLM 步骤 (EXECUTE_SQL 数据查询行, messages={count,truncated}; FILTER_TERMS/CHOOSE_TABLE 未实装)
   error            Boolean    @default(false) // true=本步骤失败 (SQL-gen/safety/exec 失败路径置 true)
   startedAt        DateTime   @default(now())
   endedAt          DateTime?
