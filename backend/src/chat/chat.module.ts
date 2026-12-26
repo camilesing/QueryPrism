@@ -27,7 +27,7 @@ import { PermissionModule } from '../permission/permission.module';
 import { SemanticModule } from '../semantic/semantic.module';
 import { QuotaModule } from '../quota/quota.module';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
-import { ChatAuthGuard } from './chat-auth.guard';
+import { AssistantOrJwtGuard } from '../auth/assistant-or-jwt.guard';
 
 @Module({
   imports: [
@@ -49,10 +49,10 @@ import { ChatAuthGuard } from './chat-auth.guard';
   ],
   providers: [
     ChatService,
-    // ChatAuthGuard composes both guards by injection, so they are providers
-    // here (AssistantTokenGuard is exported by AssistantModule).
+    // AssistantOrJwtGuard composes both guards by injection, so they are
+    // providers here (AssistantTokenGuard is exported by AssistantModule).
     JwtAuthGuard,
-    ChatAuthGuard,
+    AssistantOrJwtGuard,
     InterruptedRecordRecovery,
     ChatFeedbackService,
     ChatRecordStyleService,

@@ -28,6 +28,8 @@ import { FileInterceptor } from '@nestjs/platform-express';
 import type { Response } from 'express';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
 import { AdminGuard } from '../auth/admin.guard';
+import { AssistantOrJwtGuard } from '../auth/assistant-or-jwt.guard';
+import { Public } from '../common/decorators/public.decorator';
 import { SystemLog } from '../audit/system-log.decorator';
 import { OperationModule, OperationType } from '../audit/operation.enum';
 import type { CurrentUserInfo } from '../common/context/request-context';
@@ -48,7 +50,15 @@ export class UserController {
 
   // ─── self-service (current user) ──────────────────────────────────────
 
+  // The type-4 embedded page (/#/embeddedPage, /embeddedCommon) loads its
+  // profile right after the certificate handshake, with the assistant token
+  // alone — under the class-level JwtAuthGuard that was a 401 and the page
+  // landed on the 401 screen. @Public() skips the class guard; the method
+  // guard then accepts EITHER the assistant token or the login JWT (and still
+  // rejects an anonymous request: AssistantOrJwtGuard ignores @Public()).
   @Get('info')
+  @Public()
+  @UseGuards(AssistantOrJwtGuard)
   info(@CurrentUser() user: CurrentUserInfo) {
     return this.userService.getInfo(user);
   }

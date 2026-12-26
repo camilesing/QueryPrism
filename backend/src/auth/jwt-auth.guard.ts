@@ -65,6 +65,14 @@ export class JwtAuthGuard implements CanActivate {
     if (isPublic) {
       return true;
     }
+    return this.authenticate(context);
+  }
+
+  /** The token check itself, with no regard for `@Public()`. For a guard that
+   *  composes this one on a route it had to mark @Public() to get past the
+   *  class-level JwtAuthGuard (GET /user/info + AssistantOrJwtGuard): going
+   *  through canActivate() there would skip the check entirely. */
+  async authenticate(context: ExecutionContext): Promise<boolean> {
     const req = context
       .switchToHttp()
       .getRequest<Request & { user?: CurrentUserInfo }>();

@@ -11,14 +11,18 @@
 // info/app by appId (no token) → public 404. beforeAll/afterAll sweep all
 // assistants for serial-e2e dev.db hygiene (§104).
 import { INestApplication } from '@nestjs/common';
+import { JwtService } from '@nestjs/jwt';
 import request from 'supertest';
 import { App } from 'supertest/types';
 import {
   signEnvelope,
   type SignPayload,
 } from './../src/assistant/embedded-sign.service';
+import { AssistantService } from './../src/assistant/assistant.service';
 import { EMBEDDED_SIGN_DEV_SECRET } from './../src/common/constants/embedded-sign-dev-secret';
+import { PrismaService } from './../src/database/prisma.service';
 import { TOKEN_HEADER, bootstrapApp, login } from './helpers/e2e-app';
+import { createTestUser } from './helpers/factories';
 import { SEED } from './helpers/seed';
 
 const ASSISTANT_TOKEN_HEADER = 'X-QUERYPRISM-ASSISTANT-TOKEN';
@@ -441,5 +445,55 @@ describe('Assistant (e2e)', () => {
       .set(TOKEN_HEADER, token) // admin JWT, NOT an assistant token
       .send({});
     expect(res.status).toBe(401);
+  });
+
+  it('EMBAPP-02: GET /user/info accepts a type-4 Embedded certificate (200)', async () => {
+    const suffix = Date.now();
+    // A type-4 (page-embed) app holds a per-app secret; the certificate the
+    // host posts into /#/embeddedPage is a JWT signed with it asserting the
+    // visitor's account. The page then loads its profile with that token
+    // alone — under the plain JwtAuthGuard this was a 401.
+    const created = await request(app.getHttpServer())
+      .post('/api/v1/system/assistant')
+      .set(TOKEN_HEADER, token)
+      .send({
+        name: `e2e-embinfo-${suffix}`,
+        type: 4,
+        domain: 'https://embed.example.com',
+      });
+    expect(created.status).toBe(200);
+    const asst = (created.body as ApiEnvelope<AssistantSnake>).data;
+    createdIds.push(asst.id);
+    const member = await createTestUser(app, token);
+    try {
+      const row = await app
+        .get(PrismaService)
+        .assistant.findUniqueOrThrow({ where: { id: asst.id } });
+      const secret = app.get(AssistantService).decryptAppSecret(row.appSecret);
+      const certificate = new JwtService().sign(
+        { id: asst.id, account: member.account },
+        { secret },
+      );
+      const res = await request(app.getHttpServer())
+        .get('/api/v1/user/info')
+        .set(ASSISTANT_TOKEN_HEADER, `Embedded ${certificate}`);
+      expect(res.status).toBe(200);
+      expect((res.body as ApiEnvelope<{ id: number }>).data.id).toBe(
+        member.uid,
+      );
+      // anonymous is still rejected: @Public() on the route only skips the
+      // class guard, the method guard still checks a credential
+      const anon = await request(app.getHttpServer()).get('/api/v1/user/info');
+      expect(anon.status).toBe(401);
+    } finally {
+      await request(app.getHttpServer())
+        .delete(`/api/v1/system/assistant/${asst.id}`)
+        .set(TOKEN_HEADER, token);
+      await app
+        .get(PrismaService)
+        .user.deleteMany({ where: { id: member.uid } });
+      const i = createdIds.indexOf(asst.id);
+      if (i >= 0) createdIds.splice(i, 1);
+    }
   });
 });
