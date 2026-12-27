@@ -3,6 +3,7 @@ import { computed, reactive, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import {
   isDynamicEnum,
+  isRangeFilter,
   type DashboardEnumOption,
   type DashboardFilter,
   type ParamValues,
@@ -47,10 +48,49 @@ const draft = reactive<ParamValues>({})
 const optionsCache = reactive<Record<string, DashboardEnumOption[]>>({})
 const optionsLoading = reactive<Record<string, boolean>>({})
 
-/** Replace the draft with the host's values (what the charts show). */
+const isEmpty = (v: unknown): boolean =>
+  v === undefined || v === null || v === '' || (Array.isArray(v) && v.length === 0)
+
+/** The two sides of a range-shaped value — `[a, b]` or `{start, end}` /
+ *  `{min, max}` (the server takes both); null for any other shape. */
+const sidesOf = (v: unknown): [unknown, unknown] | null => {
+  if (Array.isArray(v)) return [v[0], v[1]]
+  if (v && typeof v === 'object') {
+    const o = v as Record<string, unknown>
+    return [o.start ?? o.min, o.end ?? o.max]
+  }
+  return null
+}
+
+/** Whether a RANGE draft entry is whole enough to send: both sides set. An
+ *  empty or half-entered one (`[10, '']`, the user still typing the other
+ *  side) is not — the server answers a one-sided range with 400
+ *  param_number_invalid, and a commit that carried it failed every OTHER
+ *  filter's query too (DASHF-21 follow-up). */
+const isWholeRange = (v: unknown): boolean => {
+  const r = sidesOf(v)
+  return r !== null && !isEmpty(r[0]) && !isEmpty(r[1])
+}
+
+/** A range value as `[a, b]`. */
+const rangeOf = (name: string): [unknown, unknown] | undefined => {
+  const v = draft[name]
+  return isEmpty(v) ? undefined : (sidesOf(v) ?? undefined)
+}
+
+/** Is `name` a range filter's parameter? */
+const isRangeName = (name: string): boolean =>
+  props.filters.some((f) => f.name === name && isRangeFilter(f))
+
+/** Replace the draft with the host's values (what the charts show). A range
+ *  the user is still typing keeps its half: the host never saw it, so the
+ *  write-back would otherwise wipe what they typed. */
 const resetDraft = (values: ParamValues | undefined) => {
+  const pending = Object.entries(draft).filter(
+    ([name, v]) => isRangeName(name) && !isEmpty(v) && !isWholeRange(v)
+  )
   for (const key of Object.keys(draft)) delete draft[key]
-  Object.assign(draft, values ?? {})
+  Object.assign(draft, values ?? {}, Object.fromEntries(pending))
 }
 
 watch(
@@ -58,18 +98,6 @@ watch(
   (v) => resetDraft(v),
   { immediate: true, deep: true }
 )
-
-const isEmpty = (v: unknown): boolean =>
-  v === undefined || v === null || v === '' || (Array.isArray(v) && v.length === 0)
-
-/** A range value as `[a, b]` (the server also takes {start, end}). */
-const rangeOf = (name: string): [unknown, unknown] | undefined => {
-  const v = draft[name]
-  if (isEmpty(v)) return undefined
-  if (Array.isArray(v)) return [v[0], v[1]]
-  const o = v as Record<string, unknown>
-  return [o.start ?? o.min, o.end ?? o.max]
-}
 
 const setRange = (name: string, v: unknown) => {
   if (isEmpty(v)) delete draft[name]
@@ -88,18 +116,30 @@ const setValue = (name: string, v: unknown) => {
 }
 
 /** One side of a number range: kept in the draft, committed once both sides
- *  are set (a half range would be rejected by the server anyway). */
+ *  are set (a half range would be rejected by the server anyway). Clearing
+ *  the last side drops the entry and commits, like any other control — a
+ *  `['', '']` shell used to linger in the draft and poison every commit. */
 const setNumberSide = (name: string, side: 0 | 1, v: number | undefined) => {
   const current = rangeOf(name) ?? ['', '']
   const next: [unknown, unknown] = side === 0 ? [v ?? '', current[1]] : [current[0], v ?? '']
-  setDraft(name, next)
-  if (!isEmpty(next[0]) && !isEmpty(next[1])) commit()
+  if (isEmpty(next[0]) && isEmpty(next[1])) {
+    delete draft[name]
+    commit()
+    return
+  }
+  draft[name] = next
+  if (isWholeRange(next)) commit()
 }
 
 const textOf = (name: string): string => (draft[name] == null ? '' : String(draft[name]))
 
 function commit() {
-  const values: ParamValues = { ...draft }
+  const values: ParamValues = {}
+  for (const [name, v] of Object.entries(draft)) {
+    // a range still being typed (or cleared) is left out, not sent
+    if (isRangeName(name) && !isWholeRange(v)) continue
+    values[name] = v
+  }
   emit('update:modelValue', values)
   emit('change', values)
 }
