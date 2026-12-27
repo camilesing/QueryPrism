@@ -37,7 +37,13 @@ export class AppearanceController {
     return this.appearanceService.getUi();
   }
 
-  /** GET /system/appearance/picture/:file — public image stream. */
+  /** GET /system/appearance/picture/:file — public image stream. SVG is
+   *  the one admitted type that can carry script: an `<img>` load never
+   *  runs it, but the public URL opened directly did — on the API origin,
+   *  with no CSP (APPEARANCE-SVGXSS). `sandbox` without allow-scripts
+   *  neutralizes a navigated SVG document and gives it an opaque origin;
+   *  `default-src 'none'` blocks whatever it references, `style-src` keeps
+   *  the inline styling of ordinary logo SVGs intact. */
   @Public()
   @Get('picture/:file')
   async picture(
@@ -48,9 +54,16 @@ export class AppearanceController {
       res.status(404).send('File not found');
       return;
     }
-    res.sendFile(this.appearanceService.pathFor(file), {
-      headers: { 'Content-Type': this.appearanceService.mediaType(file) },
-    });
+    const mediaType = this.appearanceService.mediaType(file);
+    const headers: Record<string, string> = {
+      'Content-Type': mediaType,
+      'X-Content-Type-Options': 'nosniff',
+    };
+    if (mediaType === 'image/svg+xml') {
+      headers['Content-Security-Policy'] =
+        "sandbox; default-src 'none'; style-src 'unsafe-inline'";
+    }
+    res.sendFile(this.appearanceService.pathFor(file), { headers });
   }
 
   /** POST /system/appearance — admin save (multipart `data` + `files`).

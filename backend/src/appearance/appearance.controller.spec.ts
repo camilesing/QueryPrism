@@ -22,7 +22,7 @@ describe('AppearanceController', () => {
     expect(appearanceService.getUi).toHaveBeenCalled();
   });
 
-  it('picture streams an existing file with path + media type', async () => {
+  it('picture streams an existing file with path + media type + nosniff', async () => {
     appearanceService.exists.mockResolvedValue(true);
     appearanceService.pathFor.mockReturnValue('/data/logo.png');
     appearanceService.mediaType.mockReturnValue('image/png');
@@ -31,8 +31,31 @@ describe('AppearanceController', () => {
     await controller.picture('logo.png', res);
 
     expect(res.sendFile).toHaveBeenCalledWith('/data/logo.png', {
-      headers: { 'Content-Type': 'image/png' },
+      headers: {
+        'Content-Type': 'image/png',
+        'X-Content-Type-Options': 'nosniff',
+      },
     });
+  });
+
+  // APPEARANCE-SVGXSS: a stored SVG with <script> used to be served as
+  // image/svg+xml with no policy — the public URL ran the script on the API
+  // origin when opened directly.
+  it('picture sandboxes an SVG so its script cannot run when navigated to', async () => {
+    appearanceService.exists.mockResolvedValue(true);
+    appearanceService.pathFor.mockReturnValue('/data/logo.svg');
+    appearanceService.mediaType.mockReturnValue('image/svg+xml');
+    const res = { sendFile: jest.fn() } as unknown as Response;
+
+    await controller.picture('abc.svg', res);
+
+    const { headers } = res.sendFile.mock.calls[0][1] as {
+      headers: Record<string, string>;
+    };
+    expect(headers['Content-Type']).toBe('image/svg+xml');
+    expect(headers['X-Content-Type-Options']).toBe('nosniff');
+    expect(headers['Content-Security-Policy']).toContain('sandbox');
+    expect(headers['Content-Security-Policy']).not.toContain('allow-scripts');
   });
 
   it('picture 404s when the file does not exist', async () => {

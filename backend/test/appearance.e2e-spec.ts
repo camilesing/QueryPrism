@@ -67,6 +67,50 @@ describe('Appearance /system/appearance (e2e)', () => {
     );
     expect(picture.status).toBe(200);
     expect(picture.headers['content-type']).toMatch(/image\/png/);
+    expect(picture.headers['x-content-type-options']).toBe('nosniff');
+    expect(picture.headers['content-security-policy']).toBeUndefined();
+  });
+
+  // APPEARANCE-SVGXSS: the upload admits SVG (the only type that can carry
+  // script) and served it as image/svg+xml with no policy — the PUBLIC url
+  // ran the script on the API origin when opened directly.
+  it('serves a stored SVG sandboxed so its script cannot run when navigated to', async () => {
+    const svg = Buffer.from(
+      '<svg xmlns="http://www.w3.org/2000/svg" width="1" height="1">' +
+        '<script>alert(document.domain)</script></svg>',
+    );
+    const saved = await request(app.getHttpServer())
+      .post('/api/v1/system/appearance')
+      .set(TOKEN_HEADER, token)
+      .field(
+        'data',
+        JSON.stringify([{ pkey: 'name', pval: 'svg', ptype: 'str', sort: 1 }]),
+      )
+      .attach('files', svg, 'logo.svg,web');
+    expect(saved.status).toBe(200);
+    const ui = await request(app.getHttpServer()).get(
+      '/api/v1/system/appearance/ui',
+    );
+    const webId =
+      (ui.body as ApiEnvelope<Pair[]>).data.find((p) => p.pkey === 'web')
+        ?.pval ?? '';
+    expect(webId).toMatch(/^[a-f0-9]{32}\.svg$/);
+
+    const picture = await request(app.getHttpServer()).get(
+      `/api/v1/system/appearance/picture/${webId}`,
+    );
+    expect(picture.status).toBe(200);
+    // still an SVG for <img> — the file is streamed as stored
+    expect(picture.headers['content-type']).toMatch(/image\/svg\+xml/);
+    // superagent leaves an image/* body as a Buffer
+    expect(Buffer.from(picture.body).toString()).toContain(
+      '<script>alert(document.domain)</script>',
+    );
+    // …but a direct navigation gets the sandbox policy: no scripts, opaque origin
+    expect(picture.headers['content-security-policy']).toBe(
+      "sandbox; default-src 'none'; style-src 'unsafe-inline'",
+    );
+    expect(picture.headers['x-content-type-options']).toBe('nosniff');
   });
 
   it('resetting an image field deletes the old file', async () => {
