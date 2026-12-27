@@ -62,6 +62,7 @@ import {
   UpdateDatasourceDto,
 } from './datasource.dto';
 import { tr } from '../common/i18n/translate';
+import { parseStrictInt } from '../common/utils/parse-int';
 
 @Controller('datasource')
 @UseGuards(JwtAuthGuard)
@@ -101,7 +102,7 @@ export class DatasourceController {
     @Param('oid') oid: string,
     @CurrentUser() user: CurrentUserInfo,
   ) {
-    const rows = await this.ds.findByOid(+oid, user);
+    const rows = await this.ds.findByOid(this.idParam(oid), user);
     return rows.map((r) => toDatasourceSnake(r));
   }
 
@@ -109,7 +110,7 @@ export class DatasourceController {
   @HttpCode(200)
   @UseGuards(WsAdminGuard)
   async get(@Param('id') id: string) {
-    const row = await this.ds.findOne(+id);
+    const row = await this.ds.findOne(this.idParam(id));
     return toDatasourceSnake(row);
   }
 
@@ -163,7 +164,7 @@ export class DatasourceController {
   async remove(@Param('id') id: string) {
     // `name` is ignored; kept in the path
     // only for contract parity with the frontend route signature.
-    await this.ds.remove(+id);
+    await this.ds.remove(this.idParam(id));
     return { success: true };
   }
 
@@ -194,7 +195,7 @@ export class DatasourceController {
     detail: '测试数据源连接',
   })
   checkById(@Param('id') id: string) {
-    return this.ds.checkById(+id);
+    return this.ds.checkById(this.idParam(id));
   }
 
   // ─── live introspection (camelCase passthrough) ──────────────────────
@@ -206,7 +207,7 @@ export class DatasourceController {
   @Public()
   @UseGuards(AssistantOrJwtGuard)
   getTables(@Param('id') id: string) {
-    return this.ds.getTables(+id);
+    return this.ds.getTables(this.idParam(id));
   }
 
   @Post('getTablesByConf')
@@ -220,7 +221,7 @@ export class DatasourceController {
   @HttpCode(200)
   @UseGuards(WsAdminGuard)
   getFields(@Param('id') id: string, @Param('table_name') tableName: string) {
-    return this.ds.getFields(+id, tableName);
+    return this.ds.getFields(this.idParam(id), tableName);
   }
 
   @Post('getSchemaByConf')
@@ -236,7 +237,7 @@ export class DatasourceController {
   @HttpCode(200)
   @UseGuards(WsAdminGuard)
   async tableList(@Param('id') id: string) {
-    const rows = await this.ds.tableList(+id);
+    const rows = await this.ds.tableList(this.idParam(id));
     return rows.map((r) => toTableSnake(r));
   }
 
@@ -247,7 +248,7 @@ export class DatasourceController {
     @Param('id') id: string,
     @Body() dto: DatasourceFieldListDto,
   ) {
-    const rows = await this.ds.fieldList(+id, dto?.fieldName);
+    const rows = await this.ds.fieldList(this.idParam(id), dto?.fieldName);
     return rows.map((r) => toFieldSnake(r));
   }
 
@@ -304,7 +305,7 @@ export class DatasourceController {
   ) {
     // Body is a bare JSON array (the user's selection); stored/reconciled
     // verbatim by syncTable.
-    return this.ds.chooseTables(+id, dto ?? []);
+    return this.ds.chooseTables(this.idParam(id), dto ?? []);
   }
 
   @Post('syncFields/:id')
@@ -316,7 +317,7 @@ export class DatasourceController {
     detail: '同步字段',
   })
   async syncFields(@Param('id') id: string) {
-    await this.ds.syncFieldsByTableId(+id);
+    await this.ds.syncFieldsByTableId(this.idParam(id));
     return { success: true };
   }
 
@@ -325,7 +326,7 @@ export class DatasourceController {
   @Post('previewData/:id')
   @HttpCode(200)
   previewData(@Param('id') id: string, @Body() dto: DatasourcePreviewDataDto) {
-    return this.ds.previewData(+id, dto);
+    return this.ds.previewData(this.idParam(id), dto);
   }
 
   // ─── execSql ─────────────────────────────────────────────────────────
@@ -335,7 +336,7 @@ export class DatasourceController {
   @UseGuards(WsAdminGuard)
   async execSql(@Param('id') id: string, @Body() dto: ExecSqlDto) {
     try {
-      return await this.ds.execSql(+id, dto.sql, dto.limit);
+      return await this.ds.execSql(this.idParam(id), dto.sql, dto.limit);
     } catch (e) {
       // A driver rejection (syntax error, unknown column, unreachable
       // server) is the caller's SQL/config problem: a plain 400 carrying the
@@ -392,12 +393,25 @@ export class DatasourceController {
     detail: '导出表结构',
   })
   async exportDsSchema(@Param('id') id: string, @Res() res: Response) {
-    const buf = await this.ds.exportDsSchema(+id);
+    const buf = await this.ds.exportDsSchema(this.idParam(id));
     res.set({
       'Content-Type':
         'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
       'Content-Disposition': 'attachment; filename="datasource-schema.xlsx"',
     });
     res.send(buf);
+  }
+
+  /** Path ids are parsed strictly. `+id` turned `undefined` / `abc` into
+   *  NaN, which reached Prisma: execSql's driver catch-all echoed the
+   *  Prisma error text (stack frames, source paths) in a 400, chooseTables
+   *  answered a 500 "connection failed" and check/:id a 200 false
+   *  (SEC-11c). exportDsSchema/0 (template) still parses to 0. */
+  private idParam(raw: string): number {
+    const id = parseStrictInt(raw);
+    if (id === null) {
+      throw new BadRequestException(tr('common.id_must_be_int'));
+    }
+    return id;
   }
 }

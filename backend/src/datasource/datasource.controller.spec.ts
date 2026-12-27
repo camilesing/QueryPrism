@@ -412,6 +412,35 @@ describe('DatasourceController', () => {
     expect((err as Error).message).toContain('connection refused');
   });
 
+  // SEC-11c: +id used to turn a non-numeric path segment into NaN, which
+  // reached Prisma — execSql's driver catch-all echoed the Prisma error text
+  // (stack frames, source paths) in a 400, chooseTables answered a 500 and
+  // check/:id a 200 false. Every path id is now parsed strictly.
+  it('a non-numeric path id is a 400 before any service call (SEC-11c)', async () => {
+    for (const bad of ['undefined', 'abc', '1.5', '']) {
+      // execSql is async → a rejection; the other two throw synchronously
+      // (Nest's exception filter turns that into the 400 response)
+      await expect(
+        controller.execSql(bad, { sql: 'SELECT 1' }),
+      ).rejects.toThrow(BadRequestException);
+      expect(() => controller.checkById(bad)).toThrow('id must be an integer');
+      expect(() => controller.chooseTables(bad, [])).toThrow(
+        BadRequestException,
+      );
+    }
+    expect(ds.execSql).not.toHaveBeenCalled();
+    expect(ds.checkById).not.toHaveBeenCalled();
+    expect(ds.chooseTables).not.toHaveBeenCalled();
+    // exportDsSchema/0 is the template request — still a valid id
+    ds.exportDsSchema.mockResolvedValue(Buffer.of(1));
+    const res = {
+      set: jest.fn(),
+      send: jest.fn(),
+    } as unknown as Response;
+    await controller.exportDsSchema('0', res);
+    expect(ds.exportDsSchema).toHaveBeenCalledWith(0);
+  });
+
   // ─── Excel upload/parse/import ──────────────────────────────────────────
 
   it('parseExcel hands the uploaded file to ExcelStoreService', async () => {
