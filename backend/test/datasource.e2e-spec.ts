@@ -390,6 +390,17 @@ describe('Datasource + table_relation (e2e)', () => {
     expect(body.data.data[0].name).toBe('alice');
   });
 
+  it('POST /datasource/previewData/:id answers 400 to a body without a table (PREVIEW-500)', async () => {
+    // The service's body.table.id used to be a TypeError 500
+    for (const body of [{}, { table: null }, { table: 'users' }]) {
+      const res = await request(app.getHttpServer())
+        .post(`/api/v1/datasource/previewData/${dsId}`)
+        .set(TOKEN_HEADER, token)
+        .send(body);
+      expect(res.status).toBe(400);
+    }
+  });
+
   // ─── editTable / editField (persist checked + custom_comment only) ─────
 
   it('POST /datasource/editTable updates checked + custom_comment', async () => {

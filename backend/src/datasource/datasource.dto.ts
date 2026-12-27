@@ -13,6 +13,7 @@ import {
   IsBoolean,
   IsInt,
   IsNotEmpty,
+  IsObject,
   IsOptional,
   IsString,
   Min,
@@ -123,8 +124,11 @@ class PreviewTableRefDto {
   id!: number;
 }
 
-/** Body for POST /previewData/:id. */
+/** Body for POST /previewData/:id. `table` is REQUIRED: @ValidateNested
+ *  alone let a body without it through, and the service's body.table.id was
+ *  a TypeError 500 (PREVIEW-500). */
 export class DatasourcePreviewDataDto {
+  @IsObject()
   @ValidateNested()
   @Type(() => PreviewTableRefDto)
   table!: PreviewTableRefDto;
