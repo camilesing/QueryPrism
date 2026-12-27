@@ -234,6 +234,14 @@ describe('resolveParamValues', () => {
     });
   });
 
+  it('reads a null / non-object values object as empty, not a crash', () => {
+    // load_resource forwards its body's `params` unvalidated: JSON null
+    expect(resolveParamValues([enumFilter({ default: 'north' })], null)).toEqual({
+      region: 'north',
+    });
+    expect(resolveParamValues([enumFilter()], 'oops')).toEqual({});
+  });
+
   it('treats an empty list / blank as "no value" so the default applies', () => {
     expect(
       resolveParamValues([enumFilter({ default: 'north' })], { region: '' }),

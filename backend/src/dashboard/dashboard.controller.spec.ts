@@ -160,9 +160,19 @@ describe('DashboardController', () => {
     service.loadResource.mockResolvedValue(
       row({ createName: null, updateName: null }),
     );
+    // an absent `params` is normalized to {} (a JSON null used to pass
+    // straight through and crash resolveParamValues)
     const out = await controller.loadResource({ id: 2 });
-    expect(service.loadResource).toHaveBeenCalledWith(2, undefined);
+    expect(service.loadResource).toHaveBeenCalledWith(2, {});
     expect(out).not.toHaveProperty('resolved_params');
+  });
+
+  it('loadResource reads a JSON null params as no values, not a crash', async () => {
+    service.loadResource.mockResolvedValue(
+      row({ createName: null, updateName: null }),
+    );
+    await controller.loadResource({ id: 2, params: null });
+    expect(service.loadResource).toHaveBeenCalledWith(2, {});
   });
 
   // ─── SQL views + filters ───────────────────────────────────────────────

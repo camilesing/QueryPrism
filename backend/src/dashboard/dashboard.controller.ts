@@ -90,9 +90,12 @@ export class DashboardController {
   async loadResource(
     @Body() body: { id: string | number; params?: Record<string, unknown> },
   ) {
+    // `params: null` (a JSON null reaches here unvalidated — the body is a
+    // plain interface) used to crash resolveParamValues on `null[name]`: a 500
+    // where every sibling route reads the same absence as "no values".
     const row = await this.dashboardService.loadResource(
       this.parseId(body.id),
-      body.params,
+      body.params ?? {},
     );
     return toDashboardResourceSnake(row, {
       createName: row.createName,

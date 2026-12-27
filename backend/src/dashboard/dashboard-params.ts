@@ -286,15 +286,18 @@ function shapeValue(filter: DashboardFilter, v: unknown): unknown {
 
 /** The effective value of every filter: the caller's value when it carries
  *  one, else the filter's default (a concrete one of the right shape, or a
- *  date preset). Filters with neither are absent from the result. */
+ *  date preset). Filters with neither are absent from the result. `values`
+ *  may be null / non-object (an unvalidated route body): read as empty. */
 export function resolveParamValues(
   filters: DashboardFilter[],
-  values: ParamValues = {},
+  values: ParamValues | null = {},
   now: Date = new Date(),
 ): ParamValues {
   const out: ParamValues = {};
   for (const f of filters) {
-    const given = shapeValue(f, values[f.name]);
+    // a JSON `null` from a route body reads as "no values" (load_resource
+    // sent `params: null` straight through — `null[name]` was a 500)
+    const given = shapeValue(f, values?.[f.name]);
     if (given !== undefined) {
       out[f.name] = given;
       continue;

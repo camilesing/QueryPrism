@@ -261,6 +261,20 @@ describe('Dashboard SQL views + filters (e2e)', () => {
     expect(views.v2.status).toBe('success');
   });
 
+  it('load_resource with params: null answers like a request without params', async () => {
+    // a JSON null reached resolveParamValues as null and died on null[name]
+    // (post's third argument — the session token — defaults to the login one)
+    const res = await post('/api/v1/dashboard/load_resource', {
+      id: dashboardId,
+      params: null,
+    });
+    expect(res.status).toBe(200);
+    const data = (
+      res.body as ApiEnvelope<{ resolved_params: Record<string, unknown> }>
+    ).data;
+    expect(data.resolved_params).toEqual({ d: ['2026-01-01', '2026-12-31'] });
+  });
+
   it('load_resource with params substitutes them (enum quoted, numbers bare, dates)', async () => {
     const res = await load({
       region: 'east',
