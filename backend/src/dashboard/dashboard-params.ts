@@ -154,7 +154,8 @@ const isObj = (v: unknown): v is Record<string, unknown> =>
 
 /** Strict validation of the filters a save sends. Returns the definitions
  *  trimmed to their known keys. Throws a translated 400 on anything a viewer
- *  could not use (bad / duplicate names, unknown type, optionless enum…). */
+ *  could not use (bad / duplicate names, unknown type, optionless enum, a
+ *  static enum's default outside its options…). */
 export function normalizeFilters(raw: unknown): DashboardFilter[] {
   if (raw == null || raw === '') return [];
   if (!Array.isArray(raw)) fail('filters_invalid');
@@ -213,6 +214,22 @@ export function normalizeFilters(raw: unknown): DashboardFilter[] {
             value: o.value,
           };
         });
+        // A default outside the static list could never be picked: every load
+        // would fail the views referencing the parameter with param_enum_invalid
+        // (the management dialog checks this; the API did not). Mirrors
+        // renderValue: a multiple default is checked per entry, a single one
+        // as its first element.
+        const allowed = new Set(out.options.map((o) => o.value));
+        let defaults: unknown[] = [];
+        if (out.default !== undefined) {
+          defaults = Array.isArray(out.default) ? out.default : [out.default];
+          if (!out.multiple) defaults = defaults.slice(0, 1);
+        }
+        for (const d of defaults) {
+          if (!allowed.has(String(d))) {
+            fail('param_enum_invalid', { name, value: String(d) });
+          }
+        }
       } else {
         fail('filter_options_required', { name });
       }

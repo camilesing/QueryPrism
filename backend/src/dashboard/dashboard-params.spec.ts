@@ -145,6 +145,46 @@ describe('normalizeFilters', () => {
         normalizeFilters([enumFilter({ options: [{ label: 'x' }] as never })]),
       'without a value',
     );
+    expect400(
+      () => normalizeFilters([enumFilter({ default: 'west' })]),
+      'not one of its options: west',
+    );
+    expect400(
+      () =>
+        normalizeFilters([
+          enumFilter({
+            name: 'tags',
+            multiple: true,
+            default: ['east', 'west'],
+          }),
+        ]),
+      'not one of its options: west',
+    );
+  });
+
+  it('keeps a default inside the static list, and any default of a dynamic enum', () => {
+    expect(
+      normalizeFilters([enumFilter({ default: 'north' })])[0].default,
+    ).toBe('north');
+    expect(
+      normalizeFilters([
+        enumFilter({
+          name: 'tags',
+          multiple: true,
+          default: ['east', 'north'],
+        }),
+      ])[0].default,
+    ).toEqual(['east', 'north']);
+    // no static list to check against — escaping + the read-only validator
+    expect(
+      normalizeFilters([
+        enumFilter({
+          options: undefined,
+          optionSql: { datasource: 1, sql: 'SELECT id FROM t' },
+          default: 'anything',
+        }),
+      ])[0].default,
+    ).toBe('anything');
   });
 
   it('null / empty means no filters', () => {
@@ -236,7 +276,9 @@ describe('resolveParamValues', () => {
 
   it('reads a null / non-object values object as empty, not a crash', () => {
     // load_resource forwards its body's `params` unvalidated: JSON null
-    expect(resolveParamValues([enumFilter({ default: 'north' })], null)).toEqual({
+    expect(
+      resolveParamValues([enumFilter({ default: 'north' })], null),
+    ).toEqual({
       region: 'north',
     });
     expect(resolveParamValues([enumFilter()], 'oops')).toEqual({});
