@@ -28,6 +28,8 @@ import {
 } from '@nestjs/common';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
 import { WsAdminGuard } from '../auth/ws-admin.guard';
+import { AssistantOrJwtGuard } from '../auth/assistant-or-jwt.guard';
+import { Public } from '../common/decorators/public.decorator';
 import { OperationModule, OperationType } from '../audit/operation.enum';
 import { SystemLog } from '../audit/system-log.decorator';
 import {
@@ -53,8 +55,13 @@ export class RecommendedProblemController {
 
   /** GET /recommended_problem/get_datasource_recommended_base/:dsId → bare
    *  object {datasource_id, recommended_config, questions}. The chat UI
-   *  (RecommendQuestionQuick.vue) reads res.recommended_config + res.questions. */
+   *  (RecommendQuestionQuick.vue) reads res.recommended_config + res.questions
+   *  — the type-4 embedded page too, with the certificate alone: @Public()
+   *  skips the class guard, the method guard takes the certificate OR the
+   *  login JWT (EMBAPP-02c). */
   @Get('get_datasource_recommended_base/:dsId')
+  @Public()
+  @UseGuards(AssistantOrJwtGuard)
   getBase(@Param('dsId', ParseIntPipe) dsId: number) {
     return this.recommendedProblemService.getBase(dsId);
   }

@@ -181,7 +181,13 @@ export class DatasourceController {
     return this.ds.checkByConf(dto);
   }
 
+  /** The chat page's datasource picker tests the stored connection before
+   *  it starts a chat (ChatCreator confirmSelectDs) — including the type-4
+   *  embedded one with the certificate alone, which under the plain class
+   *  guard was a 401 that bounced the page to the 401 screen (EMBAPP-02c). */
   @Get('check/:id')
+  @Public()
+  @UseGuards(AssistantOrJwtGuard)
   @SystemLog({
     module: OperationModule.DATASOURCE,
     type: OperationType.TEST,

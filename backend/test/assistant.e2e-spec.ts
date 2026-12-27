@@ -511,10 +511,37 @@ describe('Assistant (e2e)', () => {
         .set(ASSISTANT_TOKEN_HEADER, credential)
         .send({});
       expect(tables.status).toBe(404);
+      // EMBAPP-02c: picking a datasource reads these two next (ChatCreator
+      // checks the connection, RecommendQuestionQuick loads the base config)
+      // — under the plain JwtAuthGuard the first was a 401 and the page
+      // landed on the 401 screen at "确定". checkById never throws (unknown
+      // id → false), so a 200 proves the guard let the credential through.
+      const check = await request(app.getHttpServer())
+        .get('/api/v1/datasource/check/999999')
+        .set(ASSISTANT_TOKEN_HEADER, credential);
+      expect(check.status).toBe(200);
+      expect((check.body as ApiEnvelope<boolean>).data).toBe(false);
+      const base = await request(app.getHttpServer())
+        .get(
+          '/api/v1/recommended_problem/get_datasource_recommended_base/999999',
+        )
+        .set(ASSISTANT_TOKEN_HEADER, credential);
+      expect(base.status).toBe(200);
+      expect(base.body.data).toEqual({
+        datasource_id: 999999,
+        recommended_config: 0,
+        questions: null,
+      });
       // anonymous is still rejected: @Public() on the route only skips the
       // class guard, the method guard still checks a credential
       const anon = await request(app.getHttpServer()).get('/api/v1/user/info');
       expect(anon.status).toBe(401);
+      for (const path of [
+        '/api/v1/datasource/check/999999',
+        '/api/v1/recommended_problem/get_datasource_recommended_base/999999',
+      ]) {
+        expect((await request(app.getHttpServer()).get(path)).status).toBe(401);
+      }
     } finally {
       await request(app.getHttpServer())
         .delete(`/api/v1/system/assistant/${asst.id}`)

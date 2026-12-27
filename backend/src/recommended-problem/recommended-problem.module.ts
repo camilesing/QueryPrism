@@ -7,12 +7,16 @@
 import { Module } from '@nestjs/common';
 import { DatabaseModule } from '../database/database.module';
 import { AuthModule } from '../auth/auth.module';
+import { AssistantModule } from '../assistant/assistant.module';
+import { AssistantOrJwtGuard } from '../auth/assistant-or-jwt.guard';
 import { RecommendedProblemController } from './recommended-problem.controller';
 import { RecommendedProblemService } from './recommended-problem.service';
 
+// AssistantModule: AssistantOrJwtGuard (GET get_datasource_recommended_base)
+// injects the AssistantTokenGuard it exports.
 @Module({
-  imports: [DatabaseModule, AuthModule],
+  imports: [DatabaseModule, AuthModule, AssistantModule],
   controllers: [RecommendedProblemController],
-  providers: [RecommendedProblemService],
+  providers: [RecommendedProblemService, AssistantOrJwtGuard],
 })
 export class RecommendedProblemModule {}
