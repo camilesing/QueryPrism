@@ -31,6 +31,7 @@ import { InvalidBodyError } from './http-utils';
 export const RENDER_TIMEOUT_MS = 8_000;
 
 export class RenderTimeoutError extends Error {
+  readonly status = 504;
   constructor() {
     super('render timed out');
   }

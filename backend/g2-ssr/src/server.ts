@@ -11,9 +11,8 @@ import http from 'node:http';
 import fs from 'node:fs';
 import path from 'node:path';
 import { randomUUID } from 'node:crypto';
-import { renderChart, type G2Spec } from './render';
+import { renderChart } from './render';
 import {
-  BodyTooLargeError,
   InvalidBodyError,
   isAllowedHost,
   allowedHosts,
@@ -21,8 +20,8 @@ import {
   parseRenderBody,
   parseRequestUrl,
   readBody,
+  renderErrorStatus,
 } from './http-utils';
-import { RenderTimeoutError } from './render';
 import { logUnhandledRejections } from './process-guards';
 
 const PORT = parseInt(process.env.G2_SSR_PORT ?? '3001', 10);
@@ -104,18 +103,11 @@ const server = http.createServer(async (req, res) => {
         url: `${BASE_URL}/images/${filename}`,
       });
     } catch (e) {
-      // BodyTooLargeError carries 413; a body G2 cannot render is the
-      // client's (400 — it used to be a 500 with a SyntaxError text, IMG-02);
-      // a render that outlasts its timeout is 504; anything else is ours.
-      const status =
-        e instanceof BodyTooLargeError
-          ? e.status
-          : e instanceof InvalidBodyError
-            ? e.status
-            : e instanceof RenderTimeoutError
-              ? 504
-              : 400;
-      sendJson(res, status, {
+      // BodyTooLargeError 413 / InvalidBodyError 400 / RenderTimeoutError 504
+      // carry their status; anything else (a disk that would not take the
+      // PNG, an unexpected throw in the renderer) is ours — 500, not the 400
+      // the fallback used to answer.
+      sendJson(res, renderErrorStatus(e), {
         error:
           e instanceof InvalidBodyError
             ? e.message

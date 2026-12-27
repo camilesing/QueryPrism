@@ -110,6 +110,17 @@ export class BodyTooLargeError extends Error {
   }
 }
 
+/** The HTTP status of a failed POST /render. The client's own mistakes carry
+ *  their 4xx (BodyTooLargeError 413, InvalidBodyError 400), a render that
+ *  outlasted its timeout is 504 (RenderTimeoutError), and anything else — a
+ *  disk that would not take the PNG, an unexpected throw in the renderer —
+ *  is OURS: 500. The fallback used to answer 400, so a broken server read as
+ *  a bad request to the client and to every alert on 5xx (IMG-02). */
+export function renderErrorStatus(e: unknown): number {
+  const status = (e as { status?: unknown } | null)?.status;
+  return typeof status === 'number' ? status : 500;
+}
+
 /** Buffer the request body up to `maxBytes`; beyond that the promise rejects
  *  with BodyTooLargeError and the rest of the body is drained unread, so the
  *  413 still reaches the client and the keep-alive socket stays usable. */

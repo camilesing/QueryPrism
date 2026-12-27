@@ -11,7 +11,9 @@ import {
   parseRenderBody,
   parseRequestUrl,
   readBody,
+  renderErrorStatus,
 } from './http-utils';
+import { RenderTimeoutError } from './render';
 
 describe('g2-ssr request parsing', () => {
   it('returns null for a malformed Host header instead of throwing', () => {
@@ -105,6 +107,25 @@ describe('g2-ssr render body (IMG-02: client mistakes are 400, not 500)', () => 
     expect(
       parseRenderBody('{"spec":{"type":"line"},"width":800,"height":600}'),
     ).toMatchObject({ width: 800, height: 600 });
+  });
+});
+
+describe('g2-ssr render failure status', () => {
+  it('answers the client\'s mistakes with their 4xx and a timeout with 504', () => {
+    expect(renderErrorStatus(new BodyTooLargeError())).toBe(413);
+    expect(renderErrorStatus(new InvalidBodyError('spec is required'))).toBe(
+      400,
+    );
+    expect(renderErrorStatus(new RenderTimeoutError())).toBe(504);
+  });
+
+  it('answers an unexpected failure as 500, not as the client\'s 400', () => {
+    // a disk that would not take the PNG / an unexpected throw in the renderer
+    expect(renderErrorStatus(new Error('EACCES: permission denied'))).toBe(
+      500,
+    );
+    expect(renderErrorStatus(null)).toBe(500);
+    expect(renderErrorStatus('boom')).toBe(500);
   });
 });
 
