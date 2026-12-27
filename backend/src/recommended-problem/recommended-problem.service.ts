@@ -22,6 +22,7 @@
 // DsRecommendedProblem table directly via Prisma (chat.service.ts
 // generateAndCacheGuessQuestions). This module is admin-UI-only at the HTTP layer.
 import {
+  BadRequestException,
   Injectable,
   NotFoundException,
   UnauthorizedException,
@@ -129,11 +130,31 @@ export class RecommendedProblemService {
   async save(
     body: RecommendedProblemSaveBody,
   ): Promise<RecommendedProblemSaveResponse> {
+    // RP-VALID: the chat UI renders every row as a clickable chip — a blank
+    // question is a dead one and a duplicate a second copy of the same.
+    // The dialog already blocks both client-side; the API stored them.
+    const questions = (body.problemInfo ?? []).map((it) =>
+      typeof it?.question === 'string' ? it.question.trim() : '',
+    );
+    const seen = new Set<string>();
+    questions.forEach((q, i) => {
+      if (!q) {
+        throw new BadRequestException(
+          tr('datasource.recommended_problem_blank', { n: i + 1 }),
+        );
+      }
+      if (seen.has(q)) {
+        throw new BadRequestException(
+          tr('datasource.recommended_problem_duplicate', { question: q }),
+        );
+      }
+      seen.add(q);
+    });
     // Datasource.recommendedConfig is Json? — a number value is
     // accepted by Prisma's Json input.
-    const data = (body.problemInfo ?? []).map((it) => ({
+    const data = questions.map((question) => ({
       datasourceId: body.datasource_id,
-      question: it.question,
+      question,
     }));
     // The ownership check + config update + replace-all rows run in ONE
     // transaction: a mid-sequence failure must not leave the config changed

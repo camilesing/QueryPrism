@@ -10,7 +10,7 @@ setI18n(null);
 // RequestContext.getUser() reads the AsyncLocalStorage store; the `withUser`
 // helper establishes it for a test without spinning up the Nest middleware.
 import { requestContextStorage } from '../common/context/request-context';
-import { NotFoundException } from '@nestjs/common';
+import { BadRequestException, NotFoundException } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
 import { PrismaService } from '../database/prisma.service';
 import {
@@ -224,6 +224,53 @@ describe('RecommendedProblemService', () => {
         datasource_id: 10,
         recommended_config: 1,
         count: 0,
+      });
+    });
+
+    // RP-VALID: the dialog blocks these client-side, the API stored a blank
+    // row and every duplicate as its own chip.
+    it('rejects a blank question (400, no write)', async () => {
+      await expect(
+        withUser(1, () =>
+          service.save({
+            recommended_config: 2,
+            datasource_id: 10,
+            problemInfo: [{ question: 'q1' }, { question: '   ' }],
+          }),
+        ),
+      ).rejects.toThrow(BadRequestException);
+      expect(prisma.datasource.update).not.toHaveBeenCalled();
+      expect(prisma.dsRecommendedProblem.deleteMany).not.toHaveBeenCalled();
+      expect(prisma.dsRecommendedProblem.createMany).not.toHaveBeenCalled();
+    });
+
+    it('rejects a duplicate question (400, no write)', async () => {
+      await expect(
+        withUser(1, () =>
+          service.save({
+            recommended_config: 2,
+            datasource_id: 10,
+            problemInfo: [
+              { question: 'q1' },
+              { question: 'q2' },
+              { question: ' q1 ' },
+            ],
+          }),
+        ),
+      ).rejects.toThrow(BadRequestException);
+      expect(prisma.dsRecommendedProblem.deleteMany).not.toHaveBeenCalled();
+    });
+
+    it('stores each question trimmed', async () => {
+      await withUser(1, () =>
+        service.save({
+          recommended_config: 2,
+          datasource_id: 10,
+          problemInfo: [{ question: '  q1  ' }],
+        }),
+      );
+      expect(prisma.dsRecommendedProblem.createMany).toHaveBeenCalledWith({
+        data: [{ datasourceId: 10, question: 'q1' }],
       });
     });
 

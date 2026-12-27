@@ -1,5 +1,7 @@
 {
   "not_found": "数据源 #{{id}} 不存在",
+  "recommended_problem_blank": "第 {{n}} 个推荐问题不能为空",
+  "recommended_problem_duplicate": "推荐问题重复：{{question}}",
   "invalid_ws_id": "无效的工作空间 id",
   "ws_access_denied": "无权访问该工作空间",
   "sync_failed": "同步失败: {{msg}}",

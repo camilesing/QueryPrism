@@ -191,6 +191,33 @@ describe('RecommendedProblem (e2e)', () => {
     );
   });
 
+  // RP-VALID: the dialog blocks these client-side; the API used to store a
+  // blank row and every duplicate as its own chip.
+  it('rejects a blank or duplicate question on save (400, nothing written)', async () => {
+    for (const problemInfo of [
+      [{ question: '' }],
+      [{ question: '   ' }],
+      [{ question: 'q' }, { question: ' q ' }],
+    ]) {
+      const res = await request(app.getHttpServer())
+        .post('/api/v1/recommended_problem/save_recommended_problem')
+        .set(TOKEN_HEADER, token)
+        .send({ recommended_config: 2, datasource_id: dsId, problemInfo });
+      expect(res.status).toBe(400);
+    }
+    // replace-all never ran: the config and rows above are untouched
+    const base = await request(app.getHttpServer())
+      .get(
+        `/api/v1/recommended_problem/get_datasource_recommended_base/${dsId}`,
+      )
+      .set(TOKEN_HEADER, token);
+    expect((base.body as ApiEnvelope<RecommendedProblemBase>).data).toEqual({
+      datasource_id: dsId,
+      recommended_config: 1,
+      questions: null,
+    });
+  });
+
   it('getBase on a non-existent datasource returns {dsId, 0, null}', async () => {
     const res = await request(app.getHttpServer())
       .get('/api/v1/recommended_problem/get_datasource_recommended_base/999999')

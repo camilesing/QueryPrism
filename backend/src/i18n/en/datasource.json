@@ -1,5 +1,7 @@
 {
   "not_found": "Datasource #{{id}} not found",
+  "recommended_problem_blank": "Recommended problem #{{n}} must not be blank",
+  "recommended_problem_duplicate": "Recommended problem is a duplicate: {{question}}",
   "invalid_ws_id": "Invalid workspace id",
   "ws_access_denied": "No access to this workspace",
   "sync_failed": "Sync failed: {{msg}}",
