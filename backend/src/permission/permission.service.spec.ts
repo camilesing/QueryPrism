@@ -29,6 +29,8 @@ type MockPrisma = {
   // Workspace-reference validation reads datasource/table ownership.
   datasource: { count: jest.Mock };
   table: { count: jest.Mock };
+  // Column-rule entries resolve field_name from Field rows (PERM-FIELDNAME).
+  field: { findMany: jest.Mock };
 };
 
 function makePrisma(): MockPrisma {
@@ -58,6 +60,16 @@ function makePrisma(): MockPrisma {
         .fn()
         .mockImplementation((args: { where: { id: { in: number[] } } }) =>
           Promise.resolve(args.where.id.in.length),
+        ),
+    },
+    field: {
+      // Every field_id resolves inside its table by default (name = f<id>).
+      findMany: jest
+        .fn()
+        .mockImplementation((args: { where: { id: { in: number[] } } }) =>
+          Promise.resolve(
+            args.where.id.in.map((id) => ({ id, fieldName: `f${id}` })),
+          ),
         ),
     },
   } as unknown as MockPrisma;
@@ -220,7 +232,25 @@ describe('PermissionService', () => {
       expect(out).toEqual({ id: 500, name: 'new group' });
     });
 
-    it('persists expression_tree + permissions as JSON strings (no parsing on save)', async () => {
+    // PERM-FIELDNAME: the evaluator denies by field_name and skips an entry
+    // without one, so a field_id-only list denied the WHOLE table closed.
+    const columnItem = (
+      permissions: string,
+      extra: Record<string, unknown> = {},
+    ) => ({
+      name: 'col-rule',
+      type: 'column',
+      ds_id: 1,
+      ds_name: 'ds',
+      table_id: 2,
+      table_name: 'tbl',
+      expression_tree: '{}',
+      permissions,
+      permission_list: [],
+      ...extra,
+    });
+
+    it("persists expression_tree as-is and fills the column list's field_name from field_id", async () => {
       prisma.dsRules.create.mockResolvedValue({ id: 1, oid: 1, name: 'g' });
       const captured: Record<string, unknown>[] = [];
       prisma.dsPermission.createMany.mockImplementation(
@@ -232,24 +262,138 @@ describe('PermissionService', () => {
       await withUser(1, () =>
         service.save({
           name: 'g',
+          // the UI sends field_name too; an API client that omits it used to
+          // persist a list the evaluator skipped entry by entry
           permissions: [
-            {
-              name: 'col-rule',
-              type: 'column',
-              ds_id: 1,
-              ds_name: 'ds',
-              table_id: 2,
-              table_name: 'tbl',
-              expression_tree: '{}',
-              permissions: '[{"field_id":1,"enable":true}]',
-              permission_list: [],
-            },
+            columnItem(
+              '[{"field_id":21,"enable":true},{"field_id":22,"field_name":"known","field_comment":"c","enable":false}]',
+            ),
           ],
           users: [],
         }),
       );
       expect(captured[0].expressionTree).toBe('{}'); // stored as raw string
-      expect(captured[0].permissions).toBe('[{"field_id":1,"enable":true}]'); // stored as raw string
+      // only the nameless entry was looked up, inside the item's own table
+      expect(prisma.field.findMany).toHaveBeenCalledWith({
+        where: {
+          id: { in: [21] },
+          tableId: 2,
+          table: { datasource: { oid: 1 } },
+        },
+        select: { id: true, fieldName: true },
+      });
+      expect(JSON.parse(captured[0].permissions as string)).toEqual([
+        { field_id: 21, enable: true, field_name: 'f21' },
+        {
+          field_id: 22,
+          field_name: 'known',
+          field_comment: 'c',
+          enable: false,
+        },
+      ]);
+    });
+
+    it('keeps the column list string as-is when every entry already has a field_name', async () => {
+      prisma.dsRules.create.mockResolvedValue({ id: 1, oid: 1, name: 'g' });
+      prisma.dsPermission.createMany.mockResolvedValue({ count: 1 });
+      await withUser(1, () =>
+        service.save({
+          name: 'g',
+          permissions: [
+            columnItem('[{"field_id":21,"field_name":"amount","enable":true}]'),
+          ],
+          users: [],
+        }),
+      );
+      expect(prisma.field.findMany).not.toHaveBeenCalled();
+      expect(
+        prisma.dsPermission.createMany.mock.calls[0][0].data[0].permissions,
+      ).toBe('[{"field_id":21,"field_name":"amount","enable":true}]');
+    });
+
+    it("rejects a column entry whose field_id is not in the item's table (400, no write)", async () => {
+      prisma.field.findMany.mockResolvedValue([]);
+      prisma.dsRules.create.mockResolvedValue({ id: 1, oid: 1, name: 'g' });
+      await expect(
+        withUser(1, () =>
+          service.save({
+            name: 'g',
+            permissions: [columnItem('[{"field_id":21,"enable":true}]')],
+            users: [],
+          }),
+        ),
+      ).rejects.toThrow(BadRequestException);
+      expect(prisma.dsRules.create).not.toHaveBeenCalled();
+      expect(prisma.dsPermission.createMany).not.toHaveBeenCalled();
+    });
+
+    it('rejects a column entry with neither field_name nor field_id (400)', async () => {
+      prisma.dsRules.create.mockResolvedValue({ id: 1, oid: 1, name: 'g' });
+      for (const list of [
+        '[{"enable":true}]',
+        '[{"field_id":"abc","enable":true}]',
+        '[null]',
+        '[{"field_id":21}]', // no table on the item → nothing to resolve in
+      ]) {
+        await expect(
+          withUser(1, () =>
+            service.save({
+              name: 'g',
+              permissions: [
+                columnItem(
+                  list,
+                  list === '[{"field_id":21}]' ? { table_id: null } : {},
+                ),
+              ],
+              users: [],
+            }),
+          ),
+        ).rejects.toThrow(BadRequestException);
+      }
+      expect(prisma.field.findMany).not.toHaveBeenCalled();
+      expect(prisma.dsRules.create).not.toHaveBeenCalled();
+    });
+
+    it('rejects a column list that is not a JSON array (400)', async () => {
+      for (const list of ['{not json', '{"a":1}', '"[]"']) {
+        await expect(
+          withUser(1, () =>
+            service.save({
+              name: 'g',
+              permissions: [columnItem(list)],
+              users: [],
+            }),
+          ),
+        ).rejects.toThrow(BadRequestException);
+      }
+      expect(prisma.dsRules.create).not.toHaveBeenCalled();
+    });
+
+    it('normalizes the column list on the update path too (delete-all-recreate)', async () => {
+      prisma.dsRules.findFirst.mockResolvedValue({
+        id: 200,
+        oid: 1,
+        name: 'g',
+        userList: [],
+      });
+      prisma.dsRules.update.mockResolvedValue({ id: 200 });
+      prisma.dsPermission.createMany.mockResolvedValue({ count: 1 });
+      await withUser(1, () =>
+        service.save({
+          id: 200,
+          name: 'g',
+          permissions: [columnItem('[{"field_id":21,"enable":true}]')],
+          users: [],
+        }),
+      );
+      expect(prisma.dsPermission.deleteMany).toHaveBeenCalledWith({
+        where: { rulesId: 200 },
+      });
+      const stored = prisma.dsPermission.createMany.mock.calls[0][0].data[0]
+        .permissions as string;
+      expect(JSON.parse(stored)).toEqual([
+        { field_id: 21, enable: true, field_name: 'f21' },
+      ]);
     });
   });
 

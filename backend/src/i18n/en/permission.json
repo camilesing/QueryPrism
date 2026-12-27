@@ -10,5 +10,7 @@
   "item_bad_between": "Permission item #{{n}} between condition needs exactly two operands",
   "item_empty_enum": "Permission item #{{n}} enum condition lacks a value",
   "item_ds_not_in_workspace": "A permission item references a datasource outside this workspace",
-  "item_table_not_in_workspace": "A permission item references a table outside this workspace"
+  "item_table_not_in_workspace": "A permission item references a table outside this workspace",
+  "item_column_bad_json": "Permission item #{{n}} column list is not a valid JSON array",
+  "item_column_field_unresolved": "Permission item #{{n}} column list has a field without a resolvable name (field_name missing, or field_id not in that table)"
 }

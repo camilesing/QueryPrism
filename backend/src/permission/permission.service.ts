@@ -18,7 +18,10 @@
 //                          tableId/tableName/expressionTree(String? JSON)/
 //                          permissions(String? JSON)/createTime/updatedAt
 //
-// `expressionTree` + `permissions` are stored as String? (Text, JSON string as-is)
+// `expressionTree` + `permissions` are stored as String? (Text, JSON string
+// as-is — a COLUMN item's `permissions` list is parsed on save only to give
+// every entry its `field_name`, resolved from `field_id` in the item's table;
+// see withColumnFieldNames)
 // — the save body sends them as JSON strings (frontend JSON.stringify's before
 // send). On list read, the snake-mapper parses them back to `tree` (object) +
 // `permission_list` (array). No Prisma.JsonNull needed (Text columns accept
@@ -37,6 +40,7 @@ import {
   type PermissionGroupSnake,
 } from './permission-snake-mapper';
 import { tr } from '../common/i18n/translate';
+import { parseStrictInt } from '../common/utils/parse-int';
 
 /** The save body shape the frontend sends (snake_case, §101 ValidationPipe
  *  passthrough — no DTO class). `id` is omitted on create, present on update.
@@ -63,6 +67,16 @@ export interface PermissionSaveItem {
   permissions?: string; // JSON string (column field list); row sends '[]'
   expression_tree?: string; // JSON string (row tree); column sends '{}'
   permission_list?: unknown[]; // always [] on save; ignored
+}
+
+/** One entry of a COLUMN item's `permissions` JSON. The frontend writes
+ *  {field_id, field_name, field_comment, enable}; the evaluator (RowPermission
+ *  Service.getColumnPermissions) denies by `field_name` and skips an entry
+ *  without one. */
+interface ColumnEntry {
+  field_id?: unknown;
+  field_name?: unknown;
+  [key: string]: unknown;
 }
 
 @Injectable()
@@ -102,18 +116,38 @@ export class PermissionService {
     // write — a rule the evaluator would have to deny is a configuration
     // error the admin must fix at save time (and validating first keeps the
     // delete-all-recreate update path from half-applying).
-    (body.permissions ?? []).forEach((it, i) =>
-      this.validateExpressionTree(it, i),
-    );
+    const items = body.permissions ?? [];
+    items.forEach((it, i) => this.validateExpressionTree(it, i));
+    // PERM-FIELDNAME: same for a column rule's field list. The evaluator
+    // denies by field_name and skips an entry without one; a list of
+    // field_id-only entries therefore saw NO entry and failed the whole
+    // table closed. Entries must carry a field_name or a resolvable field_id.
+    const columns = this.columnLists(items);
+    for (const { item, index, entries } of columns) {
+      // an entry without a field_name is resolved from field_id inside the
+      // item's table — no table, nothing to resolve in
+      const tableId = parseStrictInt(item.table_id);
+      const needsLookup = entries.some((e) => !this.entryHasName(e));
+      if (
+        entries.some((e) => !this.entryIsNameable(e)) ||
+        (needsLookup && (tableId === null || tableId <= 0))
+      ) {
+        throw new BadRequestException(
+          tr('permission.item_column_field_unresolved', { n: index + 1 }),
+        );
+      }
+    }
 
     if (body.id == null) {
-      // create — rules row + items in one transaction.
+      // create — rules row + items in one transaction; the field names are
+      // resolved first so a bad field_id rejects before any write.
       return this.prisma.$transaction(async (tx) => {
-        await this.validateDatasourceRefs(tx, body.permissions ?? []);
+        await this.validateDatasourceRefs(tx, items);
+        const resolved = await this.withColumnFieldNames(tx, items, columns);
         const created = await tx.dsRules.create({
           data: { oid, name, userList },
         });
-        await this.createItems(created.id, body.permissions ?? [], tx);
+        await this.createItems(created.id, resolved, tx);
         return { id: created.id, name };
       });
     }
@@ -122,13 +156,14 @@ export class PermissionService {
     // rules atomically.
     await this.findOneOrFail(body.id);
     return this.prisma.$transaction(async (tx) => {
-      await this.validateDatasourceRefs(tx, body.permissions ?? []);
+      await this.validateDatasourceRefs(tx, items);
+      const resolved = await this.withColumnFieldNames(tx, items, columns);
       await tx.dsPermission.deleteMany({ where: { rulesId: body.id! } });
       await tx.dsRules.update({
         where: { id: body.id! },
         data: { name, userList },
       });
-      await this.createItems(body.id!, body.permissions ?? [], tx);
+      await this.createItems(body.id!, resolved, tx);
       return { id: body.id!, name };
     });
   }
@@ -253,7 +288,8 @@ export class PermissionService {
   /** Create DsPermission rows for each item in the save body's `permissions`
    *  array. The client-side `id` is ignored (regenerated via autoincrement);
    *  `permission_list` is ignored (always [] on save). `expressionTree` +
-   *  `permissions` are stored as raw JSON strings (no parsing on save).
+   *  `permissions` are stored as the JSON strings the caller handed in (the
+   *  column list was normalized by withColumnFieldNames before this).
    *  P3-2: ONE createMany instead of N sequential row inserts (runs on the
    *  caller's client — the transactional client inside save(), or the plain
    *  PrismaService default). */
@@ -320,6 +356,124 @@ export class PermissionService {
         );
       }
     }
+  }
+
+  /** The parsed `permissions` list of every COLUMN item (row items carry
+   *  '[]' and are not a field list). A column item without a list is an
+   *  empty whitelist; unparseable JSON or a non-array is a 400. */
+  private columnLists(items: PermissionSaveItem[]): Array<{
+    item: PermissionSaveItem;
+    index: number;
+    entries: ColumnEntry[];
+  }> {
+    const out: Array<{
+      item: PermissionSaveItem;
+      index: number;
+      entries: ColumnEntry[];
+    }> = [];
+    items.forEach((item, index) => {
+      if (item.type !== 'column') return;
+      const raw = item.permissions;
+      if (raw == null || raw === '') {
+        out.push({ item, index, entries: [] });
+        return;
+      }
+      let parsed: unknown;
+      try {
+        parsed = JSON.parse(raw);
+      } catch {
+        throw new BadRequestException(
+          tr('permission.item_column_bad_json', { n: index + 1 }),
+        );
+      }
+      if (!Array.isArray(parsed)) {
+        throw new BadRequestException(
+          tr('permission.item_column_bad_json', { n: index + 1 }),
+        );
+      }
+      out.push({ item, index, entries: parsed as ColumnEntry[] });
+    });
+    return out;
+  }
+
+  /** An entry the persisted list can name: an object with a non-blank
+   *  field_name, or with a positive integer field_id to resolve from. */
+  private entryIsNameable(entry: ColumnEntry): boolean {
+    if (!entry || typeof entry !== 'object') return false;
+    if (typeof entry.field_name === 'string' && entry.field_name !== '') {
+      return true;
+    }
+    const id = parseStrictInt(entry.field_id);
+    return id !== null && id > 0;
+  }
+
+  /** Fill every column entry's `field_name` from its `field_id` — resolved
+   *  inside the item's own table (workspace-scoped, same transaction as the
+   *  writes) so a foreign or deleted field is a 400, not a silently
+   *  nameless entry — and re-serialize the list. Items that needed no
+   *  lookup keep their original string. */
+  private async withColumnFieldNames(
+    client: Prisma.TransactionClient,
+    items: PermissionSaveItem[],
+    columns: Array<{
+      item: PermissionSaveItem;
+      index: number;
+      entries: ColumnEntry[];
+    }>,
+  ): Promise<PermissionSaveItem[]> {
+    const oid = this.currentOid();
+    const filled = new Map<PermissionSaveItem, string>();
+    for (const { item, index, entries } of columns) {
+      const pending = entries.filter((e) => !this.entryHasName(e));
+      if (pending.length === 0) continue;
+      // save() already rejected a nameable-but-table-less item; keep the
+      // guard so this helper cannot index a null tableId on its own.
+      const tableId = parseStrictInt(item.table_id) ?? 0;
+      const ids = [
+        ...new Set(
+          pending
+            .map((e) => parseStrictInt(e.field_id))
+            .filter((v): v is number => v !== null && v > 0),
+        ),
+      ];
+      const rows = await client.field.findMany({
+        where: {
+          id: { in: ids },
+          tableId,
+          table: { datasource: { oid } },
+        },
+        select: { id: true, fieldName: true },
+      });
+      const names = new Map(rows.map((f) => [f.id, f.fieldName]));
+      if (names.size !== ids.length) {
+        throw new BadRequestException(
+          tr('permission.item_column_field_unresolved', { n: index + 1 }),
+        );
+      }
+      filled.set(
+        item,
+        JSON.stringify(
+          entries.map((e) =>
+            this.entryHasName(e)
+              ? e
+              : { ...e, field_name: names.get(parseStrictInt(e.field_id)!) },
+          ),
+        ),
+      );
+    }
+    if (filled.size === 0) return items;
+    return items.map((it) =>
+      filled.has(it) ? { ...it, permissions: filled.get(it) } : it,
+    );
+  }
+
+  private entryHasName(entry: ColumnEntry): boolean {
+    return (
+      !!entry &&
+      typeof entry === 'object' &&
+      typeof entry.field_name === 'string' &&
+      entry.field_name !== ''
+    );
   }
 
   private currentOid(): number {
