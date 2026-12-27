@@ -1132,7 +1132,7 @@ export class DatasourceService {
 
   /** POST /datasource/syncFields/:id (id = TABLE id) — re-fetch fields for
    *  one table from the source DB and merge. Throws if the table no longer
-   *  exists in the source. */
+   *  exists in the source (a dropped column's semantic row is disabled too, SEM-STALE). */
   async syncFieldsByTableId(tableId: number): Promise<void> {
     const table = await this.prisma.table.findFirst({
       where: {
@@ -1156,8 +1156,8 @@ export class DatasourceService {
           );
         }
         const fields = await c.getFields(table.tableName);
-        // One transaction: the field writes are one multi-step reconcile.
-        await this.prisma.$transaction((tx) => syncFields(tx, tableId, fields));
+        // One transaction: field writes + dropped columns' semantic disables.
+        await this.prisma.$transaction((tx) => syncFields(tx, table, fields));
       });
     } finally {
       // M7: field re-sync changes column metadata under identical SQL.

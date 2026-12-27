@@ -403,6 +403,68 @@ describe('Datasource + table_relation (e2e)', () => {
 
   // ─── editTable / editField (persist checked + custom_comment only) ─────
 
+  // SEM-STALE: the semantic row is keyed by (datasourceId, tableName,
+  // fieldName) and outlived its Field — it stayed enabled after the sync.
+  it('POST /datasource/syncFields/:id disables the semantic row of a dropped column', async () => {
+    // own sqlite file: the suite's is shared by every case
+    const path = `/tmp/test-ds-sem-${stamp}.db`;
+    const db = new Database(path);
+    db.exec('CREATE TABLE t (id INTEGER PRIMARY KEY, gone TEXT)');
+    db.close();
+    const added = await api()
+      .post('/api/v1/datasource/add')
+      .set(TOKEN_HEADER, token)
+      .send({
+        name: uniqueName('e2e-ds-sem'),
+        type: 'sqlite',
+        configuration: encryptFrontendConfig({ db: path }),
+      });
+    const semDsId = (added.body as ApiEnvelope<DatasourceSnake>).data.id;
+    createdDs.push({ id: semDsId, name: 'e2e-ds-sem' });
+    const chosen = await api()
+      .post(`/api/v1/datasource/chooseTables/${semDsId}`)
+      .set(TOKEN_HEADER, token)
+      .send([{ table_name: 't', table_comment: null }]);
+    expect(chosen.status).toBe(200);
+    const semTableId = (
+      (await tableList(semDsId)).body as ApiEnvelope<TableSnake[]>
+    ).data[0].id;
+    const sem = await prisma.fieldSemantic.create({
+      data: {
+        scope: 'WORKSPACE',
+        oid: SEED.defaultWorkspace.id,
+        datasourceId: semDsId,
+        tableName: 't',
+        fieldName: 'gone',
+        role: 'dimension',
+        meaning: '待删列',
+      },
+    });
+    try {
+      new Database(path).exec('ALTER TABLE t DROP COLUMN gone');
+      const res = await api()
+        .post(`/api/v1/datasource/syncFields/${semTableId}`)
+        .set(TOKEN_HEADER, token)
+        .send({});
+      expect(res.status).toBe(200);
+      expect(
+        (
+          await prisma.fieldSemantic.findUniqueOrThrow({
+            where: { id: sem.id },
+          })
+        ).enabled,
+      ).toBe(false);
+      expect(
+        (await fieldList(semTableId)).data.map((f) => f.field_name),
+      ).toEqual(['id']);
+    } finally {
+      await prisma.fieldSemantic.deleteMany({ where: { id: sem.id } });
+      if (fs.existsSync(path)) fs.unlinkSync(path);
+    }
+  });
+
+  // ─── editTable / editField (persist checked + custom_comment only) ─────
+
   it('POST /datasource/editTable updates checked + custom_comment', async () => {
     const res = await request(app.getHttpServer())
       .post('/api/v1/datasource/editTable')

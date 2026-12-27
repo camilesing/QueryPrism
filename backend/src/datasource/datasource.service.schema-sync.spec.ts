@@ -462,9 +462,15 @@ describe('DatasourceService — connection checks and table / field sync', () =>
         .spyOn(prismaService.field, 'create')
         .mockResolvedValue({ id: 1 } as never);
       jest.spyOn(prismaService.field, 'update').mockResolvedValue({} as never);
+      const semanticDisable = jest.spyOn(
+        prismaService.fieldSemantic,
+        'updateMany',
+      );
 
       await service.syncFieldsByTableId(9);
       expect(createSpy).toHaveBeenCalled();
+      // nothing was dropped → no semantic row touched (SEM-STALE)
+      expect(semanticDisable).not.toHaveBeenCalled();
       if (fs.existsSync(testDbPath)) fs.unlinkSync(testDbPath);
     });
 
@@ -593,6 +599,10 @@ describe('DatasourceService — connection checks and table / field sync', () =>
       const fieldDelete = jest
         .spyOn(prismaService.field, 'deleteMany')
         .mockResolvedValue({ count: 1 });
+      // SEM-STALE: 'gone' takes its semantic row down with it
+      const semanticDisable = jest
+        .spyOn(prismaService.fieldSemantic, 'updateMany')
+        .mockResolvedValue({ count: 1 });
       const fieldUpdate = jest
         .spyOn(prismaService.field, 'update')
         .mockResolvedValue({} as never);
@@ -606,6 +616,17 @@ describe('DatasourceService — connection checks and table / field sync', () =>
       // 'gone' no longer exists in the source; 'sku' refreshes in place;
       // 'id' is new (created).
       expect(fieldDelete).toHaveBeenCalledWith({ where: { id: { in: [1] } } });
+      // the semantic row of the dropped column is disabled in the SAME
+      // transaction, by the table's (datasourceId, tableName, fieldName) key
+      expect(semanticDisable).toHaveBeenCalledWith({
+        where: {
+          datasourceId: 1,
+          tableName: 'items',
+          fieldName: { in: ['gone'] },
+          enabled: true,
+        },
+        data: { enabled: false },
+      });
       expect(fieldUpdate).toHaveBeenCalledWith({
         where: { id: 2 },
         data: expect.objectContaining({ fieldType: 'TEXT' }),

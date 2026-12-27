@@ -71,7 +71,11 @@ export async function applyTableSync(
         tableId = created.id;
         effectiveComment = entry.comment;
       }
-      await syncFields(tx, tableId, entry.fields);
+      await syncFields(
+        tx,
+        { id: tableId, datasourceId: id, tableName: entry.name },
+        entry.fields,
+      );
       synced.push({ tableId, name: entry.name, comment: effectiveComment });
     }
     if (unlistedWhere) {
@@ -85,14 +89,25 @@ export async function applyTableSync(
   return synced;
 }
 
+/** The table a field sync reconciles: its id for the Field rows, and
+ *  (datasourceId, tableName) — FieldSemantic rows are keyed by those plus
+ *  fieldName, not by Field.id. */
+export interface FieldSyncTable {
+  id: number;
+  datasourceId: number;
+  tableName: string;
+}
+
 // Non-destructive field sync: merge by fieldName so user-edited
 // customComment / checked flags survive re-syncs. Dropped columns are
-// removed (they no longer exist in the source); new columns are appended.
+// removed (they no longer exist in the source) and their semantic rows
+// disabled; new columns are appended.
 export async function syncFields(
   tx: Prisma.TransactionClient,
-  tableId: number,
+  table: FieldSyncTable,
   fields: FieldMeta[],
 ) {
+  const { id: tableId } = table;
   const existing = await tx.field.findMany({
     where: { tableId },
   });
@@ -103,8 +118,23 @@ export async function syncFields(
 
   const stale = existing.filter((f) => !incomingNames.has(f.fieldName));
   if (stale.length > 0) {
+    const staleNames = stale.map((f) => f.fieldName);
     await tx.field.deleteMany({
       where: { id: { in: stale.map((f) => f.id) } },
+    });
+    // SEM-STALE: the semantic row outlived its Field — it stayed enabled
+    // and recall kept decorating a column that no longer exists. Disable
+    // it in the same transaction (every scope; the row is per datasource).
+    // Known limitation: no version snapshot is written for a sync-driven
+    // disable, and re-adding the column does NOT re-enable the row.
+    await tx.fieldSemantic.updateMany({
+      where: {
+        datasourceId: table.datasourceId,
+        tableName: table.tableName,
+        fieldName: { in: staleNames },
+        enabled: true,
+      },
+      data: { enabled: false },
     });
   }
 
