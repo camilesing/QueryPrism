@@ -160,6 +160,35 @@ describe('AiQuestionService', () => {
     expect(ctx.schema).toBe('MS-SCHEMA');
   });
 
+  it('attaches the SQL round chart-type as the generate_chart suggestion', async () => {
+    const { svc } = makeService();
+    const ctx = await run(() =>
+      svc.buildForResult({
+        question: 'show sales',
+        datasourceId: 1,
+        engine: 'PostgreSQL',
+        sql: 'SELECT 1',
+        sqlResult: '[{"a":1}]',
+        chartType: 'line',
+      }),
+    );
+    expect(ctx.chartType).toBe('line');
+  });
+
+  it('leaves chartType unset when the caller offers none (analysis / predict)', async () => {
+    const { svc } = makeService();
+    const ctx = await run(() =>
+      svc.buildForResult({
+        question: 'show sales',
+        datasourceId: 1,
+        engine: 'PostgreSQL',
+        sql: 'SELECT 1',
+        sqlResult: '[{"a":1}]',
+      }),
+    );
+    expect(ctx.chartType).toBeUndefined();
+  });
+
   it('threads tableIds through to getMSchema (embedding pre-filter narrowing)', async () => {
     const { svc, datasourceService } = makeService();
     await run(() =>

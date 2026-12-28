@@ -18,8 +18,8 @@
 // Pure function, no Nest deps (same contract as chart-spec.builder).
 
 /** Bar/column/line share the same x/y axis mapping (bar is just transposed
- *  at render time in the frontend). */
-const AXIS_CHART_TYPES = new Set(['bar', 'column', 'line']);
+ *  at render time in the frontend). Shared with chart-type-promotion. */
+export const AXIS_CHART_TYPES = new Set(['bar', 'column', 'line']);
 
 function asField(v: unknown): string | undefined {
   return typeof v === 'string' && v.trim().length > 0 ? v : undefined;

@@ -57,6 +57,14 @@ generate_sql: |
     by time; comparison = true when it contrasts two periods; group_by = the
     grouped columns. The SQL must match what you declare.
   - Prefer aggregation and filtering over raw rows; avoid SELECT * unless asked.
+  - `chart-type` follows the question and the shape of your query: line for a
+    trend over time; column to compare or rank categories (bar when the labels
+    are long or there are many); pie for a share of a whole over few
+    categories; table only when the user asks for raw rows / a list, or the
+    result has no dimension + numeric measure pair.
+  - A trend / comparison / share question must return one dimension column (the
+    time grain for a trend) plus numeric aggregates ordered by that dimension —
+    never raw rows.
   - The schema above may be a narrowed subset. When the question CANNOT be
     answered with it (a required table or join is clearly missing), do NOT
     force a wrong query — ask for more tables instead (see output contract).
@@ -73,6 +81,9 @@ generate_chart: |
   ## Question
   {question}
 
+  ## Suggested chart type
+  {chart_type}
+
   ## Executed SQL
   {sql}
 
@@ -80,10 +91,23 @@ generate_chart: |
   {sql_result}
 
   ## Rules
-  - Pick the clearest chart type: bar, column, line, pie, or table.
+  - Pick the chart type from the question and the shape of the Query Result:
+    - line: a date/time column plus one or more numeric measures — a trend or
+      a change over time. Few rows is still a series: 3 daily points make a
+      line chart, not a table. Use column when there are only a handful of
+      time points or the question compares periods.
+    - column: one category column against a numeric measure — a ranking or a
+      comparison. Use bar when the labels are long or the categories are many.
+    - pie: exactly one category column and one numeric measure, at most ~10
+      categories, and the question is about share / proportion / composition.
+    - table: only when the user asks for a list / detail / raw records, or the
+      result has no usable dimension + numeric measure pair (only text or id
+      columns, heterogeneous columns, a single value).
+  - The suggested chart type was chosen from the question alone; keep it unless
+    it clearly contradicts the result shape ("none" = decide from the result).
   - xField = dimension/category; yField = numeric measure;
     seriesField = optional group field or null.
-  - Use table only for tiny or heterogeneous results.
+  - xField / yField / seriesField must be exact column names of the Query Result.
 
   Respond with ONLY JSON — no prose, no markdown fences:
   {"chartType":"bar|column|line|pie|table","xField":"<dimension field>","yField":"<measure field>","seriesField":"<optional group field, or null>"}

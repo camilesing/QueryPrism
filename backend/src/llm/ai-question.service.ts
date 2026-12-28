@@ -111,6 +111,9 @@ export class AiQuestionService {
     engine: EngineType;
     sql: string;
     sqlResult: string;
+    /** The SQL round's `chart-type`, suggested to generate_chart via
+     *  `{chart_type}`. Omitted for the analysis / predict contexts. */
+    chartType?: string;
     history?: ChatHistoryRound[];
     tableIds?: number[];
     /** §110: passed through to buildSqlContext (ANALYSIS/PREDICT_DATA for
@@ -127,6 +130,7 @@ export class AiQuestionService {
     const base = await this.buildSqlContext(opts);
     base.sql = opts.sql;
     base.sqlResult = opts.sqlResult;
+    base.chartType = opts.chartType;
     return base;
   }
 

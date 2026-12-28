@@ -96,6 +96,44 @@ describe('GeneratorService', () => {
     });
   });
 
+  it('generate_chart renders the SQL round chart-type as the suggestion', async () => {
+    const gen = new GeneratorService(
+      mockLlm([
+        {
+          content:
+            '{"chartType":"line","xField":"stat_date","yField":"storage_gb"}',
+        },
+      ]),
+      prompt,
+    );
+    const events = await collect(gen.generateChart(ctx({ chartType: 'line' })));
+    const first = events[0] as {
+      type: string;
+      messages: { type: string; content: string }[];
+    };
+    const human = first.messages.find((m) => m.type === 'human')?.content ?? '';
+    expect(human).toContain('## Suggested chart type\nline');
+    // The "few rows are still a series" and exact-column-name rules ship with
+    // the template; the old table-only clause was the trap.
+    expect(human).toContain('3 daily points make a');
+    expect(human).toContain('exact column names of the Query Result');
+    expect(human).not.toContain('tiny or heterogeneous');
+  });
+
+  it('generate_chart falls back to "none" when no suggestion is carried', async () => {
+    const gen = new GeneratorService(
+      mockLlm([{ content: '{"chartType":"table"}' }]),
+      prompt,
+    );
+    const events = await collect(gen.generateChart(ctx()));
+    const first = events[0] as {
+      type: string;
+      messages: { type: string; content: string }[];
+    };
+    const human = first.messages.find((m) => m.type === 'human')?.content ?? '';
+    expect(human).toContain('## Suggested chart type\nnone');
+  });
+
   it('appends the sql_feedback block after the task prompt', async () => {
     const gen = new GeneratorService(
       mockLlm([

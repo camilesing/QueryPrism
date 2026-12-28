@@ -282,6 +282,9 @@ export class GeneratorService {
       schema: fenceUntrusted(ctx.schema, 'schema'),
       sql: ctx.sql,
       sql_result: fenceUntrusted(ctx.sqlResult, 'query_result'),
+      // generate_chart: the SQL round's chart-type as a suggestion to the
+      // chart round ('none' when the context carries none).
+      chart_type: ctx.chartType?.trim() || 'none',
       sample_data: fenceUntrusted(ctx.sampleData, 'sample_data'),
       datasource_list: ctx.datasourceList
         ? ctx.datasourceList

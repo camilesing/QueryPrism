@@ -50,6 +50,11 @@ export interface AiModelQuestion {
   schema?: string;
   sql?: string;
   sqlResult?: string;
+  /** generate_chart: the `chart-type` the generate_sql round declared from the
+   *  question alone. Flows into the template's `{chart_type}` placeholder as a
+   *  suggestion the chart round keeps unless the result shape contradicts it
+   *  ('none' when unset — analysis / predict contexts never set it). */
+  chartType?: string;
   sampleData?: string;
   history?: ChatHistoryRound[];
   datasourceList?: DatasourceOption[];

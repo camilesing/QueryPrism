@@ -850,6 +850,118 @@ describe('ChatService chart step + quota charging + guess-question warmer', () =
     );
   });
 
+  it('promotes a table answer to the SQL round chart-type when the rows are a time series', async () => {
+    const m = makeService();
+    happyMocks(m);
+    m.generatorService.generateSql.mockReturnValue(
+      asyncFrom<LlmGenEvent>([
+        { type: 'messages', messages: [] },
+        { type: 'content', delta: '{}' },
+        {
+          type: 'result',
+          data: {
+            success: true,
+            sql: 'SELECT stat_date, SUM(storage_gb) AS storage_gb FROM holo_storage GROUP BY stat_date ORDER BY stat_date',
+            tables: ['holo_storage'],
+            chartType: 'line',
+            brief: '近3天存储趋势',
+          },
+        },
+      ]),
+    );
+    m.datasourceService.execSql.mockResolvedValue({
+      columns: ['stat_date', 'storage_gb'],
+      rows: [
+        ['2026-12-26', 120],
+        ['2026-12-27', 135],
+        ['2026-12-28', 150],
+      ],
+    });
+    // The chart round reads the 3 rows as "tiny" and answers a table.
+    m.generatorService.generateChart.mockReturnValue(
+      asyncFrom<LlmGenEvent>([
+        { type: 'messages', messages: [] },
+        { type: 'content', delta: '{}' },
+        {
+          type: 'result',
+          data: { chartType: 'table', config: { title: '存储' } },
+        },
+      ]),
+    );
+
+    const events = await run(1, () =>
+      collect(m.service.runPipeline(1, '近3天，hologress的存储有什么新趋势吗')),
+    );
+
+    // The SQL round's chart-type is handed to the chart prompt as a suggestion.
+    expect(m.aiQuestionService.buildForResult).toHaveBeenCalledWith(
+      expect.objectContaining({ chartType: 'line' }),
+    );
+    const chartUpdate = m.prisma.chatRecord.update.mock.calls
+      .map((c) => (c[0] as { data: Record<string, unknown> }).data)
+      .find((d) => d.chart !== undefined);
+    expect(chartUpdate?.chartType).toBe('line');
+    expect(chartUpdate?.chart).toMatchObject({
+      type: 'line',
+      title: '存储',
+      axis: {
+        x: { name: 'stat_date', value: 'stat_date' },
+        y: [{ name: 'storage_gb', value: 'storage_gb' }],
+      },
+    });
+    // The streamed chart event carries the promoted object too.
+    const chartEvent = events.find((e) => e.type === 'chart');
+    expect(JSON.parse(chartEvent!.data.content)).toMatchObject({
+      type: 'line',
+    });
+  });
+
+  it('keeps a table answer when the SQL round asked for a table as well', async () => {
+    const m = makeService();
+    happyMocks(m);
+    m.generatorService.generateSql.mockReturnValue(
+      asyncFrom<LlmGenEvent>([
+        { type: 'messages', messages: [] },
+        { type: 'content', delta: '{}' },
+        {
+          type: 'result',
+          data: {
+            success: true,
+            sql: 'SELECT stat_date, storage_gb FROM holo_storage ORDER BY stat_date',
+            tables: ['holo_storage'],
+            chartType: 'table',
+            brief: '近3天存储明细',
+          },
+        },
+      ]),
+    );
+    m.datasourceService.execSql.mockResolvedValue({
+      columns: ['stat_date', 'storage_gb'],
+      rows: [
+        ['2026-12-26', 120],
+        ['2026-12-27', 135],
+        ['2026-12-28', 150],
+      ],
+    });
+    m.generatorService.generateChart.mockReturnValue(
+      asyncFrom<LlmGenEvent>([
+        { type: 'messages', messages: [] },
+        { type: 'content', delta: '{}' },
+        { type: 'result', data: { chartType: 'table', config: {} } },
+      ]),
+    );
+
+    await run(1, () =>
+      collect(m.service.runPipeline(1, '近3天，hologress的存储有什么新趋势吗')),
+    );
+
+    const chartUpdate = m.prisma.chatRecord.update.mock.calls
+      .map((c) => (c[0] as { data: Record<string, unknown> }).data)
+      .find((d) => d.chart !== undefined);
+    expect(chartUpdate?.chartType).toBe('table');
+    expect(chartUpdate?.chart).toMatchObject({ type: 'table' });
+  });
+
   it('skips the char reservation for an empty prompt and charges output only', async () => {
     const m = makeService();
     happyMocks(m);

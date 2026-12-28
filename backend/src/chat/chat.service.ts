@@ -162,6 +162,7 @@ import {
 } from '../datasource/m-schema.builder';
 import { joinBridgeTables } from '../datasource/join-path';
 import { buildQueryPrismChartObject } from '../chart/chart-object.builder';
+import { promoteChart } from '../chart/chart-type-promotion';
 
 /** A just-created chat with the relations the start contract returns
  *  (Prisma's declared Chat type omits them; the controller needs records +
@@ -1527,6 +1528,9 @@ export class ChatService {
     /** The latest attempt's SQL: what executes, and what the record keeps. */
     let sql = '';
     let queryResult!: QueryResult;
+    // The SQL round's chart-type, chosen from the question alone: suggested to
+    // the chart round and the seed of its table → series promotion.
+    let sqlChartType: string | undefined;
     // The current attempt's ChatLog row + stream accumulators, re-seeded at
     // the top of every round; the FINAL round's values reach the endLog after
     // the loop. `sqlOperate` is the log tag: GENERATE_SQL for the first
@@ -1695,6 +1699,7 @@ export class ChatService {
         continue;
       }
       sql = sqlResult.sql;
+      sqlChartType = sqlResult.chartType || undefined;
       const brief = sqlResult.brief || '';
       await this.prisma.chatRecord.update({
         where: { id: record.id },
@@ -2166,6 +2171,7 @@ export class ChatService {
       engine,
       sql,
       sqlResult: JSON.stringify(queryResult),
+      chartType: sqlChartType,
       history,
       tableIds,
       lang,
@@ -2211,6 +2217,7 @@ export class ChatService {
       throw e;
     }
     if (chartResult) {
+      chartResult = promoteChart(chartResult, queryResult, sqlChartType);
       // Persist + stream the chart-object shape the Vue frontend
       // renders (type/axis/columns). The raw field-mapping config is kept in
       // chartAnswer for audit.
