@@ -11,8 +11,11 @@ import AddDrawer from '@/views/ds/AddDrawer.vue'
 import { useUserStore } from '@/stores/user'
 import { useAssistantStore } from '@/stores/assistant'
 import { request } from '@/utils/request'
+import { ElMessage } from 'element-plus-secondary'
+import { useI18n } from 'vue-i18n'
 const assistantStore = useAssistantStore()
 const userStore = useUserStore()
+const { t } = useI18n()
 
 const isWsAdmin = computed(() => userStore.isAdmin || userStore.isSpaceAdmin)
 const selectAssistantDs = computed(
@@ -93,6 +96,10 @@ function confirmSelectDs() {
       .then((res: any) => {
         if (res) {
           createChat(innerDs.value)
+        } else {
+          // checkById answers false for any unreachable datasource; without a
+          // message here the fullscreen loader just flashes and nothing happens.
+          ElMessage.error(t('ds.connection_failed'))
         }
       })
       .finally(() => {
@@ -120,8 +127,13 @@ function createChat(datasource: number) {
       emits('onChatCreated', chat)
       hideDs()
     })
-    .catch((e) => {
+    .catch((e: any) => {
       console.error(e)
+      // The request layer toasts HTTP errors itself but rejects a business
+      // error (code !== 0) silently - surface that one with the server message.
+      if (e && typeof e === 'object' && !('response' in e)) {
+        ElMessage.error(e.msg || t('qa.error'))
+      }
     })
     .finally(() => {
       loading.value = false
